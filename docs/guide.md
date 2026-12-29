@@ -42,6 +42,8 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 ### New tasks
 
 - On a new task, the agent, model, effort, mode and base branch are dropdowns under the prompt. A worktree starts from the repository's main branch (what `origin/HEAD` points at, else `main` or `master`), whatever is checked out; branches that are merged, deleted on the remote or untouched for 30 days are behind “older branches”. You can type the name of the new branch; left empty, the task’s own CLI names it from the prompt (like `fix/login-redirect`, using Haiku on Claude Code), and if that fails it is made of the keywords of the first line.
+- Each project remembers the last agent or bot, model, effort, mode and worktree choice. “Create and continue” (`Ctrl Shift Enter`, `Cmd` on macOS) creates the task and keeps the dialog open for the next one.
+- “Templates” inserts a text you saved at the cursor, and saves what you wrote as one, for that project or for all of them. Rename, edit and delete them in Settings.
 - The model lists, on a new task and in Settings, come from the installed CLI (`codex debug models`, and a `list_models` request to Claude Code, which makes no API turn), with a built-in list when it can't be asked. A name can be typed when the search matches nothing.
 - "From an issue" fills the prompt with an open issue of the project (through `gh`), names the branch `issue-<n>-<title>` and makes the pull request close it.
 - Files dropped on the new task prompt or on an agent's terminal are written there as paths; a pasted image is saved in `attachments/`, in the data folder, first. In an agent's terminal `Ctrl V` pastes; a plain terminal keeps that key for the program in it, so paste with `Ctrl Shift V` there. Claude may ask before reading a file outside the task folder.
@@ -92,6 +94,7 @@ A Claude Code session started in another terminal appears within about 5 seconds
 ### Coordinators and races
 
 - A coordinator (“Coordinate” on a new task) splits its task between worker agents with `orpheus worker`, then ends its turn. Each worker reports once with `orpheus worker done`, which wakes the coordinator; so does a worker that exits, stays silent, waits 10 minutes for an answer or prints nothing for 30 minutes mid-turn (both times can be changed in Settings). Workers share its folder or get a branch of their own, at most 4 at once (2 when saving tokens).
+- With bots of your own, “Coordinate” lists them as the task's team, all checked. The coordinator is told their names and roles, picks by role, and can't start a bot you unchecked; common agents are always allowed. “Coordinate with this bot” on a bot opens a new task with it as the coordinator.
 - A race gives the same task to 2 to 4 agents (2 when saving tokens), each on its own `race/` branch. Picking one stops and archives the others and removes their worktrees; their branches stay.
 
 ### The Orchestration screen
