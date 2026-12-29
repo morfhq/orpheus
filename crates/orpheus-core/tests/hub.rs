@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use orpheus_core::agent::IssueRef;
+use orpheus_core::agent::{CheckState, IssueRef};
 use orpheus_core::automations::{Automation, RunStatus};
 use orpheus_core::bots::BotSpec;
 use orpheus_core::client::Client;
@@ -1620,5 +1620,381 @@ fn a_session_whose_folder_is_gone_is_not_adopted() {
     let error = f.hub.adopt_session("gone-1").unwrap_err().to_string();
     assert!(error.contains("no longer exists"), "{error}");
     assert!(f.hub.agents().is_empty());
+    f.hub.shutdown();
+}
+
+// ----- the project's check -----
+
+/// Writes `check` in the main checkout, without approving it.
+fn set_check(f: &Fixture, command: &str) {
+    let file = format!("check = {command:?}\n");
+    std::fs::write(f.repo.join(".orpheus.toml"), file).unwrap();
+}
+
+fn trust(f: &Fixture) {
+    let project = f.repo.to_string_lossy();
+    let setup = f.hub.project_setup(&project).unwrap();
+    f.hub.trust_project(&project, &setup.commands).unwrap();
+}
+
+/// Commits the file, so it is not part of any diff, and approves it.
+fn approved_check(f: &Fixture, command: &str) {
+    set_check(f, command);
+    worktree::git(&f.repo, &["add", "."]).unwrap();
+    worktree::git(&f.repo, &["commit", "-q", "-m", "check"]).unwrap();
+    trust(f);
+}
+
+/// A file outside the repository, to see what ran.
+fn outside(f: &Fixture, name: &str) -> String {
+    sh_path(&canonical(f.dir.path()).unwrap().join(name))
+}
+
+fn lines(path: &str) -> usize {
+    std::fs::read_to_string(path).map_or(0, |t| t.lines().count())
+}
+
+/// A running Claude agent in the project itself.
+fn checked_agent(f: &Fixture) -> Agent {
+    let agent = new_dev(f, false);
+    f.hub.handle_hook(&agent.id, &event("SessionStart"));
+    agent
+}
+
+fn change(agent: &Agent, content: &str) {
+    std::fs::write(Path::new(&agent.cwd).join("a.txt"), content).unwrap();
+}
+
+fn state_of(f: &Fixture, id: &str) -> Option<CheckState> {
+    f.hub.agent(id).unwrap().check.map(|c| c.state)
+}
+
+/// Ends a turn and waits for its check.
+fn stop(f: &Fixture, id: &str) {
+    f.hub.handle_hook(id, &event("Stop"));
+    until(|| state_of(f, id) != Some(CheckState::Running));
+}
+
+#[test]
+fn a_check_runs_once_for_each_diff() {
+    let f = fixture();
+    let ran = outside(&f, "ran");
+    approved_check(&f, &format!("echo x >> '{ran}'"));
+    let agent = checked_agent(&f);
+    stop(&f, &agent.id);
+    assert_eq!((lines(&ran), state_of(&f, &agent.id)), (0, None), "no diff");
+
+    change(&agent, "two\n");
+    stop(&f, &agent.id);
+    assert_eq!(state_of(&f, &agent.id), Some(CheckState::Passed));
+    stop(&f, &agent.id);
+    assert_eq!(lines(&ran), 1, "same diff");
+    // The same line counts, another content.
+    change(&agent, "six\n");
+    stop(&f, &agent.id);
+    assert_eq!(lines(&ran), 2);
+    // The user can ask again.
+    f.hub.rerun_check(&agent.id).unwrap();
+    until(|| lines(&ran) == 3 && state_of(&f, &agent.id) == Some(CheckState::Passed));
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_failure_goes_back_to_the_agent_and_a_pass_resets_the_rounds() {
+    let f = fixture();
+    let fixed = outside(&f, "fixed");
+    approved_check(
+        &f,
+        &format!("test -f '{fixed}' || {{ echo boom; exit 1; }}"),
+    );
+    let agent = checked_agent(&f);
+    let screen = terminal(&f.hub, &agent.id);
+    let card = || f.hub.agent(&agent.id).unwrap();
+
+    change(&agent, "two\n");
+    stop(&f, &agent.id);
+    let check = card().check.unwrap();
+    assert_eq!((check.state, check.round), (CheckState::Failed, 1));
+    assert_eq!(check.output, "boom");
+    assert_eq!(card().state, AgentState::Working);
+    wait_for("the failure", || contains(&screen, "round 1 of 3"));
+
+    std::fs::write(&fixed, "").unwrap();
+    change(&agent, "three\n");
+    stop(&f, &agent.id);
+    let check = card().check.unwrap();
+    assert_eq!((check.state, check.round), (CheckState::Passed, 0));
+    assert_eq!(card().state, AgentState::Done);
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_check_that_keeps_failing_stops_at_three_until_the_user_writes() {
+    let f = fixture();
+    approved_check(&f, "exit 1");
+    let agent = checked_agent(&f);
+    let card = || f.hub.agent(&agent.id).unwrap();
+    let round = |content: &str| {
+        change(&agent, content);
+        stop(&f, &agent.id);
+        card().check.unwrap().round
+    };
+    for (i, content) in ["1\n", "2\n", "3\n"].iter().enumerate() {
+        assert_eq!(round(content), i as u32 + 1);
+        assert_eq!(card().state, AgentState::Working);
+        // The check's own message arrives as a prompt too, and counts nothing.
+        f.hub.handle_hook(&agent.id, &event("UserPromptSubmit"));
+    }
+    assert_eq!(round("4\n"), 3);
+    assert_eq!(card().state, AgentState::Done, "not sent back");
+
+    f.hub.instruct(&agent.id, "Try another way").unwrap();
+    assert_eq!(card().check.unwrap().round, 0);
+    assert_eq!(round("5\n"), 1);
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_check_that_takes_too_long_is_killed_with_what_it_started() {
+    let f = fixture();
+    let pid = outside(&f, "pid");
+    approved_check(&f, &format!("sleep 300 & echo $! > '{pid}'; wait"));
+    f.hub.set_check_limit(Duration::from_millis(500));
+    let agent = checked_agent(&f);
+    change(&agent, "two\n");
+    stop(&f, &agent.id);
+    assert_eq!(state_of(&f, &agent.id), Some(CheckState::TimedOut));
+    // A timeout is only shown.
+    assert_eq!(f.hub.agent(&agent.id).unwrap().state, AgentState::Done);
+    let child = std::fs::read_to_string(&pid).unwrap();
+    wait_for("the child to die", || !alive(child.trim()));
+
+    // Shutting down kills a check under way and leaves none as running.
+    std::fs::remove_file(&pid).unwrap();
+    f.hub.set_check_limit(Duration::from_secs(60));
+    change(&agent, "three\n");
+    f.hub.handle_hook(&agent.id, &event("Stop"));
+    wait_for("the check to start", || lines(&pid) == 1);
+    let child = std::fs::read_to_string(&pid).unwrap();
+    f.hub.shutdown();
+    assert_ne!(state_of(&f, &agent.id), Some(CheckState::Running));
+    wait_for("the child to die", || !alive(child.trim()));
+}
+
+#[test]
+fn only_an_approved_command_runs_and_only_from_the_main_checkout() {
+    let f = fixture();
+    let (ran, evil) = (outside(&f, "ran"), outside(&f, "evil"));
+    set_check(&f, &format!("echo x >> '{ran}'"));
+    let agent = checked_agent(&f);
+    change(&agent, "two\n");
+    stop(&f, &agent.id);
+    assert_eq!(state_of(&f, &agent.id), Some(CheckState::Untrusted));
+    assert_eq!(lines(&ran), 0);
+
+    trust(&f);
+    stop(&f, &agent.id);
+    assert_eq!(
+        (state_of(&f, &agent.id), lines(&ran)),
+        (Some(CheckState::Passed), 1)
+    );
+
+    set_check(&f, &format!("echo x >> '{evil}'"));
+    change(&agent, "three\n");
+    stop(&f, &agent.id);
+    assert_eq!(state_of(&f, &agent.id), Some(CheckState::Untrusted));
+    assert_eq!(lines(&evil), 0, "changed since it was approved");
+
+    set_check(&f, &format!("echo x >> '{ran}'"));
+    let tree = new_dev(&f, true);
+    f.hub.handle_hook(&tree.id, &event("SessionStart"));
+    let file = format!("check = \"echo x >> '{evil}'\"\n");
+    std::fs::write(Path::new(&tree.cwd).join(".orpheus.toml"), file).unwrap();
+    stop(&f, &tree.id);
+    assert_eq!(state_of(&f, &tree.id), Some(CheckState::Passed));
+    assert_eq!((lines(&ran), lines(&evil)), (2, 0));
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_result_is_dropped_when_the_work_moved_on() {
+    let f = fixture();
+    let (started, gate) = (outside(&f, "started"), outside(&f, "gate"));
+    approved_check(
+        &f,
+        &format!("echo x >> '{started}'; while [ ! -f '{gate}' ]; do sleep 0.05; done; exit 1"),
+    );
+    let agent = checked_agent(&f);
+    change(&agent, "two\n");
+    f.hub.handle_hook(&agent.id, &event("Stop"));
+    wait_for("the check", || lines(&started) == 1);
+    assert_eq!(state_of(&f, &agent.id), Some(CheckState::Running));
+    f.hub.handle_hook(&agent.id, &event("UserPromptSubmit"));
+    assert_eq!(state_of(&f, &agent.id), None);
+
+    // The diff changes under a check, with no new turn.
+    f.hub.handle_hook(&agent.id, &event("Stop"));
+    wait_for("the check", || lines(&started) == 2);
+    change(&agent, "three\n");
+    std::fs::write(&gate, "").unwrap();
+    until(|| state_of(&f, &agent.id).is_none());
+    assert_eq!(f.hub.agent(&agent.id).unwrap().state, AgentState::Done);
+
+    // The next end of turn checks again.
+    stop(&f, &agent.id);
+    assert_eq!(state_of(&f, &agent.id), Some(CheckState::Failed));
+    f.hub.shutdown();
+}
+
+/// The bodies of the reports that reached `to`.
+fn reports(f: &Fixture, to: &str) -> Vec<String> {
+    let messages = f.hub.messages().unwrap();
+    let mine = messages
+        .into_iter()
+        .filter(|m| m.to_agent == to && m.kind == MessageKind::WorkerDone);
+    mine.map(|m| m.body).collect()
+}
+
+#[test]
+fn a_worker_report_waits_for_its_check_and_is_delivered_once() {
+    let f = fixture();
+    let fixed = outside(&f, "fixed");
+    approved_check(&f, &format!("test -f '{fixed}'"));
+    let lead = coordinator(&f, false);
+    let worker = start_worker(&f, &lead.id, true).unwrap();
+    let screen = terminal(&f.hub, &worker.id);
+    change(&worker, "two\n");
+    done(&f, &worker.id).unwrap();
+    assert!(done(&f, &worker.id).is_err(), "only once");
+    assert!(reports(&f, &lead.id).is_empty());
+
+    stop(&f, &worker.id);
+    wait_for("the failure", || contains(&screen, "Your report is held"));
+    assert!(reports(&f, &lead.id).is_empty());
+    let ls = f.hub.worker(&lead.id, WorkerRequest::Ls).unwrap();
+    assert!(ls.contains("check: failed"), "{ls}");
+
+    std::fs::write(&fixed, "").unwrap();
+    change(&worker, "three\n");
+    stop(&f, &worker.id);
+    until(|| reports(&f, &lead.id).len() == 1);
+    assert!(reports(&f, &lead.id)[0].contains("Check: passed."));
+    stop(&f, &worker.id);
+    assert_eq!(reports(&f, &lead.id).len(), 1);
+    // No reminder on top of the failure, and none after a report.
+    assert!(!contains(&screen, "without reporting"));
+
+    // With nothing new to check, a report goes at the end of the turn.
+    let send = WorkerRequest::Send {
+        id: worker.id.clone(),
+        body: "Confirm".into(),
+    };
+    f.hub.worker(&lead.id, send).unwrap();
+    done(&f, &worker.id).unwrap();
+    stop(&f, &worker.id);
+    until(|| reports(&f, &lead.id).len() == 2);
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_held_report_is_delivered_when_the_worker_exits() {
+    let f = fixture();
+    approved_check(&f, "true");
+    let lead = coordinator(&f, false);
+    let worker = start_worker(&f, &lead.id, true).unwrap();
+    done(&f, &worker.id).unwrap();
+    assert!(reports(&f, &lead.id).is_empty());
+    f.hub.kill_agent(&worker.id);
+    until(|| reports(&f, &lead.id).len() == 1);
+    assert_eq!(received(&f, &lead.id), [MessageKind::WorkerDone]);
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_coordinator_with_workers_at_work_is_not_checked() {
+    let f = fixture();
+    let ran = outside(&f, "ran");
+    approved_check(&f, &format!("echo x >> '{ran}'"));
+    let lead = coordinator(&f, false);
+    let worker = start_worker(&f, &lead.id, false).unwrap();
+    change(&lead, "two\n");
+    stop(&f, &lead.id);
+    assert_eq!(state_of(&f, &lead.id), None);
+    // Nor is a worker in its coordinator's folder.
+    stop(&f, &worker.id);
+    assert_eq!(state_of(&f, &worker.id), None);
+    assert_eq!(lines(&ran), 0);
+    f.hub.shutdown();
+}
+
+fn compactions(screen: &Mutex<Vec<u8>>) -> usize {
+    String::from_utf8_lossy(&screen.lock().unwrap())
+        .matches("/compact")
+        .count()
+}
+
+#[test]
+fn a_full_context_is_compacted_once_for_each_crossing() {
+    let f = fixture();
+    let mut settings = f.hub.settings();
+    settings.compact_at = Some(70);
+    f.hub.save_settings(settings).unwrap();
+    let lead = coordinator(&f, false);
+    let worker = start_worker(&f, &lead.id, false).unwrap();
+    f.hub.handle_hook(&worker.id, &event("SessionStart"));
+    let screen = terminal(&f.hub, &worker.id);
+    let fill = |percent: u8| {
+        f.hub
+            .report_context(&worker.id, &json!({ "used_percentage": percent }))
+    };
+
+    fill(75);
+    wait_for("the compaction", || compactions(&screen) > 0);
+    let first = compactions(&screen);
+    f.hub.handle_hook(&worker.id, &event("SessionStart"));
+    // Its end is not a turn that ended without a report.
+    f.hub.handle_hook(&worker.id, &event("Stop"));
+    fill(80);
+    assert!(f.hub.agent(&worker.id).unwrap().compacted);
+    assert_eq!(f.hub.agent(&worker.id).unwrap().silent_stops, 0);
+
+    fill(30);
+    assert!(!f.hub.agent(&worker.id).unwrap().compacted);
+    assert_eq!(compactions(&screen), first);
+    fill(75);
+    wait_for("another compaction", || compactions(&screen) > first);
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_task_over_the_spend_limit_gets_no_more_resends() {
+    let f = fixture();
+    approved_check(&f, "exit 1");
+    let mut settings = f.hub.settings();
+    settings.spend_warning = Some(0.01);
+    f.hub.save_settings(settings).unwrap();
+    let agent = checked_agent(&f);
+    let card = || f.hub.agent(&agent.id).unwrap();
+    let transcript = f.dir.path().join("session.jsonl");
+    let line = json!({"type":"assistant","timestamp":"2026-12-14T10:00:00Z","requestId":"r",
+        "message":{"id":"m","model":"claude-sonnet-5","usage":{"input_tokens":1_000_000,"output_tokens":0}}});
+    std::fs::write(&transcript, format!("{line}\n")).unwrap();
+    let ended = HookEvent {
+        transcript_path: Some(transcript.to_string_lossy().into_owned()),
+        ..event("Stop")
+    };
+
+    change(&agent, "two\n");
+    f.hub.handle_hook(&agent.id, &ended);
+    until(|| state_of(&f, &agent.id) == Some(CheckState::Failed));
+    assert!(card().over_spend && card().spend_hold);
+    assert_eq!(card().check.unwrap().round, 0);
+    assert_eq!(card().state, AgentState::Done, "not sent back");
+
+    f.hub.instruct(&agent.id, "Go on").unwrap();
+    assert!(card().over_spend && !card().spend_hold);
+    change(&agent, "three\n");
+    stop(&f, &agent.id);
+    assert_eq!(card().check.unwrap().round, 1);
     f.hub.shutdown();
 }

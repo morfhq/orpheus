@@ -122,6 +122,10 @@ pub struct Settings {
     /// The name shown for a project, by its path, when the person renamed it.
     /// The folder keeps its name; only Orpheus shows another.
     pub project_names: BTreeMap<String, String>,
+    /// Send `/compact` to a free Claude agent whose context is this full.
+    pub compact_at: Option<u8>,
+    /// Warn when a task spends more than this many dollars.
+    pub spend_warning: Option<f64>,
 }
 
 impl Default for Settings {
@@ -143,6 +147,8 @@ impl Default for Settings {
             editor: Editor::default(),
             cheap_explore: true,
             project_names: BTreeMap::new(),
+            compact_at: None,
+            spend_warning: None,
         }
     }
 }
@@ -282,6 +288,12 @@ impl Settings {
             })
             .collect();
         self.worktrees_dir = text(&self.worktrees_dir);
+        self.compact_at = self.compact_at.filter(|p| *p > 0).map(|p| p.min(100));
+        ensure!(
+            self.spend_warning.is_none_or(|v| v.is_finite() && v >= 0.0),
+            "the spend warning can't be negative"
+        );
+        self.spend_warning = self.spend_warning.filter(|v| *v > 0.0);
         self.editor.open_command = text(&self.editor.open_command);
         self.editor.server_path = text(&self.editor.server_path);
         if let Some(dir) = &self.worktrees_dir {
