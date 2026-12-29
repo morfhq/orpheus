@@ -211,6 +211,15 @@ export const en = {
     trustCreate: "Trust and create task",
     startRace: "Start race",
     create: "Create task",
+    createMore: "Create and continue",
+    team: "Team",
+    templates: "Templates",
+    noTemplates: "No templates yet.",
+    saveTemplate: "Save as template",
+    templateName: "Template name",
+    templateSaved: (name: string) => `Template “${name}” saved.`,
+    everyProject: "Every project",
+    everyProjectHint: "offered in all of them, not only this one",
     project: "Project",
     chooseProject: "Choose project",
     agent: "Agent",
@@ -260,6 +269,12 @@ export const en = {
     notRun: "The check did not run",
   },
   settings: {
+    templatesTitle: "Prompt templates",
+    templatesDesc: "Texts you insert in New task. A change is saved as you leave the field.",
+    noTemplates: "Write a task in New task and use Templates → Save as template.",
+    templateScope: "Offered in",
+    templateText: (name: string) => `Text of ${name}`,
+    deleteTemplate: (name: string) => `Delete the template “${name}”?`,
     title: "Settings",
     back: "Back to app",
     search: "Search settings",
@@ -279,6 +294,7 @@ export const en = {
     pages: {
       agents: { title: "Agents", hint: "Used by new tasks. A bot's own model and effort come first." },
       accounts: { title: "Accounts", hint: "Several accounts per provider. Planned, not built yet (roadmap 12)." },
+      templates: { title: "Templates", hint: "Texts to start tasks from, for one project or all of them." },
       saving: { title: "Token saving", hint: "For tasks started with “Save tokens”. The model and effort asked for a task still win; these come before the bot's." },
       autofix: { title: "Auto-fix CI", hint: "Sends new failed checks and collaborators' review comments to the agent of a pull request, without being asked, up to 3 times. It spends tokens on its own." },
       workers: { title: "Workers", hint: "A worker runs the model and effort below, not its coordinator's. A model named in `orpheus worker start`, or Token saving, still wins. After a long time without moving, the coordinator is told." },
@@ -325,13 +341,14 @@ export const en = {
       language: ["Language", "idioma english português portuguese"],
       "notify-needs": ["When an agent needs me", "question permission"],
       "notify-done": ["When an agent finishes", ""],
+      templates: ["Prompt templates", "template snippet text modelo"],
       "prices-custom": ["Set a price", "usd million tokens cost spend input output cache"],
     } as Record<
       | "default-agent" | "claude-model" | "claude-effort" | "antigravity-model" | "antigravity-effort" | "codex-model" | "codex-effort"
       | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-antigravity-model" | "saving-antigravity-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "compact-at" | "spend-warning" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"
-      | "worktrees-folder" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom",
+      | "worktrees-folder" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom" | "templates",
       [label: string, words: string]
     >,
     shortcutWords: "keys combination",
@@ -604,6 +621,10 @@ export const en = {
     separateWorktree: "Separate worktree",
   },
   bots: {
+    noRole: "no role",
+    coordinate: "Coordinate with this bot",
+    roleMissing: "No role yet. A coordinator chooses bots by their role.",
+    addRole: "Add a role",
     fileSaved: (file: string, bot: string) => `${file} of ${bot} saved.`,
     fileNotSaved: "The file was not saved",
     created: (n: number) => `${n} created`,

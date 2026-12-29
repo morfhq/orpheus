@@ -76,9 +76,10 @@ export function archivedMenu(restore: () => void): MenuItem[] {
 }
 
 /** What can be done with a bot; the screens say how each thing is done. */
-export function botMenu(actions: { configure: () => void; office: () => void; remove: () => void }): MenuItem[] {
+export function botMenu(actions: { coordinate: () => void; configure: () => void; office: () => void; remove: () => void }): MenuItem[] {
   const t = texts();
   return [
+    { label: t.bots.coordinate, run: actions.coordinate },
     { label: t.bots.configure, run: actions.configure },
     { label: t.palette.openOffice, run: actions.office },
     { separator: true },

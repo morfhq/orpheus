@@ -15,7 +15,7 @@ export const ACTIONS: { id: Action; combo: string }[] = [
 ];
 
 /** Keys the terminal and the dialogs need. */
-const RESERVED = ["Ctrl C", "Ctrl D", "Ctrl V", "Ctrl Enter"];
+const RESERVED = ["Ctrl C", "Ctrl D", "Ctrl V", "Ctrl Enter", "Ctrl Shift Enter"];
 
 export type KeyPress = Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
 

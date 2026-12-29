@@ -1,14 +1,15 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
+import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, FileText, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ToolsStatus } from "../components/ToolsStatus";
-import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings } from "../lib/ipc";
+import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings, type Template } from "../lib/ipc";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { useProjectName } from "../lib/useProjectName";
 import { KINDS } from "../store/board";
 import { effortsFor } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
@@ -22,6 +23,7 @@ type Page = { id: PageId; icon: LucideIcon; soon?: boolean };
 const PAGES: Page[] = [
   { id: "agents", icon: Bot },
   { id: "accounts", icon: UserRound, soon: true },
+  { id: "templates", icon: FileText },
   { id: "saving", icon: MinusCircle },
   { id: "autofix", icon: Wrench },
   { id: "workers", icon: Clock },
@@ -35,7 +37,7 @@ const PAGES: Page[] = [
 
 const GROUPS: [keyof Copy["settings"]["groups"], PageId[]][] = [
   ["agents", ["agents", "accounts"]],
-  ["tasks", ["saving", "autofix", "workers", "worktrees", "editor"]],
+  ["tasks", ["templates", "saving", "autofix", "workers", "worktrees", "editor"]],
   ["app", ["language", "notifications", "shortcuts", "prices"]],
 ];
 
@@ -53,6 +55,7 @@ function indexOf(t: Copy): Row[] {
     row("codex-effort", "agents"),
     row("antigravity-model", "agents"),
     row("antigravity-effort", "agents"),
+    row("templates", "templates"),
     row("saving-default", "saving"),
     row("saving-brief", "saving"),
     row("cheap-explore", "saving"),
@@ -285,6 +288,8 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
           </Soon>
         </>
       );
+    case "templates":
+      return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":
       return (
         <>
@@ -430,6 +435,71 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
 }
 
 const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+
+function Templates({ settings, save, hit }: Ctx) {
+  const t = useT();
+  const s = t.settings;
+  const projects = useApp((state) => state.projects);
+  const projectName = useProjectName();
+  const [removing, setRemoving] = useState<number>();
+  const templates = settings.templates ?? [];
+  // Read when the change is made: a field saves as it is left.
+  const current = () => useApp.getState().settings.templates ?? [];
+  const change = (at: number, next: Partial<Template>) => save({ templates: current().map((x, i) => (i === at ? { ...x, ...next } : x)) });
+  return (
+    <>
+      <Card>
+        <Item id="templates" hit={hit} title={s.templatesTitle} desc={templates.length ? s.templatesDesc : s.noTemplates} />
+        {templates.map((template, i) => (
+          <div key={JSON.stringify([i, template])} className="setitem">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                <input
+                  aria-label={t.newTask.templateName}
+                  className="field u-grow"
+                  defaultValue={template.name}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (!name) e.target.value = template.name;
+                    else if (name !== template.name) void change(i, { name });
+                  }}
+                />
+                <select aria-label={s.templateScope} className="field" value={template.project ?? ""} onChange={(e) => void change(i, { project: e.target.value || null })}>
+                  <option value="">{t.newTask.everyProject}</option>
+                  {[...new Set([...projects, ...(template.project ? [template.project] : [])])].map((p) => (
+                    <option key={p} value={p}>{projectName(p)}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn sm ghost" onClick={() => setRemoving(i)}>{t.common.delete}</button>
+              </div>
+              <textarea
+                aria-label={s.templateText(template.name)}
+                className="field"
+                rows={3}
+                style={{ height: "auto", padding: "8px 12px", resize: "vertical" }}
+                defaultValue={template.text}
+                onBlur={(e) => {
+                  const text = e.target.value;
+                  if (!text.trim()) e.target.value = template.text;
+                  else if (text !== template.text) void change(i, { text });
+                }}
+              />
+            </div>
+          </div>
+        ))}
+      </Card>
+      {removing !== undefined && templates[removing] && (
+        <ConfirmDialog
+          title={s.deleteTemplate(templates[removing].name)}
+          hint={t.agent.cantUndo}
+          action={t.common.delete}
+          onClose={() => setRemoving(undefined)}
+          onConfirm={() => (setRemoving(undefined), void save({ templates: current().filter((_, i) => i !== removing) }))}
+        />
+      )}
+    </>
+  );
+}
 
 function EditorPage({ settings, save, hit }: Ctx) {
   const t = useT();

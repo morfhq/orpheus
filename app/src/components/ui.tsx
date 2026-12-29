@@ -33,6 +33,8 @@ export function Dialog(props: {
   top?: number;
   onClose: () => void;
   onConfirm?: () => void;
+  /** Ctrl+Shift+Enter, when it means something of its own. */
+  onConfirmMore?: () => void;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -90,7 +92,10 @@ export function Dialog(props: {
         onKeyDown={(e) => {
           if (e.key === "Tab") return trap(e);
           if (e.key === "Escape") props.onClose();
-          else if (e.key === "Enter" && e.ctrlKey) props.onConfirm?.();
+          // Cmd on macOS. A key held down confirms once.
+          else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+            if (!e.repeat) (e.shiftKey && props.onConfirmMore ? props.onConfirmMore : props.onConfirm)?.();
+          }
           else return;
           e.preventDefault();
           e.stopPropagation();
