@@ -555,9 +555,11 @@ export const en = {
     closeFailed: "Could not close the terminal",
   },
   external: {
-    title: "Outside Orpheus",
-    openOutside: (n: number) => `${n} ${plural(n, "session", "sessions")} open outside Orpheus`,
-    outside: "opened outside Orpheus",
+    title: "Sessions",
+    menu: "Outside Orpheus",
+    hint: "Claude Code sessions opened outside Orpheus, open and ended",
+    show: "Sessions opened outside Orpheus",
+    more: (n: number) => `${n} more`,
     openNow: "Open now",
     recent: "Recently ended",
     empty: "No Claude Code session opened outside Orpheus in the last 7 days.",
@@ -720,6 +722,8 @@ export const en = {
     summary: (trees: number, agents: number, waiting: number) =>
       `${trees} ${plural(trees, "orchestration", "orchestrations")} · ${agents} ${plural(agents, "agent", "agents")} · ${waiting} waiting for you`,
     main: "main",
+    /** What is seen going between the cards. */
+    cargo: { task: "Task", report: "Report", failed: "Problem", question: "Question", reply: "Answer", note: "Message" },
     fitAll: "Fit all",
     tidy: "Tidy up: put the cards you moved back in place",
     fullScreen: "Open full screen",

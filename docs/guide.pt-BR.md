@@ -76,7 +76,7 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 
 ### Sessões abertas fora do Orpheus
 
-Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segundos: na barra lateral, dentro do projeto, com um ponto de trabalhando ou parada, e na lista aberta pela linha acima do quadro. A lista também tem as sessões encerradas nos últimos 7 dias, inclusive as de pastas que não são projetos. Abrir uma mostra a conversa, somente para leitura.
+Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segundos: em Sessions (Sessões) na barra lateral, abaixo dos projetos, com um ponto de trabalhando ou parada e a pasta dela. Ali, Outside Orpheus (Fora do Orpheus) abre a lista inteira, que também tem as sessões encerradas nos últimos 7 dias, inclusive as de pastas que não são projetos. Abrir uma mostra a conversa, somente para leitura.
 
 "Continuar aqui" transforma uma sessão encerrada em tarefa e a retoma na mesma pasta, sem worktree. Numa sessão ainda aberta o botão é "Continuar uma cópia aqui": ele bifurca a conversa, então a original segue sozinha, e as duas editam a mesma pasta. O Orpheus lê os arquivos que o Claude Code guarda em `~/.claude` (ou `CLAUDE_CONFIG_DIR`). Sessões de outros agentes não são listadas.
 
@@ -101,7 +101,7 @@ Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segu
 
 ### A tela Orchestration
 
-- Ela desenha cada coordenador com seus workers, e cada bot com as sessões que abriu ao mandar mensagem para outro bot, da esquerda para a direita. Linha contínua é um worker; tracejada, uma mensagem ou passagem de trabalho. Agentes sem ligação ficam só no quadro.
+- Ela desenha cada coordenador com seus workers, e cada bot com as sessões que abriu ao mandar mensagem para outro bot, de cima para baixo: o agente principal em cima, os workers embaixo. Quando eles conversam, uma etiqueta percorre a linha de quem envia até quem recebe: tarefa, pergunta, resposta ou relatório (verde, ou vermelho quando algo deu errado). Linha contínua é um worker; tracejada, uma mensagem ou passagem de trabalho. Agentes sem ligação ficam só no quadro.
 - Arraste o fundo para se mover e use a roda do mouse para o zoom. Os cartões também podem ser arrastados e ficam onde você os deixar; os botões no canto controlam o zoom, mostram tudo ou devolvem ao lugar os cartões movidos.
 - Clique num cartão para abrir o agente numa barra lateral, sem sair do canvas: o chat do Claude, com um botão para o terminal dele, ou o terminal dos outros agentes. Enquanto o terminal aparece ali, ele fica com a largura da barra lateral. `Esc` fecha a barra, menos enquanto você digita.
 

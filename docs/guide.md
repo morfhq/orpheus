@@ -74,7 +74,7 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 ### Sessions opened outside Orpheus
 
-A Claude Code session started in another terminal appears within about 5 seconds: in the sidebar under its project, with a working or idle dot, and in the list opened from the line above the board. The list also has the sessions that ended in the last 7 days, including those of folders that aren't projects. Opening one shows its conversation, read only.
+A Claude Code session started in another terminal appears within about 5 seconds: under Sessions in the sidebar, below the projects, with a working or idle dot and its folder. Outside Orpheus, there, opens the whole list, which also has the sessions that ended in the last 7 days, including those of folders that aren't projects. Opening one shows its conversation, read only.
 
 "Continue here" makes a task of an ended session and resumes it in the same folder, without a worktree. For a session that is still open the button is "Continue a copy here": it forks the conversation, so the original goes on by itself, and both edit the same folder. Orpheus reads the files Claude Code keeps in `~/.claude` (or `CLAUDE_CONFIG_DIR`). Other agents' sessions are not listed.
 
@@ -99,7 +99,7 @@ A Claude Code session started in another terminal appears within about 5 seconds
 
 ### The Orchestration screen
 
-- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from left to right. A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
+- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from top to bottom: the main agent above, its workers below. When they talk, a label goes along the line from the one who sends to the one who gets it: a task, a question, an answer or a report (green, or red when something went wrong). A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
 - Drag the background to move around and use the wheel to zoom. Cards can be dragged too, and stay where you leave them; the buttons in the corner zoom, fit everything, or put the moved cards back in place.
 - Click a card to open that agent in a sidebar, without leaving the canvas: Claude's chat, with a switch to its terminal, or the terminal of any other agent. While the terminal shows there, it takes the width of the sidebar. `Esc` closes the sidebar, except while you type.
 

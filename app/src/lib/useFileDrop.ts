@@ -31,16 +31,31 @@ export function useDroppedPaths(insert: (paths: string[]) => void, active = true
   return over;
 }
 
+const IMAGES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+/** The image on the clipboard, asked for apart from the paste that did not bring it. */
+async function clipboardImage(): Promise<Blob[]> {
+  for (const item of await navigator.clipboard.read()) {
+    const type = IMAGES.find((i) => item.types.includes(i));
+    if (type) return [await item.getType(type)];
+  }
+  return [];
+}
+
 /**
  * Saves the images of a paste and calls `insert` with their paths. False when
  * there are none, so the paste goes on as usual.
  */
 export function takePastedImages(e: ClipboardEvent, insert: (paths: string[]) => void): boolean {
   const images = [...e.clipboardData.items].filter((i) => i.type.startsWith("image/")).map((i) => i.getAsFile()).filter((f) => f !== null);
-  if (!images.length) return false;
+  // On Linux the web view announces a copied image as a paste of nothing.
+  const unnamed = !images.length && !e.clipboardData.types.length && !!navigator.clipboard?.read;
+  if (!images.length && !unnamed) return false;
   e.preventDefault();
-  Promise.all(images.map(async (f) => api.saveAttachment(new Uint8Array(await f.arrayBuffer()), f.type.slice("image/".length))))
-    .then(insert)
+  // Asked right away: later the page no longer counts as acting for the user.
+  (unnamed ? clipboardImage() : Promise.resolve(images))
+    .then((found) => Promise.all(found.map(async (f) => api.saveAttachment(new Uint8Array(await f.arrayBuffer()), f.type.slice("image/".length)))))
+    .then((paths) => paths.length && insert(paths))
     .catch((err) => useApp.getState().fail(err, t().common.imageNotAttached));
   return true;
 }

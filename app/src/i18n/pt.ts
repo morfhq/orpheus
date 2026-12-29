@@ -548,9 +548,11 @@ export const pt: Copy = {
     closeFailed: "Não foi possível fechar o terminal",
   },
   external: {
-    title: "Fora do Orpheus",
-    openOutside: (n: number) => `${n} ${plural(n, "sessão aberta", "sessões abertas")} fora do Orpheus`,
-    outside: "aberta fora do Orpheus",
+    title: "Sessões",
+    menu: "Fora do Orpheus",
+    hint: "Sessões do Claude Code abertas fora do Orpheus, abertas e encerradas",
+    show: "Sessões abertas fora do Orpheus",
+    more: (n: number) => `mais ${n}`,
     openNow: "Abertas agora",
     recent: "Encerradas há pouco",
     empty: "Nenhuma sessão do Claude Code aberta fora do Orpheus nos últimos 7 dias.",
@@ -713,6 +715,8 @@ export const pt: Copy = {
     summary: (trees, agents, waiting) =>
       `${trees} ${plural(trees, "orquestração", "orquestrações")} · ${agents} ${plural(agents, "agente", "agentes")} · ${waiting} esperando por você`,
     main: "principal",
+    /** What is seen going between the cards. */
+    cargo: { task: "Tarefa", report: "Relatório", failed: "Problema", question: "Pergunta", reply: "Resposta", note: "Mensagem" },
     fitAll: "Ver tudo",
     tidy: "Arrumar: devolver ao lugar os cartões que você moveu",
     fullScreen: "Abrir em tela cheia",

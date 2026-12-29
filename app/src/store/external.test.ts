@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ExternalSession } from "../lib/ipc";
-import { projectOf, sessionsIn } from "./external";
-
-const session = (id: string, cwd: string) => ({ id, cwd }) as ExternalSession;
+import { folderOf, projectOf } from "./external";
 
 describe("sessions outside Orpheus", () => {
   it("belong to the longest project root that holds their folder", () => {
@@ -14,9 +11,9 @@ describe("sessions outside Orpheus", () => {
     expect(projectOf("C:\\code\\app\\src", ["C:\\code\\app"])).toBe("C:\\code\\app");
   });
 
-  it("are listed under one project only", () => {
-    const all = [session("a", "/r/x"), session("b", "/r/sub/y"), session("c", "/elsewhere")];
-    expect(sessionsIn(all, ["/r", "/r/sub"], "/r").map((s) => s.id)).toEqual(["a"]);
-    expect(sessionsIn(all, ["/r", "/r/sub"], "/r/sub").map((s) => s.id)).toEqual(["b"]);
+  it("say the folder they are in", () => {
+    expect(folderOf("/code/app")).toBe("app");
+    expect(folderOf("C:\\code\\app\\")).toBe("app");
+    expect(folderOf("/")).toBe("/");
   });
 });

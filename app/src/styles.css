@@ -48,6 +48,7 @@ h1,h2,p,pre{margin:0}
 .sessions{display:flex;flex-direction:column;gap:2px;padding-left:18px;margin-top:2px}
 .sessions .nav{height:28px;font-size:var(--fs-sm)}
 .sessions .fold{height:28px}
+.sessions .where{flex:none;max-width:72px}
 /* The footer dot already pulses; one animated element is enough. */
 .sessions .dot.working{animation:none}
 .pmark{width:16px;height:16px;border-radius:var(--r-xs);background:var(--s3);font-family:var(--font-mono);font-size:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
@@ -137,7 +138,6 @@ textarea.docedit{width:100%;height:100%;resize:none;background:var(--sunken);bor
 .page{display:flex;height:100%;overflow:hidden;position:relative}
 .side{width:232px;flex:none;display:flex;flex-direction:column;gap:20px;padding:16px 12px;overflow-y:auto}
 .col{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;padding:3px}
-.outside{display:flex;align-items:center;gap:6px;align-self:flex-start;flex:none;margin:10px 20px 0;padding:0;background:none;border:0;cursor:pointer;color:var(--muted);font-size:var(--fs-sm)}.outside:hover{color:var(--text)}
 .board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:16px;padding:16px 20px;overflow-x:auto}
 /* The short card, and the Idle column put away. */
 .card.compact{gap:4px;padding:10px 12px}
@@ -358,10 +358,26 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .canvas-world{position:absolute;left:0;top:0;transform-origin:0 0}
 .canvas-links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke:var(--faint);stroke-width:1.5}
 .canvas-links .message{stroke-dasharray:6 5}
+.canvas-links .live{stroke:var(--muted)}
+/* What goes from one card to another: over the cards, and never in the way of the pointer. */
+.flight{--cargo:var(--text);position:absolute;left:0;top:0;pointer-events:none}
+.flight.report{--cargo:var(--done)}.flight.failed{--cargo:var(--del)}
+.flight .canvas-links path{stroke:var(--cargo);stroke-width:2;animation:lit 2.4s ease-out both}
+.packet{position:absolute;left:0;top:0;offset-rotate:0deg;padding:0 9px;border-radius:var(--r-pill);background:var(--cargo);color:var(--bg);font-size:var(--fs-xs);font-weight:600;line-height:20px;white-space:nowrap;box-shadow:0 0 18px color-mix(in srgb,var(--cargo) 45%,transparent);animation:packet 1.6s cubic-bezier(.45,.05,.4,1) both}
+.landing{position:absolute;left:0;top:0;border-radius:var(--r-xl);opacity:0;animation:landing .8s ease-out 1.6s}
+@keyframes packet{0%{offset-distance:0%;opacity:0}8%,90%{opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes lit{0%{opacity:0}15%,65%{opacity:1}100%{opacity:0}}
+@keyframes landing{0%{opacity:1;box-shadow:0 0 0 2px var(--cargo)}100%{opacity:0;box-shadow:0 0 0 12px var(--cargo)}}
+.spinner{width:11px;height:11px;flex:none;border-radius:50%;border:1.5px solid var(--line2);border-top-color:var(--text);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* Still, half way: who talked to whom is told without anything moving. */
+@media (prefers-reduced-motion:reduce){.packet{offset-distance:50%;animation:lit 2.4s both}.spinner{animation:none}}
 .canvas-tools{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px}
 .node{position:absolute;left:0;top:0;display:flex;flex-direction:column;justify-content:space-between;padding:11px 13px;text-align:left;background:var(--s2);border:1px solid var(--line2);border-radius:var(--r-xl)}
 .node:hover{background:var(--s3)}
 .node.turn{border-color:var(--turn)}
+.node.working{border-color:var(--faint)}
+.node.done{border-color:color-mix(in srgb,var(--done) 60%,transparent)}
 .node.on{background:var(--s3);box-shadow:0 0 0 2px var(--text)}
 .canvas-view[data-dragging] .node{cursor:grabbing}
 /* The card takes the pointer whole, and its avatar is not dragged as an image. */
