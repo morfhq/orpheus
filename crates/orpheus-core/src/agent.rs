@@ -157,6 +157,13 @@ pub struct Agent {
     /// Splits its task between workers.
     #[serde(default)]
     pub coordinator: bool,
+    /// The user's bots a coordinator may use; empty when no team was chosen.
+    /// Its workers carry it too, so they are held to it.
+    #[serde(default)]
+    pub team: Vec<String>,
+    /// The user had bots and chose none of them.
+    #[serde(default)]
+    pub no_bots: bool,
     #[serde(default)]
     pub report: Option<Report>,
     /// Turns ended without a report: the first gets a reminder, the second is

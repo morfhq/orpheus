@@ -48,6 +48,16 @@ pub enum Language {
     PtBr,
 }
 
+/// A text the user keeps to start tasks from.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Template {
+    pub name: String,
+    pub text: String,
+    /// The only project that offers it; every project when `None`.
+    pub project: Option<String>,
+}
+
 /// Cheaper choices and tighter limits, to spend fewer tokens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -122,6 +132,7 @@ pub struct Settings {
     /// The name shown for a project, by its path, when the person renamed it.
     /// The folder keeps its name; only Orpheus shows another.
     pub project_names: BTreeMap<String, String>,
+    pub templates: Vec<Template>,
     /// Send `/compact` to a free Claude agent whose context is this full.
     pub compact_at: Option<u8>,
     /// Warn when a task spends more than this many dollars.
@@ -147,6 +158,7 @@ impl Default for Settings {
             editor: Editor::default(),
             cheap_explore: true,
             project_names: BTreeMap::new(),
+            templates: Vec::new(),
             compact_at: None,
             spend_warning: None,
         }
@@ -402,6 +414,21 @@ mod tests {
         let json = std::fs::read_to_string(dir.path().join(FILE)).unwrap();
         assert!(json.contains(r#""language": "pt-BR""#));
         assert_eq!(Settings::load(dir.path()).language, Language::PtBr);
+    }
+
+    #[test]
+    fn templates_are_kept_and_older_settings_have_none() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FILE), r#"{"default_agent":"codex"}"#).unwrap();
+        let mut settings = Settings::load(dir.path());
+        assert!(settings.templates.is_empty());
+        settings.templates.push(Template {
+            name: "bug".into(),
+            text: "Fix it".into(),
+            project: None,
+        });
+        settings.save(dir.path()).unwrap();
+        assert_eq!(Settings::load(dir.path()).templates[0].text, "Fix it");
     }
 
     #[test]

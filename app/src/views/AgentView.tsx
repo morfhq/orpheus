@@ -20,7 +20,7 @@ import { useApp } from "../store/app";
 import { acted } from "../store/queueState";
 import { hasChat, isStranded, loadMode, type Mode, saveMode } from "../store/chat";
 import { canResume, columnOf, elapsed } from "../store/board";
-import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
+import { loadPrefs, NARROW, type PanelTab, QUEUE_TIGHT, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
 import { ChatView } from "./ChatView";
 import { useProjectName } from "../lib/useProjectName";
@@ -47,6 +47,8 @@ export function AgentView({ id, initialTab, quiet }: {
   const { open, fail } = useApp.getState();
 
   const narrow = useMedia(NARROW);
+  // Beside the list of the queue the header runs out of room sooner.
+  const tight = useMedia(quiet ? QUEUE_TIGHT : NARROW);
   const [tab, setTab] = useState<PanelTab>(initialTab ?? "info");
   // Beside the terminal the choice is remembered; over it, it starts closed.
   const [docked, setDocked] = useState(() => !!initialTab || loadPrefs().open);
@@ -210,22 +212,22 @@ export function AgentView({ id, initialTab, quiet }: {
           {chats && (
             <button aria-pressed={chat && !editing} aria-label={t.agent.chat} onClick={() => choose("chat")}>
               <MessageSquare size={13} />
-              {!narrow && t.agent.chat}
+              {!tight && t.agent.chat}
             </button>
           )}
           <button aria-pressed={!chat && !editing} aria-label="Terminal" disabled={stranded} title={stranded ? t.agent.noTerminalLeft : undefined} onClick={toTerminal}>
             <SquareTerminal size={13} />
-            {!narrow && "Terminal"}
+            {!tight && "Terminal"}
           </button>
           <button aria-pressed={editing} aria-label={t.agent.editor} onClick={() => showEditor(true)}>
             <Code size={13} />
-            {!narrow && t.agent.editor}
+            {!tight && t.agent.editor}
           </button>
         </div>
         <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
           <span className={`dot ${column}`} />
-          {/* Beside the switch of a narrow window the colour and the dot say the state. */}
-          {exited ? t.common.exited(agent.exit_code) : narrow && chats ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
+          {/* Beside the switch of a tight header the colour and the dot say the state. */}
+          {exited ? t.common.exited(agent.exit_code) : tight && chats ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
         </span>
         {agent.race && rivals > 0 && (
           <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>{t.agent.compareRunners(rivals + 1)}</button>
@@ -238,11 +240,11 @@ export function AgentView({ id, initialTab, quiet }: {
         {ending && (
           <ConfirmDialog title={t.agent.endTitle} hint={t.agent.endHint} action={t.agent.end} onClose={() => setEnding(false)} onConfirm={() => (setEnding(false), api.kill(id).catch((e) => fail(e)))} />
         )}
-        <OpenInEditor agent={id} narrow={narrow} />
+        <OpenInEditor agent={id} narrow={tight} />
         <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label={t.agent.sidebar} aria-pressed={shown} title={t.agent.toggleSidebar(shown, combo)} onClick={() => show(!shown)}>
           <PanelRight size={15} />
           {!shown && <Changes agent={agent} />}
-          {!shown && !narrow && <span className="kbd">{combo}</span>}
+          {!shown && !tight && <span className="kbd">{combo}</span>}
         </button>
       </header>
       <CheckBar agent={agent} />
