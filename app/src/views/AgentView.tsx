@@ -16,6 +16,7 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
+import { acted } from "../store/queueState";
 import { loadMode, type Mode, saveMode } from "../store/chat";
 import { canResume, columnOf, elapsed } from "../store/board";
 import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
@@ -30,7 +31,12 @@ const CHIP = {
   idle: { background: "var(--s3)", color: "var(--muted)" },
 };
 
-export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" }) {
+export function AgentView({ id, initialTab, quiet }: {
+  id: string;
+  initialTab?: "diff";
+  /** Leaves the focus alone, so keys answer and review instead of being typed. */
+  quiet?: boolean;
+}) {
   const [ending, setEnding] = useState(false);
   const t = useT();
   const pname = useProjectName();
@@ -235,7 +241,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
           {/* It stays under the chat: the same session, at the same size. */}
           <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} inert={chat || editing}>
             {/* A resumed agent has a new terminal: the key attaches again. */}
-            <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat || editing} drops={!chat && !editing && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />
+            <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat || editing} autoFocus={!quiet} drops={!chat && !editing && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />
             {exited ? (
               // The chat shows its own: never two of them.
               !chat && <Ended agent={agent} />
@@ -253,6 +259,7 @@ export function AgentView({ id, initialTab }: { id: string; initialTab?: "diff" 
               agent={agent}
               now={now}
               covered={covered || editing}
+              autoFocus={!quiet}
               drops={!modal && !merging && !proposing && !covered && !editing}
               keys={!covered && !editing}
               field={composer}
@@ -317,7 +324,8 @@ function Ended({ agent }: { agent: Agent }) {
       .archive(agent.id, removeWorktree, force)
       .then(() => {
         void api.editorStop(agent.id).catch(() => {});
-        open({ name: "board" });
+        if (useApp.getState().view.name === "queue") acted(agent.id);
+        else open({ name: "board" });
         toast({
           text: removeWorktree ? texts().agent.archivedAndRemoved : texts().agent.archivedToast,
           undo: removeWorktree ? undefined : () => void api.unarchive(agent.id).catch((e) => fail(e)),

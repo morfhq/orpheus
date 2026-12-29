@@ -3,6 +3,9 @@ import { type Agent, type Answer, api } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { answerKeyAllowed } from "../store/queue";
+import { acted } from "../store/queueState";
+import { actionFor, bindings } from "../store/shortcuts";
 
 export function useAnswer(agent: Agent) {
   const toast = useApp((s) => s.toast);
@@ -15,7 +18,11 @@ export function useAnswer(agent: Agent) {
     sending.current = id;
     api
       .answer(agent.id, { ...answer, question_id: id })
-      .then(() => !answer.release && toast({ text: texts().question.sent(agent.bot ?? agent.kind) }))
+      .then(() => {
+        if (answer.release) return;
+        toast({ text: texts().question.sent(agent.bot ?? agent.kind) });
+        acted(agent.id, id);
+      })
       .catch((e) => {
         sending.current = undefined;
         fail(e, texts().question.notSent);
@@ -86,16 +93,43 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
 
   /** The free text being written; null while the field is closed. */
   const [note, setNote] = useState<string | null>(null);
+  /** The note on its way: no longer something being written. */
+  const [sent, setSent] = useState<string>();
   const permission = q.kind === "permission";
   const sendNote = (e: FormEvent) => {
     e.preventDefault();
     const message = note?.trim();
-    if (message) answer(permission ? { allow: false, message } : { message });
+    if (!message) return;
+    setSent(note!);
+    answer(permission ? { allow: false, message } : { message });
   };
 
   // No answering by number what is behind the panel.
   const latest = useRef(keys ? options : []);
   latest.current = keys ? options : [];
+  // Mounted anew for each question and each item of the queue.
+  const shownAt = useRef(Date.now());
+  const settings = useApp((s) => s.settings);
+  const combos = bindings(settings.shortcuts);
+  const decide = useRef<{ allow?: () => void; deny?: () => void }>({});
+  decide.current =
+    keys && permission
+      ? { allow: q.complete ? () => answer({ allow: true }) : undefined, deny: () => answer({ allow: false }) }
+      : {};
+  useLayoutEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).dataset.recording !== undefined) return;
+      const action = actionFor(e, useApp.getState().settings.shortcuts);
+      if (action !== "allow" && action !== "deny") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (useApp.getState().modal || document.querySelector(".scrim")) return;
+      if (answerKeyAllowed(e.repeat, shownAt.current, Date.now())) decide.current[action]?.();
+    };
+    // Capture phase, to come before the terminal.
+    window.addEventListener("keydown", onShortcut, true);
+    return () => window.removeEventListener("keydown", onShortcut, true);
+  }, []);
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -103,7 +137,7 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable || e.ctrlKey || e.altKey || e.metaKey) return;
       // A dialog, whichever opened it, has its own keys.
       if (useApp.getState().modal || document.querySelector(".scrim")) return;
-      latest.current[Number(e.key) - 1]?.run();
+      if (answerKeyAllowed(e.repeat, shownAt.current, Date.now())) latest.current[Number(e.key) - 1]?.run();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -119,12 +153,17 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
       {q.detail && <pre className="cmd">{q.detail}</pre>}
       {!q.complete && <span className="err">{t.question.tooLarge}</span>}
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        {options.map((o, i) => (
-          <button key={i} className={`btn ${i === 0 && q.kind === "permission" && q.complete ? "turn" : ""}`} onClick={o.run}>
-            <span className="kbd">{i + 1}</span>
-            {o.label}
-          </button>
-        ))}
+        {options.map((o, i) => {
+          // Deny is the last of the two, or the only one.
+          const combo = permission ? combos[i === options.length - 1 ? "deny" : "allow"] : "";
+          return (
+            <button key={i} className={`btn ${i === 0 && q.kind === "permission" && q.complete ? "turn" : ""}`} onClick={o.run}>
+              <span className="kbd">{i + 1}</span>
+              {o.label}
+              {combo && <span className="kbd">{combo}</span>}
+            </button>
+          );
+        })}
         <span className="u-push"/>
         {note === null && (
           <button className="btn ghost" onClick={() => setNote("")}>
@@ -144,6 +183,7 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
             className="field"
             style={{ flex: 1 }}
             autoFocus
+            data-draft={note === sent ? undefined : ""}
             aria-label={permission ? t.question.whyDenied : t.question.yourAnswer}
             placeholder={permission ? t.question.instead : t.question.yourAnswer}
             value={note}

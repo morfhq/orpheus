@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api, type FileStat } from "../lib/ipc";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -7,6 +7,8 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { type Comment, formatReview, parsePatch, sameLine } from "../store/board";
+import { nextUnviewed, splitPatch, stillViewed } from "../store/queue";
+import { acted } from "../store/queueState";
 
 const CLASS = { add: "a", del: "d", hunk: "h", context: "" };
 
@@ -15,7 +17,8 @@ const sum = (files: FileStat[], key: "added" | "removed") => files.reduce((total
 export function DiffView({ id }: { id: string }) {
   const t = useT();
   const fail = useApp((s) => s.fail);
-  const stamp = useApp((s) => `${s.agents[id]?.added}:${s.agents[id]?.removed}`);
+  // The state too: a turn can change a file and keep the counts.
+  const stamp = useApp((s) => `${s.agents[id]?.added}:${s.agents[id]?.removed}:${s.agents[id]?.state_since}`);
   const [diff, setDiff] = useState<{ files: FileStat[]; patch: string }>();
   const [selected, setSelected] = useState<string>();
   /** The line being commented. */
@@ -24,6 +27,47 @@ export function DiffView({ id }: { id: string }) {
   const comments = useApp(useShallow((s) => s.reviews[id] ?? []));
   const comment = useApp((s) => s.comment);
   const parsed = useMemo(() => parsePatch(diff?.patch ?? ""), [diff]);
+
+  const viewed = useApp((s) => s.viewed[id]);
+  const setViewed = useApp((s) => s.setViewed);
+  const patches = useMemo(() => splitPatch(diff?.patch ?? ""), [diff]);
+  // A file whose diff changed is to be viewed again.
+  const seen = useMemo(() => stillViewed(viewed ?? {}, patches), [viewed, patches]);
+  useEffect(() => {
+    if (diff && viewed && Object.keys(seen).length !== Object.keys(viewed).length) setViewed(id, seen);
+  }, [diff, viewed, seen, id, setViewed]);
+
+  const current = diff?.files.find((f) => f.path === selected)?.path ?? diff?.files[0]?.path;
+  const row = useRef<HTMLButtonElement>(null);
+  // Braces: scrollIntoView may return a promise, which React would take for the clean-up.
+  useEffect(() => {
+    row.current?.scrollIntoView({ block: "nearest" });
+  }, [current, listed]);
+  const select = (path: string) => (setSelected(path), setEditing(undefined));
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e) => {
+    const target = e.target as HTMLElement;
+    // In a field or the terminal they are letters.
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!diff || !current || useApp.getState().modal || document.querySelector(".scrim")) return;
+    const paths = diff.files.map((f) => f.path);
+    const at = paths.indexOf(current);
+    if (e.key === "j") select(paths[Math.min(at + 1, paths.length - 1)]);
+    else if (e.key === "k") select(paths[Math.max(at - 1, 0)]);
+    else if (e.key === "v" && !e.repeat) {
+      const next = { ...seen };
+      if (current in next) delete next[current];
+      else next[current] = patches.get(current) ?? "";
+      setViewed(id, next);
+      select(nextUnviewed(paths, next, current));
+    } else return;
+    e.preventDefault();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     let stale = false;
@@ -48,12 +92,14 @@ export function DiffView({ id }: { id: string }) {
           <span className="mono">
             <span className="u-done">+{sum(diff.files, "added")}</span> <span className="u-del">−{sum(diff.files, "removed")}</span>
           </span>
+          <span className="meta u-push u-nowrap" title={t.diff.keys}>{t.diff.viewed(diff.files.filter((f) => f.path in seen).length, diff.files.length)}</span>
         </button>
         {listed &&
           diff.files.map((f) => {
             const noted = comments.filter((c) => c.path === f.path).length;
             return (
-              <button key={f.path} title={f.path} className={`file ${f.path === file.path ? "on" : ""}`} onClick={() => (setSelected(f.path), setEditing(undefined))}>
+              <button key={f.path} ref={f.path === file.path ? row : undefined} title={f.path} className={`file ${f.path === file.path ? "on" : ""}`} onClick={() => select(f.path)}>
+                {f.path in seen && <Check size={13} color="var(--done)" style={{ flex: "none" }} aria-label={t.diff.viewedFile} />}
                 <span className="ell path">
                   <bdi dir="ltr">{f.path}</bdi>
                 </span>
@@ -65,7 +111,7 @@ export function DiffView({ id }: { id: string }) {
             );
           })}
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", background: "var(--sunken)", padding: "4px 0" }}>
+      <div key={file.path} style={{ flex: 1, minHeight: 0, overflow: "auto", background: "var(--sunken)", padding: "4px 0" }}>
         <div className="meta" style={{ padding: "8px 12px", overflowWrap: "anywhere" }}>{file.path}</div>
         {(parsed.get(file.path) ?? []).map((line, i) => {
           if (line.kind === "hunk") {
@@ -124,6 +170,7 @@ function Editor({ initial, onSave, onCancel }: { initial: string; onSave: (text:
         aria-label={t.diff.comment}
         className="field"
         autoFocus
+        data-draft=""
         value={text}
         placeholder={t.diff.placeholder}
         onChange={(e) => setText(e.target.value)}
@@ -162,6 +209,7 @@ function Review({ id, comments }: { id: string; comments: Comment[] }) {
       .then(() => {
         clear();
         toast({ text: texts().diff.sent });
+        acted(id);
       })
       .catch((e) => fail(e, texts().diff.notSent))
       .finally(() => setBusy(false));
