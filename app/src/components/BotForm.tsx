@@ -3,7 +3,8 @@ import { api, type Bot } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { EFFORTS } from "../store/board";
+import { EFFORTS, takesModel } from "../store/board";
+import type { Family } from "../store/models";
 import { AvatarImage, GALLERY } from "./Sprite";
 import { AgentIcon } from "./AgentIcon";
 import { ModelChip } from "./ModelPicker";
@@ -13,6 +14,8 @@ import { CloseButton, Dialog, Field } from "./ui";
 const AGENTS = [
   { id: "claude", label: "Claude" },
   { id: "codex", label: "Codex" },
+  { id: "opencode", label: "OpenCode" },
+  { id: "antigravity", label: "Antigravity" },
 ] as const;
 const VALID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,39}$/;
 
@@ -23,7 +26,7 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
   const { fail, toast, reloadBots } = useApp.getState();
   const [name, setName] = useState(bot?.name ?? "");
   const [role, setRole] = useState(bot?.role ?? "");
-  const [agent, setAgent] = useState<"claude" | "codex">(bot?.agent === "codex" ? "codex" : "claude");
+  const [agent, setAgent] = useState<Family>(bot && bot.agent !== "shell" ? bot.agent : "claude");
   const [model, setModel] = useState(bot?.model ?? "");
   const [effort, setEffort] = useState(bot?.effort ?? "");
   const [avatar, setAvatar] = useState(bot?.avatar && GALLERY.includes(bot.avatar) ? bot.avatar : GALLERY[0]);
@@ -37,16 +40,16 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
   const ready = !!name && !problem;
 
   /** Each agent has its own models and efforts, so switching starts over from the defaults. */
-  const pickAgent = (next: "claude" | "codex") => {
+  const pickAgent = (next: Family) => {
     if (next === agent) return;
     setAgent(next);
     setModel("");
-    if (!EFFORTS[next].includes(effort)) setEffort("");
+    if (!(EFFORTS[next] as string[]).includes(effort)) setEffort("");
   };
 
   const save = () => {
     if (!ready) return;
-    const spec = { name, role, agent, model: model || null, effort: EFFORTS[agent].includes(effort) ? effort : null, avatar };
+    const spec = { name, role, agent, model: model || null, effort: (EFFORTS[agent] as string[]).includes(effort) ? effort : null, avatar };
     api
       .saveBot(spec, !bot)
       .then(reloadBots)
@@ -106,7 +109,7 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
             ))}
           </div>
         </Field>
-        <div className="bgrid">
+        {takesModel(agent) && <div className="bgrid">
           <Field label={t.models.model}>
             <ModelChip label={t.models.model} family={agent} value={model} onPick={setModel} icon full />
             <span className="hint">{t.botForm.modelHint}</span>
@@ -119,7 +122,7 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
             </div>
             <span className="hint">{t.botForm.effortHint}</span>
           </Field>
-        </div>
+        </div>}
       </div>
       <div className="dfoot">
         {bot ? (

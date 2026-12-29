@@ -17,7 +17,7 @@ import { useT } from "../i18n/useT";
 import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
 import { acted } from "../store/queueState";
-import { loadMode, type Mode, saveMode } from "../store/chat";
+import { hasChat, isStranded, loadMode, type Mode, saveMode } from "../store/chat";
 import { canResume, columnOf, elapsed } from "../store/board";
 import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
@@ -71,9 +71,9 @@ export function AgentView({ id, initialTab, quiet }: {
   // Set when there is no terminal left to show; it is not the user's choice.
   const [gone, setGone] = useState(false);
   const [forced, setForced] = useState(false);
-  const claude = agent?.kind === "claude";
-  const stranded = gone && agent?.state === "exited" && !!agent.transcript_path;
-  const mode: Mode = claude && (stranded || forced) ? "chat" : claude ? preferred : "terminal";
+  const chats = !!agent && hasChat(agent.kind);
+  const stranded = !!agent && isStranded(agent, gone);
+  const mode: Mode = chats && (stranded || forced) ? "chat" : chats ? preferred : "terminal";
   // The web editor covers the chat and the terminal, which keep running under it.
   // Once opened it stays, so that coming back does not reload it.
   const [editing, setEditing] = useState(false);
@@ -206,7 +206,7 @@ export function AgentView({ id, initialTab, quiet }: {
         </div>
         <span className="u-push"/>
         <div className="switch" role="group" aria-label={t.agent.view}>
-          {claude && (
+          {chats && (
             <button aria-pressed={chat && !editing} aria-label={t.agent.chat} onClick={() => choose("chat")}>
               <MessageSquare size={13} />
               {!narrow && t.agent.chat}
@@ -224,7 +224,7 @@ export function AgentView({ id, initialTab, quiet }: {
         <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
           <span className={`dot ${column}`} />
           {/* Beside the switch of a narrow window the colour and the dot say the state. */}
-          {exited ? t.common.exited(agent.exit_code) : narrow && claude ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
+          {exited ? t.common.exited(agent.exit_code) : narrow && chats ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
         </span>
         {agent.race && rivals > 0 && (
           <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>{t.agent.compareRunners(rivals + 1)}</button>

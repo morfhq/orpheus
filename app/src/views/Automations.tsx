@@ -9,7 +9,7 @@ import { type AgentKind, api, type Automation, type AutomationRun, type Schedule
 import { locale, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { describeSchedule, EFFORTS, parseSchedule, type Schedule, scheduleText } from "../store/board";
+import { describeSchedule, EFFORTS, parseSchedule, type Schedule, scheduleText, takesModel } from "../store/board";
 import { useProjectName } from "../lib/useProjectName";
 
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
@@ -159,8 +159,10 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
   const [schedule, setSchedule] = useState<Schedule>(() => parseSchedule(initial.schedule));
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<Automation>) => setA({ ...a, ...change });
-  const who = a.bot ? `bot:${a.bot}` : (a.kind ?? (defaultAgent === "codex" ? "codex" : "claude"));
-  const family = (bots.find((b) => b.name === a.bot)?.agent ?? a.kind ?? defaultAgent) === "codex" ? "codex" : "claude";
+  const fallback = defaultAgent === "shell" ? "claude" : defaultAgent;
+  const who = a.bot ? `bot:${a.bot}` : (a.kind ?? fallback);
+  const kind = bots.find((b) => b.name === a.bot)?.agent ?? a.kind ?? fallback;
+  const family = kind === "shell" ? "claude" : kind;
 
   const save = () => {
     if (busy) return;
@@ -198,10 +200,12 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
           >
             <option value="claude">Claude</option>
             <option value="codex">Codex</option>
+            <option value="opencode">OpenCode</option>
+            <option value="antigravity">Antigravity</option>
             {bots.map((b) => <option key={b.name} value={`bot:${b.name}`}>{b.name}</option>)}
           </select>
-          <input aria-label={t.models.model} className="field mono" style={{ flex: 1 }} placeholder={t.models.defaultModel.toLowerCase()} value={a.model ?? ""} onChange={(e) => set({ model: e.target.value || null })} />
-          <select aria-label={t.newTask.effort} className="field mono" value={a.effort ?? ""} onChange={(e) => set({ effort: e.target.value || null })}>
+          <input aria-label={t.models.model} className="field mono" style={{ flex: 1 }} placeholder={t.models.defaultModel.toLowerCase()} value={a.model ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ model: e.target.value || null })} />
+          <select aria-label={t.newTask.effort} className="field mono" value={a.effort ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ effort: e.target.value || null })}>
             <option value="">{t.newTask.effortUnset}</option>
             {EFFORTS[family].map((v) => <option key={v} value={v}>{v}</option>)}
           </select>

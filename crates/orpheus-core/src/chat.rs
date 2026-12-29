@@ -587,12 +587,19 @@ fn opencode_db_path() -> PathBuf {
 
 /// Reads messages of an OpenCode session from its local SQLite database.
 pub fn read_opencode(session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
-    let path = opencode_db_path();
-    if !path.is_file() {
-        bail!("OpenCode database not found at {}", path.display());
+    read_opencode_at(&opencode_db_path(), session, offset)
+}
+
+fn read_opencode_at(path: &Path, session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
+    // Until OpenCode first writes it, there is just nothing said yet.
+    if !path
+        .try_exists()
+        .with_context(|| format!("opening {}", path.display()))?
+    {
+        return Ok((Vec::new(), 0));
     }
     let conn = rusqlite::Connection::open_with_flags(
-        &path,
+        path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
     )
     .with_context(|| format!("opening {}", path.display()))?;
@@ -695,6 +702,16 @@ mod tests {
         let mut out = Vec::new();
         parse(&line, false, &mut out);
         out
+    }
+
+    #[test]
+    fn opencode_without_a_database_is_empty_but_a_broken_one_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("opencode.db");
+        let (entries, offset) = read_opencode_at(&path, "s", 3).unwrap();
+        assert!(entries.is_empty() && offset == 0);
+        std::fs::write(&path, "not a database, only some text".repeat(20)).unwrap();
+        assert!(read_opencode_at(&path, "s", 0).is_err());
     }
 
     fn user_line(content: Value) -> Value {

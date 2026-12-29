@@ -8,7 +8,7 @@ import { useNow } from "../lib/useNow";
 import { useProjectName } from "../lib/useProjectName";
 import { useApp } from "../store/app";
 import { canResume, columnOf, elapsed } from "../store/board";
-import type { Mode } from "../store/chat";
+import { hasChat, isStranded, type Mode } from "../store/chat";
 import { DEFAULT_WIDTH, loadWidth, saveWidth } from "../store/orchestration";
 import { NARROW } from "../store/panel";
 import { ChatView } from "../views/ChatView";
@@ -38,19 +38,19 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
   const term = useRef<XTerm>(null);
 
   const { id, state } = agent;
-  const claude = agent.kind === "claude";
+  const chats = hasChat(agent.kind);
   const exited = state === "exited";
   const column = columnOf(state);
   const time = elapsed(agent.state_since, now);
   // Here the choice is not remembered: that one belongs to the agent screen.
-  const [mode, setMode] = useState<Mode>(claude ? "chat" : "terminal");
+  const [mode, setMode] = useState<Mode>(chats ? "chat" : "terminal");
   // The process ended with a previous daemon: only its conversation is left.
   const [gone, setGone] = useState(false);
   useEffect(() => {
     if (!exited) setGone(false);
   }, [exited]);
-  const stranded = claude && exited && gone && !!agent.transcript_path;
-  const chat = claude && (mode === "chat" || stranded);
+  const stranded = isStranded(agent, gone);
+  const chat = chats && (mode === "chat" || stranded);
 
   // Neither the chat nor the terminal takes the focus by itself: Esc interrupts the agent
   // there, and right after a click on a card it has to close this instead.
@@ -83,7 +83,7 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
             <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />{t.agent.pause}</button>
           )}
           {canResume(agent) && <button className="btn sm" onClick={() => void resume(id)}>{t.common.resume}</button>}
-          {claude && (
+          {chats && (
             <div className="switch" role="group" aria-label={t.agent.view}>
               <button aria-pressed={chat} onClick={() => setMode("chat")}><MessageSquare size={13} />{t.agent.chat}</button>
               <button aria-pressed={!chat} disabled={stranded} title={stranded ? t.agent.noTerminalLeft : undefined} onClick={() => setMode("terminal")}>

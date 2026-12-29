@@ -65,6 +65,8 @@ const DEFAULT_SETTINGS: Settings = {
   default_agent: "claude",
   claude: { model: null, effort: null },
   codex: { model: null, effort: null },
+  opencode: { model: null, effort: null },
+  antigravity: { model: null, effort: null },
   notifications: { needs_you: true, done: false },
   shortcuts: {},
   worktrees_dir: null,
@@ -74,7 +76,7 @@ const DEFAULT_SETTINGS: Settings = {
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
   workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
-  saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: "gpt-6-luna", effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
+  saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: "gpt-6-luna", effort: "low" }, opencode: { model: null, effort: null }, antigravity: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
 };
 
 /** The screen of a terminal that is gone gives way to the board. */
