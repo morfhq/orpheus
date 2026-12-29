@@ -89,6 +89,43 @@ export function longestWaiting(agents: Agent[]): Agent | undefined {
   return groupByColumn(agents).turn[0];
 }
 
+export interface QueueItem {
+  /** The agent's id, or the race's. */
+  id: string;
+  kind: "needs" | "done" | "race";
+  /** What is waiting: a new question or a new turn is a new key. */
+  key: string;
+  agent: Agent;
+  /** The agents the item stands for. */
+  ids: string[];
+}
+
+/**
+ * Everything that waits for the user: first who asks, the longest waiting first,
+ * then finished changes to review, the oldest first. A worker's changes belong to
+ * its coordinator, and the finished runners of a race are reviewed together.
+ */
+export function queueOf(agents: Agent[]): QueueItem[] {
+  const ids = new Set(agents.map((a) => a.id));
+  const oldest = [...agents].sort((a, b) => a.state_since - b.state_since);
+  const needs = oldest
+    .filter((a) => columnOf(a.state) === "turn")
+    .map((a): QueueItem => ({ id: a.id, kind: "needs", key: `${a.id}:${a.question?.id ?? a.state_since}`, agent: a, ids: [a.id] }));
+  const done = oldest.filter((a) => a.state === "done" && (a.added > 0 || a.removed > 0) && !(a.parent && ids.has(a.parent)));
+  const review: QueueItem[] = [];
+  for (const a of done) {
+    // Once a winner is picked there is nothing left to compare.
+    const race = a.race && agents.filter((b) => b.race === a.race).length > 1 ? a.race : null;
+    if (!race) review.push({ id: a.id, kind: "done", key: `${a.id}:done:${a.state_since}`, agent: a, ids: [a.id] });
+    else if (!review.some((i) => i.id === race)) {
+      const runners = done.filter((b) => b.race === race);
+      const key = `${race}:race:${runners.map((b) => `${b.id}@${b.state_since}`).join()}`;
+      review.push({ id: race, kind: "race", key, agent: a, ids: runners.map((b) => b.id) });
+    }
+  }
+  return [...needs, ...review];
+}
+
 /** A project's sessions, newest first. The order ignores state so rows don't jump around. */
 export function sessionsOf(agents: Agent[], project: string): Agent[] {
   return agents.filter((a) => a.project === project).sort((a, b) => b.created_at - a.created_at);

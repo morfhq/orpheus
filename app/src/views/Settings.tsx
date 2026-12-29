@@ -763,7 +763,7 @@ function Shortcut({ action, label, custom, save, hit }: { action: Action; label:
         onBlur={() => (setRecording(false), setProblem(""))}
         onKeyDown={record}
       >
-        {recording ? t.settings.pressKeys : combos[action]}
+        {recording ? t.settings.pressKeys : combos[action] || "—"}
       </button>
     </Item>
   );

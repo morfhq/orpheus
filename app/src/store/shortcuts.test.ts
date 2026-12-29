@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionFor, comboOf, type KeyPress } from "./shortcuts";
+import { actionFor, bindings, comboOf, type KeyPress } from "./shortcuts";
 
 const press = (key: string, mods: Partial<KeyPress> = {}): KeyPress => ({
   key,
@@ -34,5 +34,12 @@ describe("shortcuts", () => {
     expect(actionFor(ctrlN, {})).toBe("new_task");
     expect(actionFor(ctrlN, { new_task: "Ctrl T" })).toBeUndefined();
     expect(actionFor(press("t", { ctrlKey: true }), { new_task: "Ctrl T" })).toBe("new_task");
+  });
+
+  it("keeps an old binding that now is a default", () => {
+    const keys = press("Y", { altKey: true, shiftKey: true });
+    expect(actionFor(keys, {})).toBe("allow");
+    expect(actionFor(keys, { board: "Alt Shift Y" })).toBe("board");
+    expect(bindings({ board: "Alt Shift Y" }).allow).toBe("");
   });
 });

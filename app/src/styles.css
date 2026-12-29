@@ -178,6 +178,17 @@ textarea.docedit{width:100%;height:100%;resize:none;background:var(--sunken);bor
 /* The file list above the patch: the diff has to fit in the sidebar. */
 .filelist{flex:none;max-height:40%;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:6px 6px 8px;border-bottom:1px solid var(--line)}
 .filelist .file{flex:none;height:30px;padding:0 10px}
+/* The "Your turn" queue: the list and, beside it, the item's screen. */
+.queue{flex:1;min-width:0;display:flex;min-height:0}
+.queue-list{width:220px;flex:none;display:flex;flex-direction:column;gap:8px;margin:8px 8px 8px 0;min-height:0}
+.queue-items{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.queue-item{display:flex;flex:none;flex-direction:column;align-items:stretch;gap:2px;padding:8px 10px;border-radius:var(--r-md);text-align:left;color:var(--muted)}
+.queue-item:hover{background:var(--s2);color:var(--text)}
+.queue-item.on{background:var(--s2);color:var(--text)}
+.queue.narrow{flex-direction:column}
+.queue.narrow>.shell{margin-top:0;min-height:0}
+.queue-bar{display:flex;align-items:center;gap:6px;flex:none;margin:8px 8px 8px 0}
+
 /* Cut at the start: the name of the file matters more than its folders. */
 .path{direction:rtl;text-align:left}
 

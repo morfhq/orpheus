@@ -5,6 +5,7 @@
 ## Features
 
 - **Board:** Cards in Your turn, Working, Done and Idle. A coordinator and its workers share a card, and so do the agents of a race.
+- **Your turn:** A queue of everything waiting for you: first the agents that ask something, the longest waiting first, then finished changes to review. Answer, comment or merge and it moves to the next item; skipping does not mark anything as seen.
 - **Orchestration:** A canvas with each main agent linked to the ones it started, and their chat beside it.
 - **Agents:** Claude Code, Codex and a plain terminal, each in the project folder or in a git worktree of its own.
 - **Project terminals:** Shells at the root of a project, apart from its tasks.
@@ -117,10 +118,15 @@ orpheus ls
 |---|---|
 | `Ctrl N` | new task |
 | `Ctrl K` | search |
-| `Alt N` | jump to the agent that has been waiting the longest |
+| `Alt N` | open Your turn; again for the next item |
 | `Alt B` | board |
 | `Alt A` | automations |
 | `Ctrl Shift B` | show or hide the agent's sidebar |
+| `Alt Shift Y` | allow the permission request on screen |
+| `Alt Shift N` | deny it |
+| `Alt Shift J` | skip to the next item of Your turn |
+| `j` / `k` | next or previous file of the diff |
+| `v` | mark the file as viewed and go to the next one not viewed |
 
 They can be changed in Settings.
 

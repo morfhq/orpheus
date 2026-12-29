@@ -16,6 +16,7 @@ import { NewTask } from "./views/NewTask";
 import { Office } from "./views/Office";
 import { Orchestration } from "./views/Orchestration";
 import { Palette } from "./views/Palette";
+import { QueueView } from "./views/Queue";
 import { RaceView } from "./views/Race";
 import { SessionsView } from "./views/Sessions";
 import { SessionView } from "./views/SessionView";
@@ -74,7 +75,10 @@ export default function App() {
       else if (action === "jump") jumpOldest();
       else if (action === "board") open({ name: "board" });
       else if (action === "automations") open({ name: "automations" });
-      else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "agent" || view.name === "race" || view.name === "terminal" || view.name === "sessions" || view.name === "session")) {
+      // Swallowed here so the terminal never gets them; what is on screen acts on them.
+      else if (((action === "allow" || action === "deny") && (view.name === "agent" || view.name === "queue" || view.name === "orchestration")) || (action === "skip" && view.name === "queue")) {
+        // Nothing else to do.
+      } else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "queue" || view.name === "agent" || view.name === "race" || view.name === "terminal" || view.name === "sessions" || view.name === "session")) {
         // In the terminal and in fields, Esc is theirs.
         if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
         // A dialog, or the agent's sidebar while it covers the terminal, takes it.
@@ -97,6 +101,7 @@ export default function App() {
         <>
           {view.name !== "settings" && <Sidebar />}
           {view.name === "board" && <Board />}
+          {view.name === "queue" && <QueueView id={view.id} />}
           {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
           {view.name === "race" && <RaceView key={view.id} race={view.id} />}
           {view.name === "terminal" && <TerminalView key={view.id} id={view.id} />}
