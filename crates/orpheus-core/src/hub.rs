@@ -551,7 +551,7 @@ impl Hub {
                 Some(_) => (0, true),
                 None => (0, false),
             };
-            let (entries, offset) = chat::read_opencode(&session, offset).unwrap_or_default();
+            let (entries, offset) = chat::read_opencode(&session, offset)?;
             return Ok(Chat {
                 cursor: Some(Cursor { file, offset }),
                 reset,
@@ -1929,7 +1929,7 @@ impl Hub {
         }
         // With a dialog open the text becomes the answer: pasting it would confirm the selected option.
         if let Some(q) = agent.question {
-            let allow = (q.kind == QuestionKind::Permission).then_some(false);
+            let allow = (q.kind != QuestionKind::Choice).then_some(false);
             return self.answer(
                 id,
                 Answer {
