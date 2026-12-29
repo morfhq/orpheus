@@ -8,9 +8,11 @@ export interface Layout {
   density: Density;
   /** The sidebar's "More" group. */
   more: boolean;
+  /** The sessions listed in the sidebar. */
+  sessions: boolean;
 }
 
-export const DEFAULT_LAYOUT: Layout = { idle: null, density: "compact", more: false };
+export const DEFAULT_LAYOUT: Layout = { idle: null, density: "compact", more: false, sessions: true };
 
 /** Below this window width the four columns of the board don't fit. */
 export const TIGHT_BOARD = "(max-width: 1289px)";
@@ -27,6 +29,7 @@ export function parseLayout(stored: string | null): Layout {
     idle: typeof value.idle === "boolean" ? value.idle : DEFAULT_LAYOUT.idle,
     density: value.density === "comfortable" ? "comfortable" : DEFAULT_LAYOUT.density,
     more: typeof value.more === "boolean" ? value.more : DEFAULT_LAYOUT.more,
+    sessions: typeof value.sessions === "boolean" ? value.sessions : DEFAULT_LAYOUT.sessions,
   };
 }
 

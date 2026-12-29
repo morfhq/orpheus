@@ -48,6 +48,7 @@ h1,h2,p,pre{margin:0}
 .sessions{display:flex;flex-direction:column;gap:2px;padding-left:18px;margin-top:2px}
 .sessions .nav{height:28px;font-size:var(--fs-sm)}
 .sessions .fold{height:28px}
+.sessions .where{flex:none;max-width:72px}
 /* The footer dot already pulses; one animated element is enough. */
 .sessions .dot.working{animation:none}
 .pmark{width:16px;height:16px;border-radius:var(--r-xs);background:var(--s3);font-family:var(--font-mono);font-size:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
@@ -137,7 +138,6 @@ textarea.docedit{width:100%;height:100%;resize:none;background:var(--sunken);bor
 .page{display:flex;height:100%;overflow:hidden;position:relative}
 .side{width:232px;flex:none;display:flex;flex-direction:column;gap:20px;padding:16px 12px;overflow-y:auto}
 .col{display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;padding:3px}
-.outside{display:flex;align-items:center;gap:6px;align-self:flex-start;flex:none;margin:10px 20px 0;padding:0;background:none;border:0;cursor:pointer;color:var(--muted);font-size:var(--fs-sm)}.outside:hover{color:var(--text)}
 .board{flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(240px,1fr));gap:16px;padding:16px 20px;overflow-x:auto}
 /* The short card, and the Idle column put away. */
 .card.compact{gap:4px;padding:10px 12px}
