@@ -30,6 +30,8 @@ pub struct Launch<'a> {
     pub effort: Option<&'a str>,
     /// Session to continue instead of starting a new one.
     pub resume: Option<&'a str>,
+    /// Claude: continue a copy of `resume`, leaving the original alone.
+    pub fork: bool,
     /// Script the hooks and bots use to talk to Orpheus.
     pub cli: &'a Path,
     /// Folder the agent runs in.
@@ -325,6 +327,9 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             args.push("--settings".into());
             args.push(path.to_string_lossy().into_owned());
             args.extend(l.resume.map(|id| format!("--resume={id}")));
+            if l.fork && l.resume.is_some() {
+                args.push("--fork-session".into());
+            }
             // `=` keeps a value starting with `-` from becoming another option.
             args.extend(l.model.map(|m| format!("--model={m}")));
             args.extend(l.effort.map(|e| format!("--effort={e}")));
@@ -787,6 +792,7 @@ mod tests {
                 model: None,
                 effort: None,
                 resume: None,
+                fork: false,
                 cli: Path::new("/x/orpheus"),
                 cwd: dir.path(),
                 data_dir: dir.path(),
@@ -819,6 +825,7 @@ mod tests {
                 model: None,
                 effort: None,
                 resume: None,
+                fork: false,
                 cli: Path::new("/x/orpheus"),
                 cwd: dir.path(),
                 data_dir: dir.path(),
@@ -881,6 +888,7 @@ mod new_provider_tests {
                 model: None,
                 effort: None,
                 resume: None,
+                fork: false,
                 cli: Path::new("orpheus"),
                 cwd: dir.path(),
                 data_dir: dir.path(),
@@ -910,6 +918,7 @@ mod new_provider_tests {
             model: Some("opencode-go/deepseek-v4.1-flash"),
             effort: Some("high"),
             resume: Some("ses_123"),
+            fork: false,
             cli: Path::new("/x/orpheus"),
             cwd: dir.path(),
             data_dir: dir.path(),
@@ -961,6 +970,7 @@ mod new_provider_tests {
             model: Some("gemini-4-hydrogen-high"),
             effort: Some("high"),
             resume: Some("conv-1"),
+            fork: false,
             cli: Path::new("/x/orpheus"),
             cwd: dir.path(),
             data_dir: dir.path(),

@@ -36,6 +36,7 @@ fn reports_the_plan_limits_and_context_and_still_draws_the_users_line() {
 
     let data_dir = root.join("data");
     let hub = Hub::start(Config {
+        claude_home: dir.path().join("claude"),
         data_dir: data_dir.clone(),
         bots_dir: root.join("bots"),
         worktrees_dir: root.join("worktrees"),

@@ -51,6 +51,7 @@ fn a_failed_setup_can_be_retried_or_skipped_from_the_terminal() {
     );
 
     let hub = Hub::start(Config {
+        claude_home: dir.path().join("claude"),
         data_dir: root.join("data"),
         bots_dir: root.join("bots"),
         worktrees_dir: root.join("worktrees"),

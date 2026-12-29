@@ -26,6 +26,7 @@ pub struct Pty {
     #[cfg(windows)]
     job: Option<crate::platform::Job>,
     output: Arc<Mutex<Output>>,
+    pid: Option<u32>,
 }
 
 pub struct Spawn<'a> {
@@ -97,6 +98,7 @@ impl Pty {
             master: Mutex::new(pair.master),
             writer: writer.clone(),
             output: output.clone(),
+            pid: child.process_id(),
         });
 
         std::thread::spawn(move || {
@@ -145,6 +147,11 @@ impl Pty {
             on_exit(code);
         });
         Ok(pty)
+    }
+
+    /// Of the process the terminal started.
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
     }
 
     pub fn write(&self, data: &[u8]) -> Result<()> {

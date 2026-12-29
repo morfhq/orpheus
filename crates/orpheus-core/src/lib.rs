@@ -7,6 +7,7 @@ pub mod bots;
 pub mod chat;
 pub mod client;
 pub mod daemon;
+pub mod external;
 pub mod git_diff;
 pub mod github;
 pub mod hooks_server;
