@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, Plus, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
+import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Plus, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
@@ -8,6 +8,7 @@ import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
 import { columnOf, sessionsOf, nested, terminalsOf } from "../store/board";
+import { sessionsIn } from "../store/external";
 import { orchestrations } from "../store/orchestration";
 import { LimitChip } from "./LimitChip";
 import { Logo } from "./Sprite";
@@ -38,6 +39,7 @@ export function Sidebar() {
   const orchestrated = useMemo(() => orchestrations(agents, messages).length, [agents, messages]);
   const terminals = useApp((s) => s.terminals);
   const projects = useApp((s) => s.projects);
+  const external = useApp((s) => s.sessions);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
@@ -96,7 +98,8 @@ export function Sidebar() {
         {projects.map((p) => {
           const sessions = sessionsOf(agents, p);
           const shells = terminalsOf(terminals, p);
-          const filled = sessions.length > 0 || shells.length > 0;
+          const outside = sessionsIn(external, projects, p);
+          const filled = sessions.length > 0 || shells.length > 0 || outside.length > 0;
           const expanded = filled && !collapsed[p];
           return (
             <div key={p}>
@@ -143,6 +146,18 @@ export function Sidebar() {
                       >
                         <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         <span className="ell">{title}</span>
+                      </button>
+                    );
+                  })}
+                  {outside.map((s) => {
+                    const on = view.name === "session" && view.session.id === s.id;
+                    const title = s.title || t.common.untitled;
+                    const state = s.busy ? t.external.busy : t.external.idle;
+                    return (
+                      <button key={s.id} className={`nav ${on ? "on" : ""}`} title={`${title} · ${t.external.outside} · ${state}`} aria-current={on ? "page" : undefined} onClick={() => open({ name: "session", session: s })}>
+                        <ExternalLink size={14} />
+                        <span className="ell">{title}</span>
+                        <span className={`dot ${s.busy ? "working" : "idle"}`} role="img" aria-label={state} style={{ marginLeft: "auto" }} />
                       </button>
                     );
                   })}

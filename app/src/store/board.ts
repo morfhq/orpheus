@@ -1,6 +1,6 @@
 // Board rules without React, so they can be tested.
 import { locale, t } from "../i18n";
-import type { Agent, AgentKind, AgentState, HubEvent, LimitWindow, Message, ProjectTerminal, Sum, Tokens, Usage } from "../lib/ipc";
+import type { Agent, AgentKind, AgentState, ExternalSession, HubEvent, LimitWindow, Message, ProjectTerminal, Sum, Tokens, Usage } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
@@ -308,6 +308,7 @@ export interface Data {
   messages: Message[];
   usage: Usage[];
   terminals: ProjectTerminal[];
+  sessions: ExternalSession[];
 }
 
 export function reduce(data: Data, event: HubEvent): Data {
@@ -321,6 +322,8 @@ export function reduce(data: Data, event: HubEvent): Data {
     }
     case "settings":
       return data;
+    case "sessions":
+      return { ...data, sessions: event.sessions };
     case "usage":
       return { ...data, usage: event.usage };
     case "terminal_opened":
