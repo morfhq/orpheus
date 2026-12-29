@@ -104,6 +104,13 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             let subagent: Option<String> = arg(p, "subagent")?;
             reply(hub.chat(&id()?, arg(p, "after")?, subagent.as_deref())?)
         }
+        "list_sessions" => reply(hub.sessions()),
+        "recent_sessions" => reply(hub.recent_sessions()),
+        "session_chat" => {
+            let subagent: Option<String> = arg(p, "subagent")?;
+            reply(hub.session_chat(&id()?, arg(p, "after")?, subagent.as_deref())?)
+        }
+        "adopt_session" => reply(hub.adopt_session(&id()?)?),
         "ai_info" => reply(hub.ai_info(&id()?)?),
         "spend_report" => {
             let since: Option<String> = arg(p, "since")?;

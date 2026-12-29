@@ -17,6 +17,59 @@ pub const DETACHED_PROCESS: u32 = 0x0000_0008;
 #[cfg(windows)]
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// Whether the process still runs. `started` is its start time as Linux counts
+/// it, which tells it apart from a later process with the same id; elsewhere the
+/// id is all there is to check.
+pub fn process_alive(pid: u32, started: Option<&str>) -> bool {
+    // 0 and negative numbers name whole groups of processes.
+    if pid == 0 || pid > i32::MAX as u32 {
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let Some((state, start)) = stat(pid) else {
+            return false;
+        };
+        !matches!(state.as_str(), "Z" | "X") && started.is_none_or(|s| s == start)
+    }
+    #[cfg(all(unix, not(target_os = "linux")))]
+    {
+        let _ = started;
+        // SAFETY: signal 0 only asks whether the process is there.
+        let found = unsafe { libc::kill(pid as libc::pid_t, 0) } == 0;
+        found || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+        use windows_sys::Win32::System::Threading::{
+            GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let _ = started;
+        // SAFETY: the handle is checked and closed, and `code` outlives the call.
+        unsafe {
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() {
+                return false;
+            }
+            let mut code = 0;
+            let asked = GetExitCodeProcess(process, &mut code) != 0;
+            CloseHandle(process);
+            asked && code == STILL_ACTIVE as u32
+        }
+    }
+}
+
+/// The state and start time of a process: fields 3 and 22 of its `stat`.
+#[cfg(target_os = "linux")]
+pub(crate) fn stat(pid: u32) -> Option<(String, String)> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The name before them is in parentheses and may hold spaces.
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+    let state = fields.next()?.to_string();
+    Some((state, fields.nth(18)?.to_string()))
+}
+
 /// A `Command` that does not flash a console window when the app has none. On
 /// Windows the program is looked up with `PATHEXT` first, as a shell would.
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {

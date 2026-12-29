@@ -13,6 +13,7 @@ use crate::agent::{Agent, AgentKind, AgentState, IssueRef, Outcome, Report, Setu
 use crate::ai_info::{self, AgentInfo, Homes};
 use crate::bots::{self, Bot, BotSpec};
 use crate::chat::{self, Chat, Cursor};
+use crate::external::Session;
 use crate::github::{self, Issue, Logged, Outcome as CheckOutcome, PrStatus};
 use crate::launch::{self, Launch, Programs, Worker};
 use crate::merge::{self, MergePlan, Method, PrDraft};
@@ -31,6 +32,7 @@ use crate::{git_diff, naming, now_ms, worktree};
 /// Guards against bots that keep replying to each other forever.
 mod auto_fix;
 mod automations;
+mod sessions;
 mod terminals;
 mod workers;
 
@@ -58,18 +60,38 @@ pub struct Config {
     /// Executable and arguments that implement the `orpheus` CLI.
     pub cli_command: Vec<String>,
     pub programs: Programs,
+    /// Where Claude Code keeps its sessions.
+    pub claude_home: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HubEvent {
-    Agent { agent: Box<Agent> },
-    Removed { id: String },
-    Message { message: Box<Message> },
-    Settings { settings: Box<Settings> },
-    Usage { usage: Vec<Usage> },
-    TerminalOpened { terminal: ProjectTerminal },
-    TerminalClosed { id: String },
+    Agent {
+        agent: Box<Agent>,
+    },
+    Removed {
+        id: String,
+    },
+    Message {
+        message: Box<Message>,
+    },
+    Settings {
+        settings: Box<Settings>,
+    },
+    Usage {
+        usage: Vec<Usage>,
+    },
+    TerminalOpened {
+        terminal: ProjectTerminal,
+    },
+    TerminalClosed {
+        id: String,
+    },
+    /// The Claude Code sessions open outside Orpheus.
+    Sessions {
+        sessions: Vec<Session>,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -254,6 +276,9 @@ pub struct Hub {
     models: Mutex<HashMap<AgentKind, Catalog>>,
     listener: OnceLock<Listener>,
     server_url: OnceLock<String>,
+    sessions: Mutex<sessions::Sessions>,
+    /// One session is brought in at a time, so none is brought in twice.
+    adopting: Mutex<()>,
     /// One automation starts at a time.
     automating: Mutex<()>,
     /// One round of auto-fix at a time.
@@ -289,6 +314,7 @@ impl Hub {
         }
 
         let settings = Settings::load(&config.data_dir);
+        let config_home = config.claude_home.clone();
         let hub = Arc::new(Hub {
             settings: Mutex::new(settings),
             limits: Mutex::new(Limits::load(&config.data_dir)),
@@ -301,6 +327,8 @@ impl Hub {
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
+            sessions: Mutex::new(sessions::Sessions::new(config_home)),
+            adopting: Mutex::default(),
             automating: Mutex::default(),
             fixing: Mutex::default(),
             scanning: Mutex::default(),
@@ -338,6 +366,7 @@ impl Hub {
                 hub.quiet_shells();
                 if tick.is_multiple_of(5) {
                     hub.refresh_diffs();
+                    hub.refresh_sessions();
                 }
                 if tick.is_multiple_of(hub.settings().auto_fix.seconds()) {
                     let hub = hub.clone();
@@ -568,9 +597,23 @@ impl Hub {
         let Some(main) = a.transcript_path.map(PathBuf::from) else {
             return Ok(nothing);
         };
+        self.transcript_chat(&main, after, subagent)
+    }
+
+    /// The same for a Claude transcript, whoever's session it is.
+    fn transcript_chat(
+        &self,
+        main: &Path,
+        after: Option<Cursor>,
+        subagent: Option<&str>,
+    ) -> Result<Chat> {
+        let nothing = Chat {
+            reset: after.is_some(),
+            ..Chat::default()
+        };
         let path = match subagent {
-            Some(agent) => chat::subagent_transcript(&main, agent)?,
-            None => main.clone(),
+            Some(agent) => chat::subagent_transcript(main, agent)?,
+            None => main.to_path_buf(),
         };
         // A new session has not written its file yet.
         let length = match std::fs::metadata(&path) {
@@ -586,10 +629,10 @@ impl Hub {
             None => (0, false),
         };
         let (entries, offset) = chat::read(&path, offset)?;
-        let mut subagents = chat::subagents(&main);
+        let mut subagents = chat::subagents(main);
         let mut activity = self.activity.lock().unwrap();
         for sub in &mut subagents {
-            let Ok(path) = chat::subagent_transcript(&main, &sub.agent) else {
+            let Ok(path) = chat::subagent_transcript(main, &sub.agent) else {
                 continue;
             };
             let length = std::fs::metadata(&path).map_or(0, |m| m.len());
@@ -797,6 +840,7 @@ impl Hub {
             &req.prompt,
             system.as_deref(),
             None,
+            false,
             setup.as_deref(),
         )?;
         Ok(agent)
@@ -971,7 +1015,14 @@ impl Hub {
         agent.question = None;
         agent.last_message.clear();
         agent.setup = None;
-        self.spawn_process(&agent, prompt, system.as_deref(), session.as_deref(), None)?;
+        self.spawn_process(
+            &agent,
+            prompt,
+            system.as_deref(),
+            session.as_deref(),
+            false,
+            None,
+        )?;
         Ok(agent)
     }
 
@@ -982,6 +1033,7 @@ impl Hub {
         prompt: &str,
         system_prompt: Option<&str>,
         resume: Option<&str>,
+        fork: bool,
         setup: Option<&str>,
     ) -> Result<()> {
         let id = agent.id.clone();
@@ -1001,6 +1053,7 @@ impl Hub {
             model: agent.model.as_deref(),
             effort: agent.effort.as_deref(),
             resume,
+            fork,
             cli: &self.cli,
             cwd: Path::new(&agent.cwd),
             data_dir: &self.config.data_dir,

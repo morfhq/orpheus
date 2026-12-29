@@ -3,7 +3,7 @@
 //! The format is not a public contract: whatever is not recognised is skipped.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -82,6 +82,50 @@ pub struct Subagent {
     pub finished: bool,
     pub tools: u32,
     pub seconds: u64,
+}
+
+/// How far into a transcript its folder and first message are looked for.
+pub const HEAD_BYTES: u64 = 512 * 1024;
+
+/// What the start of a transcript says about its session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Head {
+    pub cwd: String,
+    /// First line of the first message of the user.
+    pub title: String,
+    /// Started by a program rather than typed into.
+    pub scripted: bool,
+}
+
+pub fn head(transcript: &Path) -> Result<Head> {
+    let file = File::open(transcript).context("opening the transcript")?;
+    let mut reader = BufReader::new(file.take(HEAD_BYTES));
+    let (mut head, mut entries, mut line) = (Head::default(), Vec::new(), Vec::new());
+    while head.title.is_empty() || head.cwd.is_empty() {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        let Ok(value) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        if head.cwd.is_empty() {
+            head.cwd = value["cwd"].as_str().unwrap_or_default().to_string();
+        }
+        head.scripted |= value["entrypoint"]
+            .as_str()
+            .is_some_and(|e| e.starts_with("sdk"));
+        entries.clear();
+        parse(&value, false, &mut entries);
+        if head.title.is_empty() {
+            let said = entries.iter().find_map(|e| match e {
+                Entry::User { text, .. } if !text.starts_with("/clear") => Some(text),
+                _ => None,
+            });
+            head.title = said.map_or_else(String::new, |t| first_line(t, 80));
+        }
+    }
+    Ok(head)
 }
 
 /// What a transcript gained after `offset`, and where to go on from. Only whole

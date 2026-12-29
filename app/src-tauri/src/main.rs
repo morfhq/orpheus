@@ -115,6 +115,7 @@ fn config() -> Result<Config> {
     };
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
     Ok(Config {
+        claude_home: orpheus_core::ai_info::Homes::from_env().claude,
         data_dir,
         bots_dir: root.join("bots"),
         worktrees_dir: root.join("worktrees"),
