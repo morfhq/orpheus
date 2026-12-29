@@ -55,6 +55,14 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 - Os pedidos de permissão do Codex também podem ser respondidos ali. O Codex só mostra o diálogo dele depois de "Answer in terminal". Terminais comuns só são respondidos no terminal.
 - Uma conversa encerrada pode ser retomada pelo cartão.
 
+### O quadro, a barra lateral e a busca
+
+- Os cartões em Working e Idle são curtos: título, última atividade e uma linha com o agente, o projeto e o tempo. Uma pergunta, um limite do plano, um setup que falhou, um contexto cheio, Resume ou um worker que precisa de você sempre aparecem. "Comfortable", no topo do quadro, mostra todos os cartões inteiros.
+- Idle se recolhe numa faixa estreita; clique para abrir. Numa janela estreita demais para quatro colunas, ela começa recolhida.
+- Um cartão concluído oferece "Review diff" quando há mudanças, e depois "Open PR", ou "View PR" quando o Orpheus já conhece o pull request.
+- A barra lateral guarda Office, Automations, Spend e Archived em "More". Um projeto com muitas tarefas mostra 6 delas (todas as que esperam por você, depois as em andamento, as prontas e as mais novas) e "N more" para o resto.
+- Com um agente na tela, a busca (`Ctrl K`) oferece primeiro o diff, o pull request, Pause, End e Resume dele. Ela também encontra as sessões abertas fora do Orpheus.
+
 ### A tela do agente
 
 - A tela do agente é o terminal: você escreve no prompt do próprio agente (uma tarefa do Claude também pode ser vista como chat, abaixo). Uma barra lateral à direita tem as abas Info, Diff e PR. Arraste a borda para redimensioná-la (o diff guarda uma largura própria), “Expand” dá ao diff a tela inteira, e numa janela com menos de uns 1100 px a barra abre por cima do terminal. Uma tarefa de terminal comum só tem Info.
