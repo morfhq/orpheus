@@ -358,10 +358,26 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .canvas-world{position:absolute;left:0;top:0;transform-origin:0 0}
 .canvas-links{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke:var(--faint);stroke-width:1.5}
 .canvas-links .message{stroke-dasharray:6 5}
+.canvas-links .live{stroke:var(--muted)}
+/* What goes from one card to another: over the cards, and never in the way of the pointer. */
+.flight{--cargo:var(--text);position:absolute;left:0;top:0;pointer-events:none}
+.flight.report{--cargo:var(--done)}.flight.failed{--cargo:var(--del)}
+.flight .canvas-links path{stroke:var(--cargo);stroke-width:2;animation:lit 2.4s ease-out both}
+.packet{position:absolute;left:0;top:0;offset-rotate:0deg;padding:0 9px;border-radius:var(--r-pill);background:var(--cargo);color:var(--bg);font-size:var(--fs-xs);font-weight:600;line-height:20px;white-space:nowrap;box-shadow:0 0 18px color-mix(in srgb,var(--cargo) 45%,transparent);animation:packet 1.6s cubic-bezier(.45,.05,.4,1) both}
+.landing{position:absolute;left:0;top:0;border-radius:var(--r-xl);opacity:0;animation:landing .8s ease-out 1.6s}
+@keyframes packet{0%{offset-distance:0%;opacity:0}8%,90%{opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes lit{0%{opacity:0}15%,65%{opacity:1}100%{opacity:0}}
+@keyframes landing{0%{opacity:1;box-shadow:0 0 0 2px var(--cargo)}100%{opacity:0;box-shadow:0 0 0 12px var(--cargo)}}
+.spinner{width:11px;height:11px;flex:none;border-radius:50%;border:1.5px solid var(--line2);border-top-color:var(--text);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* Still, half way: who talked to whom is told without anything moving. */
+@media (prefers-reduced-motion:reduce){.packet{offset-distance:50%;animation:lit 2.4s both}.spinner{animation:none}}
 .canvas-tools{position:absolute;right:14px;bottom:14px;display:flex;flex-direction:column;gap:6px}
 .node{position:absolute;left:0;top:0;display:flex;flex-direction:column;justify-content:space-between;padding:11px 13px;text-align:left;background:var(--s2);border:1px solid var(--line2);border-radius:var(--r-xl)}
 .node:hover{background:var(--s3)}
 .node.turn{border-color:var(--turn)}
+.node.working{border-color:var(--faint)}
+.node.done{border-color:color-mix(in srgb,var(--done) 60%,transparent)}
 .node.on{background:var(--s3);box-shadow:0 0 0 2px var(--text)}
 .canvas-view[data-dragging] .node{cursor:grabbing}
 /* The card takes the pointer whole, and its avatar is not dragged as an image. */

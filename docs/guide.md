@@ -99,7 +99,7 @@ A Claude Code session started in another terminal appears within about 5 seconds
 
 ### The Orchestration screen
 
-- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from left to right. A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
+- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from top to bottom: the main agent above, its workers below. When they talk, a label goes along the line from the one who sends to the one who gets it: a task, a question, an answer or a report (green, or red when something went wrong). A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
 - Drag the background to move around and use the wheel to zoom. Cards can be dragged too, and stay where you leave them; the buttons in the corner zoom, fit everything, or put the moved cards back in place.
 - Click a card to open that agent in a sidebar, without leaving the canvas: Claude's chat, with a switch to its terminal, or the terminal of any other agent. While the terminal shows there, it takes the width of the sidebar. `Esc` closes the sidebar, except while you type.
 

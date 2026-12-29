@@ -722,6 +722,8 @@ export const en = {
     summary: (trees: number, agents: number, waiting: number) =>
       `${trees} ${plural(trees, "orchestration", "orchestrations")} · ${agents} ${plural(agents, "agent", "agents")} · ${waiting} waiting for you`,
     main: "main",
+    /** What is seen going between the cards. */
+    cargo: { task: "Task", report: "Report", failed: "Problem", question: "Question", reply: "Answer", note: "Message" },
     fitAll: "Fit all",
     tidy: "Tidy up: put the cards you moved back in place",
     fullScreen: "Open full screen",

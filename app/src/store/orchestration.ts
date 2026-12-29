@@ -79,7 +79,9 @@ export function orchestrations(agents: Agent[], messages: Message[]): Branch[] {
 export const agentsIn = (branch: Branch): Agent[] => [branch.agent, ...branch.children.flatMap(agentsIn)];
 
 export const CARD = { w: 260, h: 120 };
-const GAP = { column: 90, row: 28, tree: 72 };
+const GAP = { column: 28, level: 76, wrap: 48, tree: 88 };
+/** More workers than this go on to another row. */
+const ROW = 4;
 
 export interface Point {
   x: number;
@@ -92,6 +94,8 @@ export interface Edge {
   from: string;
   to: string;
   kind: LinkKind;
+  /** The line between the two cards, drawn from `from` to `to`. */
+  path: string;
 }
 
 export interface Box extends Point {
@@ -106,37 +110,85 @@ export interface Layout {
   bounds: Box;
 }
 
+const STEP = CARD.w + GAP.column;
+const bottomOf = (p: Point): Point => ({ x: p.x + CARD.w / 2, y: p.y + CARD.h });
+const topOf = (p: Point): Point => ({ x: p.x + CARD.w / 2, y: p.y });
+
+/** How many children go side by side: many workers with none of their own wrap. */
+function columnsOf(branch: Branch): number {
+  const n = branch.children.length;
+  return n > ROW && branch.children.every((c) => !c.children.length) ? Math.ceil(n / Math.ceil(n / ROW)) : n;
+}
+
+function sizeOf(branch: Branch): { w: number; h: number } {
+  const n = branch.children.length;
+  if (!n) return { w: CARD.w, h: CARD.h };
+  const columns = columnsOf(branch);
+  const sizes = branch.children.map(sizeOf);
+  const rows = Math.ceil(n / columns);
+  return {
+    w: rows > 1 ? columns * STEP - GAP.column : sizes.reduce((sum, s) => sum + s.w + GAP.column, -GAP.column),
+    h: CARD.h + GAP.level + (rows > 1 ? rows * (CARD.h + GAP.wrap) - GAP.wrap : Math.max(...sizes.map((s) => s.h))),
+  };
+}
+
 /**
- * Roots on the left, what they started to the right, each parent centred on its
- * children. The trees stack up from the oldest, which stays at the bottom: a new
- * orchestration goes above the others without moving them. `moved` wins over the
- * automatic place.
+ * Roots on top and what they started below, each parent centred on its children.
+ * Every root is on the same vertical line, and the trees stack up from the oldest,
+ * which stays at the bottom: a new orchestration goes above the others without
+ * moving them. `moved` wins over the automatic place.
  */
 export function layout(trees: Branch[], moved: Positions = {}): Layout {
   const positions: Positions = {};
-  const edges: Edge[] = [];
-  /** Places a branch from `row` down and gives the row after it. */
-  const place = (branch: Branch, depth: number, row: number, top: number): number => {
-    let next = row;
-    for (const child of branch.children) {
-      edges.push({ from: branch.agent.id, to: child.agent.id, kind: child.link ?? "message" });
-      next = place(child, depth + 1, next, top);
+  const links: (Omit<Edge, "path"> & { bends: Point[] })[] = [];
+  /** Places a branch around the middle `x`, from `y` down. */
+  const place = (branch: Branch, x: number, y: number) => {
+    positions[branch.agent.id] = { x: x - CARD.w / 2, y };
+    const kids = branch.children;
+    if (!kids.length) return;
+    const columns = columnsOf(branch);
+    const top = y + CARD.h + GAP.level;
+    const bus = top - GAP.level / 2;
+    const link = (child: Branch, bends: Point[]) => links.push({ from: branch.agent.id, to: child.agent.id, kind: child.link ?? "message", bends });
+    if (columns === kids.length) {
+      let left = x - sizeOf(branch).w / 2;
+      for (const child of kids) {
+        const { w } = sizeOf(child);
+        const middle = left + w / 2;
+        link(child, [{ x, y: bus }, { x: middle, y: bus }]);
+        place(child, middle, top);
+        left += w + GAP.column;
+      }
+      return;
     }
-    const kids = branch.children.map((c) => positions[c.agent.id].y);
-    positions[branch.agent.id] = {
-      x: depth * (CARD.w + GAP.column),
-      y: kids.length ? (kids[0] + kids[kids.length - 1]) / 2 : top + row * (CARD.h + GAP.row),
-    };
-    return kids.length ? next : row + 1;
+    // The line to a lower row goes down between the cards of the rows above.
+    const gutter = x - (columns * STEP) / 2;
+    kids.forEach((child, i) => {
+      const row = Math.floor(i / columns);
+      const inRow = Math.min(columns, kids.length - row * columns);
+      const middle = x + ((i % columns) - (inRow - 1) / 2) * STEP;
+      const at = top + row * (CARD.h + GAP.wrap);
+      if (!row) link(child, [{ x, y: bus }, { x: middle, y: bus }]);
+      else {
+        const lane = gutter + Math.round((middle - gutter) / STEP) * STEP;
+        const turn = at - GAP.wrap / 2;
+        link(child, [{ x, y: bus }, { x: lane, y: bus }, { x: lane, y: turn }, { x: middle, y: turn }]);
+      }
+      place(child, middle, at);
+    });
   };
-  const rows = (branch: Branch): number => branch.children.reduce((n, c) => n + rows(c), 0) || 1;
   let bottom = 0;
   for (const tree of [...trees].reverse()) {
-    const top = bottom - (rows(tree) * (CARD.h + GAP.row) - GAP.row);
-    place(tree, 0, 0, top);
+    const top = bottom - sizeOf(tree).h;
+    place(tree, 0, top);
     bottom = top - GAP.tree;
   }
   for (const id of Object.keys(positions)) if (moved[id]) positions[id] = moved[id];
+  const edges = links.map(({ bends, ...edge }): Edge => {
+    const [from, to] = [bottomOf(positions[edge.from]), topOf(positions[edge.to])];
+    const path = moved[edge.from] || moved[edge.to] ? between(from, to) : elbows([from, ...bends, to]);
+    return { ...edge, path };
+  });
   return { positions, edges, bounds: boundsOf(Object.values(positions)) };
 }
 
@@ -152,11 +204,73 @@ function boundsOf(points: Point[]): Box {
   };
 }
 
-/** The curve from a card's right edge to the left edge of the one it started. */
-export function curve(from: Point, to: Point): string {
-  const [x1, y1, x2, y2] = [from.x + CARD.w, from.y + CARD.h / 2, to.x, to.y + CARD.h / 2];
-  const bend = Math.max(40, Math.abs(x2 - x1) / 2);
-  return `M${x1} ${y1}C${x1 + bend} ${y1} ${x2 - bend} ${y2} ${x2} ${y2}`;
+/** From the bottom of a card to the top of another, wherever they were dragged to. */
+function between(from: Point, to: Point): string {
+  if (to.y - from.y >= GAP.wrap) {
+    const y = (from.y + to.y) / 2;
+    return elbows([from, { x: from.x, y }, { x: to.x, y }, to]);
+  }
+  const bend = Math.max(60, Math.abs(to.y - from.y) / 2);
+  return `M${from.x} ${from.y}C${from.x} ${from.y + bend} ${to.x} ${to.y - bend} ${to.x} ${to.y}`;
+}
+
+const CORNER = 10;
+
+/** Straight stretches with rounded corners. */
+export function elbows(points: Point[]): string {
+  const far = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+  const all = points.filter((p, i) => !i || far(points[i - 1], p) > 0.5);
+  let path = `M${all[0].x} ${all[0].y}`;
+  for (let i = 1; i < all.length - 1; i++) {
+    const [a, b, c] = [all[i - 1], all[i], all[i + 1]];
+    const r = Math.min(CORNER, far(a, b) / 2, far(b, c) / 2);
+    const near = (p: Point) => `${b.x + ((p.x - b.x) / far(b, p)) * r} ${b.y + ((p.y - b.y) / far(b, p)) * r}`;
+    path += `L${near(a)}Q${b.x} ${b.y} ${near(c)}`;
+  }
+  const end = all[all.length - 1];
+  return `${path}L${end.x} ${end.y}`;
+}
+
+/** What is seen going from one card to another. */
+export type Cargo = "task" | "report" | "failed" | "question" | "reply" | "note";
+
+export interface Flight {
+  key: string;
+  from: string;
+  to: string;
+  cargo: Cargo;
+}
+
+/** Older news is not shown as if it were happening now. */
+const FRESH = 10_000;
+
+const cargoOf = (m: Message): Cargo =>
+  m.kind === "worker_done" ? (m.subject === "failed" ? "failed" : "report")
+  : m.kind === "escalation" ? "failed"
+  : m.kind === "handoff" ? "task"
+  : m.kind;
+
+/** What left since the last look: the tasks of new links and the messages after `last`. */
+export function departures(edges: Edge[], known: Set<string>, messages: Message[], last: number, positions: Positions, now: number): Flight[] {
+  const started = edges.filter((e) => !known.has(e.to));
+  // The message that created a session is its task: it goes once.
+  const fresh = messages.filter(
+    (m) => m.id > last && now - m.created_at < FRESH && positions[m.from_agent] && positions[m.to_agent] && !started.some((e) => e.to === m.to_agent),
+  );
+  return [
+    ...started.map((e): Flight => ({ key: `start-${e.to}`, from: e.from, to: e.to, cargo: "task" })),
+    ...fresh.map((m): Flight => ({ key: `message-${m.id}`, from: m.from_agent, to: m.to_agent, cargo: cargoOf(m) })),
+  ];
+}
+
+/** The way of a flight: along their line, backwards when it goes up, or over the cards when nothing links them. */
+export function wayOf(flight: Pick<Flight, "from" | "to">, edges: Edge[], positions: Positions): { path: string; back: boolean; loose: boolean } | null {
+  const edge = edges.find((e) => (e.from === flight.from && e.to === flight.to) || (e.from === flight.to && e.to === flight.from));
+  if (edge) return { path: edge.path, back: edge.from !== flight.from, loose: false };
+  if (!positions[flight.from] || !positions[flight.to]) return null;
+  const [a, b] = [topOf(positions[flight.from]), topOf(positions[flight.to])];
+  const y = Math.min(a.y, b.y) - 50;
+  return { path: `M${a.x} ${a.y}C${a.x} ${y} ${b.x} ${y} ${b.x} ${b.y}`, back: false, loose: true };
 }
 
 /** Where the canvas is drawn: `screen = world * scale + (x, y)`. */
@@ -233,7 +347,7 @@ export function parseWidth(stored: string | null): number {
   return Number.isFinite(width) && width >= MIN_PANEL ? width : DEFAULT_WIDTH;
 }
 
-const POSITIONS_KEY = "orpheus.orchestration.positions";
+const POSITIONS_KEY = "orpheus.orchestration.places";
 const WIDTH_KEY = "orpheus.orchestration.width";
 
 function read(key: string): string | null {

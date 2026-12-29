@@ -715,6 +715,8 @@ export const pt: Copy = {
     summary: (trees, agents, waiting) =>
       `${trees} ${plural(trees, "orquestração", "orquestrações")} · ${agents} ${plural(agents, "agente", "agentes")} · ${waiting} esperando por você`,
     main: "principal",
+    /** What is seen going between the cards. */
+    cargo: { task: "Tarefa", report: "Relatório", failed: "Problema", question: "Pergunta", reply: "Resposta", note: "Mensagem" },
     fitAll: "Ver tudo",
     tidy: "Arrumar: devolver ao lugar os cartões que você moveu",
     fullScreen: "Abrir em tela cheia",

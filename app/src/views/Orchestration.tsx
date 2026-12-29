@@ -92,6 +92,7 @@ export function Orchestration({ selected }: { selected?: string }) {
           <OrchestrationCanvas
             key={demo ? "demo" : "real"}
             trees={trees}
+            messages={demo ? demo.messages : messages}
             selected={agent?.id}
             known={loaded && !demo ? agents : null}
             remember={!demo}
