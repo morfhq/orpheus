@@ -970,6 +970,7 @@ fn a_worker_report_wakes_its_coordinator() {
     let near = start_worker(&f, &lead.id, false).unwrap();
     assert_eq!((near.worktree, near.cwd), (None, lead.cwd.clone()));
 
+    f.hub.handle_hook(&lead.id, &event("UserPromptSubmit"));
     done(&f, &worker.id).unwrap();
     assert!(done(&f, &worker.id).is_err(), "only once");
     assert!(done(&f, &lead.id).is_err(), "not a worker");
