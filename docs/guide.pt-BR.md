@@ -61,6 +61,12 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 - Para editar na mão, a tarefa tem **Open in editor** (a seta escolhe outro editor; em Settings, Editor você define o comando, como `zed` ou `code -n`) e uma visão **Editor** ao lado de Chat e Terminal. A visão Editor é o VS Code (code-server) rodando no seu computador, na pasta da tarefa; na primeira vez ele é baixado na página Editor das Settings (uns 220 MB, conferido contra um checksum fixo). Ele escuta só em `127.0.0.1`, mantém até 3 tarefas abertas ao mesmo tempo e compartilha configurações e extensões entre elas. O agente e você editam os mesmos arquivos no disco, então o Diff e o pull request veem os dois; enquanto o agente trabalha, a visão Editor avisa e oferece Pause.
 - A aba Info mostra a pasta, o branch e o gasto da tarefa, o coordenador, os workers e as mensagens entre bots, além dos arquivos de memória, do contexto em uso, das regras, skills, servidores MCP e hooks que moldam o agente. Ela só os lê, e nunca mostra argumentos, variáveis de ambiente ou cabeçalhos de MCP. Skills, servidores e hooks que vêm de plugins não são listados.
 
+### Sessões abertas fora do Orpheus
+
+Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segundos: na barra lateral, dentro do projeto, com um ponto de trabalhando ou parada, e na lista aberta pela linha acima do quadro. A lista também tem as sessões encerradas nos últimos 7 dias, inclusive as de pastas que não são projetos. Abrir uma mostra a conversa, somente para leitura.
+
+"Continuar aqui" transforma uma sessão encerrada em tarefa e a retoma na mesma pasta, sem worktree. Numa sessão ainda aberta o botão é "Continuar uma cópia aqui": ele bifurca a conversa, então a original segue sozinha, e as duas editam a mesma pasta. O Orpheus lê os arquivos que o Claude Code guarda em `~/.claude` (ou `CLAUDE_CONFIG_DIR`). Sessões de outros agentes não são listadas.
+
 ### Terminais de projeto
 
 - O ícone de terminal num projeto da barra lateral, “New terminal” no menu do botão direito dele, ou “New terminal in <projeto>” na busca (`Ctrl K`) abre um shell na raiz do projeto. Um projeto pode ter vários; eles são listados abaixo dele, depois das tarefas.
