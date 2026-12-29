@@ -147,6 +147,8 @@ mod tests {
             race: None,
             parent: None,
             coordinator: false,
+            team: Vec::new(),
+            no_bots: false,
             report: None,
             silent_stops: 0,
             context_percent: None,

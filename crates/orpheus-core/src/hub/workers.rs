@@ -67,6 +67,22 @@ pub enum WorkerRequest {
     },
 }
 
+/// The user's choice of bots holds; common agents are always allowed.
+fn check_team(lead: &Agent, bot: &str) -> Result<()> {
+    const COMMON: &str = "a common agent (claude, codex, opencode, antigravity)";
+    if lead.no_bots {
+        bail!("the user chose no bots for this task; use {COMMON}");
+    }
+    if !lead.team.is_empty() && !lead.team.iter().any(|name| name == bot) {
+        let team: Vec<String> = lead.team.iter().map(|n| format!("bot:{n}")).collect();
+        bail!(
+            "bot:{bot} is not in your team; use one of: {}, or {COMMON}",
+            team.join(", ")
+        );
+    }
+    Ok(())
+}
+
 impl Hub {
     pub fn worker(self: &Arc<Self>, caller: &str, request: WorkerRequest) -> Result<String> {
         match request {
@@ -186,7 +202,10 @@ impl Hub {
             "opencode" => req.kind = Some(AgentKind::OpenCode),
             "antigravity" => req.kind = Some(AgentKind::Antigravity),
             other => match other.strip_prefix("bot:") {
-                Some(name) => req.bot = Some(name.to_string()),
+                Some(name) => {
+                    check_team(&lead, name)?;
+                    req.bot = Some(name.to_string());
+                }
                 None => bail!("--agent takes claude, codex, opencode, antigravity or bot:<name>"),
             },
         }
@@ -203,6 +222,8 @@ impl Hub {
         req.project = lead.project.clone();
         req.saving = Some(lead.saving);
         req.parent = Some(lead.id.clone());
+        req.team = lead.team.clone();
+        req.no_bots = lead.no_bots;
         // A full app makes room by closing a worker that already reported.
         if self.running() >= self.max_live_agents() {
             self.release_finished(&mine);

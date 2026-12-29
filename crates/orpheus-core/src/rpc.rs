@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::hub::Hub;
+use crate::settings::Settings;
 
 fn arg<T: DeserializeOwned>(params: &Value, name: &str) -> Result<T> {
     serde_json::from_value(params.get(name).cloned().unwrap_or(Value::Null))
@@ -53,7 +54,14 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(())
         }
         "get_settings" => reply(hub.settings()),
-        "save_settings" => reply(hub.save_settings(arg(p, "settings")?)?),
+        "save_settings" => {
+            let mut settings: Settings = arg(p, "settings")?;
+            // An interface from before templates doesn't send them: keep the saved ones.
+            if p["settings"].get("templates").is_none() {
+                settings.templates = hub.settings().templates;
+            }
+            reply(hub.save_settings(settings)?)
+        }
         "resume_agent" => reply(hub.resume_agent(&id()?)?),
         "list_archived" => reply(hub.archived()?),
         "uncommitted" => reply(hub.uncommitted(&id()?)?),
