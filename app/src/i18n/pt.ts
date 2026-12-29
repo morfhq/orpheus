@@ -55,6 +55,11 @@ export const pt: Copy = {
     answerOldest: "Responder o mais antigo",
     nothingRunning: "Nada rodando ainda. Descreva uma tarefa e um agente começa na própria branch.",
     createFirst: "Criar a primeira tarefa",
+    density: "Tamanho dos cards",
+    comfortable: "Confortável",
+    compact: "Compacto",
+    openColumn: (name: string) => `Mostrar ${name}`,
+    closeColumn: (name: string) => `Recolher ${name}`,
   },
   sidebar: {
     navigation: "Navegação",
@@ -75,6 +80,9 @@ export const pt: Copy = {
     settings: "Configurações",
     closeTerminal: (name, project) => `Fechar ${name} de ${project}`,
     workingNow: (n) => `${n} trabalhando agora`,
+    more: "Mais",
+    moreTasks: (n: number) => `mais ${n}`,
+    fewerTasks: "Mostrar menos",
   },
   card: {
     waitingFor: (who) => `Esperando por ${who}.`,
@@ -88,6 +96,8 @@ export const pt: Copy = {
     estimated: "Gasto estimado",
     race: "corrida",
     compare: "Comparar",
+    openPr: "Abrir PR",
+    setupFailed: "O setup do projeto falhou",
   },
   spending: {
     unpriced: "sem preço",
@@ -583,6 +593,11 @@ export const pt: Copy = {
     label: "Buscar agentes ou ações",
     placeholder: "Buscar agente, projeto ou ação…",
     nothing: (query) => `Nada encontrado para "${query}".`,
+    showDiff: "Ver diff",
+    showPr: "Ver pull request",
+    goToQueue: "Ir para Sua vez",
+    openSessions: "Sessões fora do Orpheus",
+    outside: "Fora do Orpheus",
   },
   race: {
     kept: (name) => `${name} foi mantido. Os outros corredores foram descartados.`,
@@ -830,6 +845,7 @@ export const pt: Copy = {
     description: "Descrição",
     draft: "Rascunho",
     opening: "Abrindo…",
+    exists: (n: number) => `Esta branch já tem o pull request #${n}`,
   },
   question: {
     sent: (who) => `Resposta enviada para ${who}.`,

@@ -15,7 +15,7 @@ import { AgentView } from "./AgentView";
 import { RaceView } from "./Race";
 
 /** Everything that waits for the user, one item after another. */
-export function QueueView({ id }: { id?: string }) {
+export function QueueView({ id, tab }: { id?: string; tab?: "diff" | "pr" }) {
   const t = useT();
   const pname = useProjectName();
   const narrow = useMedia(NARROW);
@@ -141,7 +141,7 @@ export function QueueView({ id }: { id?: string }) {
       {race ? (
         <RaceView key={id} race={id} />
       ) : (
-        <AgentView key={id} id={id} initialTab={item?.kind === "done" ? "diff" : undefined} quiet />
+        <AgentView key={id} id={id} initialTab={tab ?? (item?.kind === "done" ? "diff" : undefined)} quiet />
       )}
     </div>
   );

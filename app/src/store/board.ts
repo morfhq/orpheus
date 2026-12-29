@@ -131,6 +131,32 @@ export function sessionsOf(agents: Agent[], project: string): Agent[] {
   return agents.filter((a) => a.project === project).sort((a, b) => b.created_at - a.created_at);
 }
 
+/** The most tasks a project shows before "N more". */
+export const SIDEBAR_TASKS = 6;
+
+/**
+ * Which of a project's tasks the sidebar shows when it has too many: who waits for
+ * the user and the open one always, then working, done and the newest. It only
+ * picks: the rows keep their order. A worker never shows without its coordinator.
+ */
+export function pickSessions(agents: Agent[], open?: string, limit = SIDEBAR_TASKS): Agent[] {
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  const picked = new Set<string>();
+  const missing = (agent: Agent) => {
+    const chain: string[] = [];
+    for (let a: Agent | undefined = agent; a && !picked.has(a.id) && !chain.includes(a.id); a = a.parent ? byId.get(a.parent) : undefined) chain.push(a.id);
+    return chain;
+  };
+  const forced = (a: Agent) => a.id === open || columnOf(a.state) === "turn";
+  for (const a of agents.filter(forced)) for (const id of missing(a)) picked.add(id);
+  const rank = (a: Agent) => ["working", "done", "idle"].indexOf(columnOf(a.state));
+  for (const a of agents.filter((a) => !forced(a)).sort((a, b) => rank(a) - rank(b) || b.created_at - a.created_at)) {
+    const chain = missing(a);
+    if (picked.size + chain.length <= limit) for (const id of chain) picked.add(id);
+  }
+  return agents.filter((a) => picked.has(a.id));
+}
+
 /** A project's terminals, by number. */
 export function terminalsOf(terminals: ProjectTerminal[], project: string): ProjectTerminal[] {
   return terminals.filter((t) => t.project === project).sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }));

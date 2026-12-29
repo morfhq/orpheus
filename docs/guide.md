@@ -53,6 +53,14 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 - Codex's permission requests can be answered there too. Codex shows its own dialog only after "Answer in terminal". Plain terminals are answered in the terminal only.
 - A conversation that ended can be resumed from its card.
 
+### The board, the sidebar and search
+
+- Cards in Working and Idle are short: title, latest activity and one line with the agent, project and time. A question, a plan limit, a failed setup, a full context, Resume or a worker that needs you always shows. "Comfortable" in the board header shows every card whole.
+- Idle collapses to a narrow strip; click it to open it. In a window too narrow for four columns it starts collapsed.
+- A finished card offers "Review diff" when there are changes, then "Open PR", or "View PR" once Orpheus knows the pull request.
+- The sidebar keeps Office, Automations, Spend and Archived under "More". A project with many tasks shows 6 of them (all that wait for you, then working, done and the newest) and "N more" for the rest.
+- With an agent on screen, the search (`Ctrl K`) offers its diff, pull request, Pause, End and Resume first. It also finds the sessions open outside Orpheus.
+
 ### The agent screen
 
 - The agent screen is the terminal: you write at the agent's own prompt (a Claude task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
