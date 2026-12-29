@@ -177,6 +177,10 @@ impl Hub {
             auto_rounds: 0,
             auto_pr: None,
             stuck_warned: false,
+            check: None,
+            compacted: false,
+            over_spend: false,
+            spend_hold: false,
         };
         self.spawn_process(&agent, "", None, Some(id), open, None)?;
         self.refresh_sessions();

@@ -111,6 +111,7 @@ As automações rodam um prompt num horário (de hora em hora, diário, dias út
 - O gasto é lido das transcrições no fim de cada turno, subagentes incluídos. Os valores são estimativas pelos preços de tabela, que você pode mudar em Settings; uma assinatura não é cobrada por token.
 - "Plan limits", na tela Spend, mostra quanto dos limites dos planos do Claude e do Codex foi usado e quando cada janela reinicia, com um aviso a partir de 80% ali e na barra lateral; em 100%, os cartões dos agentes parados dizem quando. Os números são os que os agentes recebem junto das respostas: o Claude Code os entrega a uma status line que o Orpheus configura (planos Pro e Max do claude.ai; a sua continua rodando e é a que aparece), e o Codex os escreve nas transcrições, lidas no fim de cada turno. Nenhuma credencial é lida.
 - "Save tokens" (por tarefa, ou como padrão em Settings) escolhe um modelo e um esforço mais baratos, pede respostas curtas e limita as mensagens entre bots. Ligado como padrão, menos agentes podem rodar ao mesmo tempo. A tela Spend pode filtrar para comparar os dois.
+- Um cartão do Claude com o contexto em 70% ou mais tem o botão "Compact" enquanto o agente está livre. Em Settings, Token saving há mais duas opções, desligadas por padrão: **Compact by itself at** 70, 80 ou 90% manda `/compact` a um agente Claude livre, uma vez a cada vez que ele passa do limite; **Warn when a task spends over** um valor em dólares avisa uma vez, anota no cartão e para os reenvios automáticos do `check` e do Auto-fix CI daquela tarefa até você mandar uma mensagem.
 
 ## Bots e mensagens
 
@@ -162,9 +163,22 @@ Um `.orpheus.toml` na raiz do projeto prepara cada worktree nova. Os comandos de
 ```toml
 setup = "npm install"
 archive = "docker compose down"
+check = "npm test"
 shared = ["node_modules"]
 copy = [".env"]
 ```
+
+#### `check`: roda ao fim de cada turno
+
+`check` precisa da mesma aprovação que o `setup`, e também vale para tarefas sem worktree. Ele é sempre lido do checkout principal do projeto, nunca de uma worktree, e roda na pasta do agente. Um comando não aprovado ou alterado não roda; o cartão diz que precisa de aprovação.
+
+- Roda quando o turno de um agente termina (não em terminais comuns), se o diff for diferente do último conferido. É encerrado, com tudo o que iniciou, depois de 10 minutos, ou quando a tarefa é encerrada ou arquivada ou o daemon para. Roda um por vez em cada pasta.
+- Não roda enquanto o agente tem workers trabalhando ou espera outro agente, nem para um worker que divide a pasta do coordenador.
+- Se falhar, o fim da saída (últimos 4 KB) vai para o agente, no máximo **3 rodadas** seguidas; depois o cartão mostra “Check failed”. Um check que passa, ou uma mensagem sua, zera a contagem. Estouro de tempo só é mostrado.
+- O resultado é descartado se o agente voltar a trabalhar ou o diff mudar enquanto ele roda; por isso o check não deve alterar arquivos que o git enxerga.
+- O relatório de um worker com branch próprio fica retido até o check terminar; o coordenador recebe um relatório só, com uma linha sobre o resultado.
+
+O resultado aparece no cartão, na fila, na tela da tarefa (com “Run the check again”) e na janela de merge, onde avisa sem bloquear. A notificação de “terminou” espera por ele.
 
 ## Solução de problemas
 

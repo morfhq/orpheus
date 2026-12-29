@@ -2,7 +2,7 @@
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -19,6 +19,8 @@ pub struct ProjectConfig {
     pub setup: Option<String>,
     /// Run in the worktree before it is removed.
     pub archive: Option<String>,
+    /// Run in the agent's folder when a turn ends.
+    pub check: Option<String>,
     /// Ignored files or folders linked from the main checkout.
     pub shared: Vec<String>,
     /// Ignored files copied into the worktree.
@@ -31,6 +33,9 @@ pub struct ProjectConfig {
 pub struct Commands {
     pub setup: Option<String>,
     pub archive: Option<String>,
+    /// Absent from what was approved before it existed.
+    #[serde(default)]
+    pub check: Option<String>,
 }
 
 impl ProjectConfig {
@@ -38,6 +43,7 @@ impl ProjectConfig {
         Commands {
             setup: self.setup.clone(),
             archive: self.archive.clone(),
+            check: self.check.clone(),
         }
     }
 }
@@ -54,6 +60,7 @@ pub fn load(project: &Path) -> Result<ProjectConfig> {
     let command = |c: Option<String>| c.filter(|c| !c.trim().is_empty());
     config.setup = command(config.setup);
     config.archive = command(config.archive);
+    config.check = command(config.check);
     for path in config.shared.iter_mut().chain(&mut config.copy) {
         *path = relative(path)?;
     }
@@ -190,29 +197,64 @@ fn ignore_link(tree: &Path, path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Runs a shell command in a folder, killing it and what it started after `limit`.
-pub fn run(command: &str, dir: &Path, limit: Duration) -> Result<()> {
-    // A file rather than a pipe: nothing has to drain it while we wait.
-    let mut errors = tempfile::tempfile()?;
+/// How a command ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    Status(ExitStatus),
+    TimedOut,
+    Cancelled,
+}
+
+/// The most of a command's output that is kept.
+const OUTPUT_BYTES: usize = 4096;
+/// Read before the colors are taken out.
+const RAW_OUTPUT_BYTES: u64 = 64 * 1024;
+
+/// Runs a shell command in a folder, killing it and what it started after
+/// `limit`, or as soon as `cancelled` says so.
+fn execute(
+    command: &str,
+    dir: &Path,
+    limit: Duration,
+    stdout: Stdio,
+    stderr: Stdio,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Exit> {
     let (mut child, tree) = crate::platform::spawn_tree(
         Command::new(crate::platform::shell_program())
             .args(["-c", command])
             .current_dir(dir)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(errors.try_clone()?),
+            .stdout(stdout)
+            .stderr(stderr),
     )?;
     let deadline = Instant::now() + limit;
-    let status = loop {
+    loop {
         if let Some(status) = child.try_wait()? {
-            break status;
+            return Ok(Exit::Status(status));
         }
-        if Instant::now() >= deadline {
+        let cancel = cancelled();
+        if cancel || Instant::now() >= deadline {
             tree.kill(&mut child);
             child.wait()?;
-            bail!("timed out after {} s", limit.as_secs());
+            return Ok(if cancel {
+                Exit::Cancelled
+            } else {
+                Exit::TimedOut
+            });
         }
         std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Runs a command for its success, telling what it said on stderr otherwise.
+pub fn run(command: &str, dir: &Path, limit: Duration) -> Result<()> {
+    // A file rather than a pipe: nothing has to drain it while we wait.
+    let mut errors = tempfile::tempfile()?;
+    let stderr = errors.try_clone()?.into();
+    let status = match execute(command, dir, limit, Stdio::null(), stderr, &|| false)? {
+        Exit::Status(status) => status,
+        _ => bail!("timed out after {} s", limit.as_secs()),
     };
     if status.success() {
         return Ok(());
@@ -221,6 +263,70 @@ pub fn run(command: &str, dir: &Path, limit: Duration) -> Result<()> {
     errors.seek(SeekFrom::Start(0))?;
     errors.take(4096).read_to_string(&mut text).ok();
     bail!("{status}: {}", text.trim());
+}
+
+/// Like `run`, but gives back how it ended and the end of what it printed, on
+/// either stream, as plain text.
+pub fn run_output(
+    command: &str,
+    dir: &Path,
+    limit: Duration,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(Exit, String)> {
+    let mut output = tempfile::tempfile()?;
+    // Both share one file position, so the lines stay in order.
+    let (stdout, stderr) = (output.try_clone()?.into(), output.try_clone()?.into());
+    let exit = execute(command, dir, limit, stdout, stderr, cancelled)?;
+    let length = output.seek(SeekFrom::End(0))?;
+    output.seek(SeekFrom::Start(length.saturating_sub(RAW_OUTPUT_BYTES)))?;
+    let mut bytes = Vec::new();
+    output.take(RAW_OUTPUT_BYTES).read_to_end(&mut bytes)?;
+    Ok((
+        exit,
+        tail(&plain(&String::from_utf8_lossy(&bytes)), OUTPUT_BYTES),
+    ))
+}
+
+/// Without ANSI codes and control characters.
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.next() {
+                // CSI: up to a letter or another final byte.
+                Some('[') => {
+                    chars.find(|c| ('@'..='~').contains(c));
+                }
+                // OSC: up to BEL or ESC \.
+                Some(']') => {
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' || (c == '\x1b' && chars.next() == Some('\\')) {
+                            break;
+                        }
+                    }
+                }
+                // A charset choice takes one more.
+                Some('(' | ')') => {
+                    chars.next();
+                }
+                _ => {}
+            },
+            '\n' | '\t' => out.push(c),
+            c if !c.is_control() => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The last `limit` bytes of `text`, from a character boundary.
+fn tail(text: &str, limit: usize) -> String {
+    let mut start = text.len().saturating_sub(limit);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    text[start..].trim().to_string()
 }
 
 #[cfg(test)]
@@ -332,5 +438,28 @@ mod tests {
         assert!(failed.to_string().contains("boom"));
         let slow = run("sleep 30", dir.path(), limit).unwrap_err();
         assert!(slow.to_string().contains("timed out"));
+    }
+
+    #[test]
+    fn the_end_of_both_streams_comes_back_as_plain_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let (exit, out) = run_output(
+            r"printf '\033[31mred\033[0m\r\n'; echo oops >&2; exit 1",
+            dir.path(),
+            Duration::from_secs(5),
+            &|| false,
+        )
+        .unwrap();
+        assert!(matches!(exit, Exit::Status(s) if !s.success()));
+        assert_eq!(out, "red\noops");
+        assert_eq!(tail(&"é".repeat(10), 5), "éé");
+    }
+
+    #[test]
+    fn a_cancelled_command_stops_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let limit = Duration::from_secs(30);
+        let (exit, _) = run_output("sleep 30", dir.path(), limit, &|| true).unwrap();
+        assert_eq!(exit, Exit::Cancelled);
     }
 }

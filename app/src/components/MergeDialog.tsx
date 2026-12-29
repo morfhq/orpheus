@@ -5,6 +5,7 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { acted } from "../store/queueState";
+import { CheckNote } from "./CheckNote";
 import { CloseButton, Dialog, Skeleton } from "./ui";
 
 const METHODS: MergeMethod[] = ["squash", "merge", "rebase"];
@@ -85,6 +86,8 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
             </span>
           </div>
         )}
+        {/* A warning: it does not stop the merge. */}
+        <CheckNote agent={agent} output />
         {plan?.blocker && (
           <div className="row" style={{ flexWrap: "wrap" }}>
             <span className="err u-sm">{t.merge.blockers[plan.blocker]}</span>

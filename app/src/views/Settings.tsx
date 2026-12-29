@@ -64,6 +64,8 @@ function indexOf(t: Copy): Row[] {
     row("saving-antigravity-effort", "saving"),
     row("saving-messages", "saving"),
     row("saving-agents", "saving"),
+    row("compact-at", "saving"),
+    row("spend-warning", "saving"),
     row("autofix-default", "autofix"),
     row("autofix-minutes", "autofix"),
     row("workers-waiting", "workers"),
@@ -324,6 +326,16 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
             <Card>
               <Limit id="saving-messages" hit={hit} label={s.messagesPerChat} desc={s.messagesPerChatDesc} value={settings.saving.max_thread_messages} min={2} save={(n) => savingSave({ max_thread_messages: n })} />
               <Limit id="saving-agents" hit={hit} label={s.runningAgents} desc={s.runningAgentsDesc} value={settings.saving.max_live_agents} min={1} save={(n) => savingSave({ max_live_agents: n })} />
+            </Card>
+          </Group>
+          <Group title={s.contextAndSpend}>
+            <Card>
+              <Item id="compact-at" hit={hit} title={s.compactAt} desc={s.compactAtDesc}>
+                {[null, 70, 80, 90].map((v) => (
+                  <Option key={v ?? 0} on={(settings.compact_at ?? null) === v} onClick={() => save({ compact_at: v })}>{v === null ? s.off : `${v}%`}</Option>
+                ))}
+              </Item>
+              <SpendWarning hit={hit} value={settings.spend_warning ?? null} save={(n) => save({ spend_warning: n })} />
             </Card>
           </Group>
         </>
@@ -631,6 +643,24 @@ function Limit({ id, hit, label, desc, value, min, save }: { id: string; hit: st
   return (
     <Item id={id} hit={hit} title={label} desc={desc}>
       <input aria-label={label} className="field mono" style={{ width: 92 }} type="number" min={min} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+    </Item>
+  );
+}
+
+/** An amount in dollars; empty or zero turns the warning off. */
+function SpendWarning({ hit, value, save }: { hit: string | null; value: number | null; save: (n: number | null) => Promise<unknown> }) {
+  const s = useT().settings;
+  const shown = value === null ? "" : String(value);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    const n = Number(text);
+    if (!Number.isFinite(n) || n < 0) return setText(shown);
+    if ((n || null) !== value) void save(n || null);
+  };
+  return (
+    <Item id="spend-warning" hit={hit} title={s.spendWarning} desc={s.spendWarningDesc}>
+      <input aria-label={s.spendWarning} className="field mono" style={{ width: 92 }} type="number" min={0} step="any" placeholder={s.off} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
     </Item>
   );
 }
