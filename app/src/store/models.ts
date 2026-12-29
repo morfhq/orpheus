@@ -3,7 +3,7 @@ import type { Catalog, Model } from "../lib/ipc";
 import { t } from "../i18n";
 import { EFFORTS } from "./board";
 
-export type Family = "claude" | "codex";
+export type Family = keyof typeof EFFORTS;
 
 /** The listed model a saved value stands for. An alias like `fable` may be listed under a full id. */
 export function findModel(catalog: Catalog | undefined, value: string): Model | undefined {

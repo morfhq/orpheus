@@ -325,6 +325,40 @@ fn answering_in_the_terminal_releases_the_hook() {
     f.hub.shutdown();
 }
 
+#[test]
+fn a_plan_takes_free_text_as_changes_and_can_be_left_to_the_terminal() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let ask = || {
+        let (hub, id) = (f.hub.clone(), a.id.clone());
+        let input = serde_json::json!({ "plan": "1. Do it" });
+        let hook = std::thread::spawn(move || hub.ask(&id, &request("ExitPlanMode", input)));
+        wait_for("the plan", || {
+            f.hub.agent(&a.id).unwrap().question.is_some()
+        });
+        hook
+    };
+
+    let hook = ask();
+    f.hub.instruct(&a.id, "yes, go ahead").unwrap();
+    let decision = hook.join().unwrap().unwrap();
+    assert_eq!(
+        decision["hookSpecificOutput"]["decision"]["behavior"],
+        "deny"
+    );
+
+    let hook = ask();
+    let release = Answer {
+        question_id: f.hub.agent(&a.id).unwrap().question.unwrap().id,
+        release: true,
+        ..Default::default()
+    };
+    f.hub.answer(&a.id, release).unwrap();
+    assert!(hook.join().unwrap().is_none());
+    assert_eq!(f.hub.agent(&a.id).unwrap().state, AgentState::NeedsYou);
+    f.hub.shutdown();
+}
+
 fn commit(dir: &Path, file: &str, content: &str) {
     std::fs::write(dir.join(file), content).unwrap();
     worktree::git(dir, &["add", "."]).unwrap();
@@ -936,6 +970,7 @@ fn a_worker_report_wakes_its_coordinator() {
     let near = start_worker(&f, &lead.id, false).unwrap();
     assert_eq!((near.worktree, near.cwd), (None, lead.cwd.clone()));
 
+    f.hub.handle_hook(&lead.id, &event("UserPromptSubmit"));
     done(&f, &worker.id).unwrap();
     assert!(done(&f, &worker.id).is_err(), "only once");
     assert!(done(&f, &lead.id).is_err(), "not a worker");

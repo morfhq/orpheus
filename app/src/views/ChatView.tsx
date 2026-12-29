@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "luci
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../components/Markdown";
 import { AgentQuestion } from "../components/QuestionActions";
+import { useSlashMenu } from "../components/SlashMenu";
 import { Filo } from "../components/Sprite";
 import { type Agent, api, type ChatSubagent } from "../lib/ipc";
 import { t as texts } from "../i18n";
@@ -75,21 +76,23 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
     if (picked?.length) attach(picked);
   };
 
+  const slash = useSlashMenu(agent, draft, !disabled && !question, (next) => editChat(id, () => ({ draft: next })));
+
   const message = composed(draft, files);
   const send = () => {
     // Before the first reading there is nothing to tell the message apart by.
     if (!message || disabled || sending || !chat.loaded) return;
     setSending(true);
     const after = userCount(chat.items);
-    // An answer to a question never shows as a message of its own.
-    const answering = !!question;
+    // Neither an answer nor a command is sure to show as a message of its own.
+    const unseen = !!question || message.startsWith("/");
     api
       .instruct(id, message)
       .then(() => {
         editChat(id, (box) => ({
           draft: box.draft === draft ? "" : box.draft,
           files: box.files.filter((f) => !files.includes(f)),
-          pending: answering ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
+          pending: unseen ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
         }));
         acted(id, question?.id);
       })
@@ -98,7 +101,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
   };
   const stop = () => void api.pause(id).catch((e) => fail(e));
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || slash.onKey(e)) return;
     if (e.key === "Enter" && !e.shiftKey) send();
     else if (e.key === "Escape" && working) stop();
     else return;
@@ -193,6 +196,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             </div>
           )}
           <div className={`chatbox ${over ? "dropping" : ""}`}>
+            {slash.menu}
             {files.length > 0 && (
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
                 {files.map((f) => (
@@ -212,12 +216,14 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               placeholder={
                 blocked ? t.chat.answerInTerminal
                 : question?.kind === "permission" ? t.chat.denies(who)
+                : question?.kind === "plan" ? t.chat.asksChanges(who)
                 : question ? t.chat.asAnswer
                 : exited ? (canResume(agent) ? t.chat.messageResumes(who) : t.chat.nothingToResume)
                 : t.chat.messageTo(who)
               }
               onChange={(e) => editChat(id, () => ({ draft: e.target.value }))}
               onKeyDown={onKey}
+              {...slash.field}
               onPaste={(e) => void takePastedImages(e, attach)}
             />
             <div className="row">

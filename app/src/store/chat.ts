@@ -1,9 +1,19 @@
-// The chat view of a Claude agent: its entries, the messages not seen yet and
+// The chat view of an agent: its entries, the messages not seen yet and
 // the choice between chat and terminal.
 
 import { t } from "../i18n";
-import type { ChatEntry } from "../lib/ipc";
+import type { Agent, AgentKind, ChatEntry } from "../lib/ipc";
 import { insertPaths } from "./board";
+
+/** The kinds whose conversation the daemon can read and resume. */
+export const hasChat = (kind: AgentKind) => kind === "claude" || kind === "opencode" || kind === "antigravity";
+
+/**
+ * No terminal left (`gone`), only the conversation: it is found by its
+ * transcript, or by the session where there is no file of its own.
+ */
+export const isStranded = (agent: Pick<Agent, "kind" | "state" | "transcript_path" | "session_id">, gone: boolean) =>
+  gone && agent.state === "exited" && hasChat(agent.kind) && !!(agent.transcript_path || agent.session_id);
 
 export type Result = Extract<ChatEntry, { type: "result" }>;
 

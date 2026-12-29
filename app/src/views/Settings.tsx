@@ -51,6 +51,8 @@ function indexOf(t: Copy): Row[] {
     row("claude-effort", "agents"),
     row("codex-model", "agents"),
     row("codex-effort", "agents"),
+    row("antigravity-model", "agents"),
+    row("antigravity-effort", "agents"),
     row("saving-default", "saving"),
     row("saving-brief", "saving"),
     row("cheap-explore", "saving"),
@@ -58,6 +60,8 @@ function indexOf(t: Copy): Row[] {
     row("saving-claude-effort", "saving"),
     row("saving-codex-model", "saving"),
     row("saving-codex-effort", "saving"),
+    row("saving-antigravity-model", "saving"),
+    row("saving-antigravity-effort", "saving"),
     row("saving-messages", "saving"),
     row("saving-agents", "saving"),
     row("autofix-default", "autofix"),
@@ -264,7 +268,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               ))}
             </Item>
           </Card>
-          {(["claude", "codex"] as const).map((kind) => (
+          {(["claude", "codex", "antigravity"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings} save={save} hit={hit} prefix="" />
           ))}
           <Group title={t.tools.title}>
@@ -275,7 +279,6 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
             </Card>
           </Group>
           <Soon title={s.moreAgents}>
-            <SoonRow title="Antigravity" desc={s.nextAgents} tag="roadmap 9" />
             <SoonRow title={s.ownAgent} desc={s.ownAgentDesc} tag="roadmap 9" />
           </Soon>
         </>
@@ -314,7 +317,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               <Toggle label={s.cheapExplore} on={settings.cheap_explore} onClick={() => save({ cheap_explore: !settings.cheap_explore })} />
             </Item>
           </Card>
-          {(["claude", "codex"] as const).map((kind) => (
+          {(["claude", "codex", "antigravity"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings.saving} save={savingSave} hit={hit} prefix="saving-" note={s.whenSaving} />
           ))}
           <Group title={s.limits}>
@@ -583,10 +586,10 @@ function SoonRow({ title, desc, tag }: { title: string; desc?: string; tag: stri
   );
 }
 
-function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex"; settings: Pick<Settings, "claude" | "codex">; save: Save; hit: string | null; prefix: string; note?: string }) {
+function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex" | "antigravity"; settings: Partial<Pick<Settings, "claude" | "codex" | "antigravity">>; save: Save; hit: string | null; prefix: string; note?: string }) {
   const t = useT();
-  const current = settings[kind];
-  const name = kind === "claude" ? "Claude Code" : "Codex";
+  const current = settings[kind] ?? { model: null, effort: null };
+  const name = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" }[kind];
   const catalog = useCatalog(kind);
   const levels = effortsFor(catalog, kind, current.model ?? "");
   // A saved level stays in sight even if the model doesn't list it.

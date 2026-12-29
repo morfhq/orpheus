@@ -50,6 +50,7 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 - Agent states come from the agent's own hooks, passed in through `--settings` (Claude) or `-c` (Codex), so your user configuration is never touched.
 - Claude's permission requests and questions can be answered on the card or on the agent screen, and the terminal dialog keeps working. On the agent screen, “Deny with a note…” and “Answer with a note…” send your own text back.
+- When Claude presents a plan, it shows as text on the agent screen, in the chat and in the queue: **Approve**, **Ask for changes** (with what to change; a chat message does the same) or **Answer in terminal** for its other choices. The card offers Approve only when the whole plan fits. A plan approved in Orpheus continues with manual approval of edits (the `default` permission mode), whatever mode the task was in before planning.
 - Codex's permission requests can be answered there too. Codex shows its own dialog only after "Answer in terminal". Plain terminals are answered in the terminal only.
 - A conversation that ended can be resumed from its card.
 
@@ -63,8 +64,9 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 ### The agent screen
 
-- The agent screen is the terminal: you write at the agent's own prompt (a Claude task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
-- A Claude task has a "Chat | Terminal" switch, remembered for all of them; the terminal is the default. The chat is the same session: it is read from Claude's transcript and what you send is typed into the terminal, so answers arrive whole, not word by word. Tools are one line each (click for the output), edits link to the Diff tab, subagents open apart, and permissions and questions are answered there. Login, folder trust, plan approval, multiple questions and menus stay in the terminal; the chat says when it is waiting there. A message sent while Claude works is queued by Claude, and Stop (`Esc`) interrupts the turn. An exited task keeps its whole conversation, also after the daemon restarts, and sending a message resumes it; opening a task never does.
+- The agent screen is the terminal: you write at the agent's own prompt (a Claude Code, OpenCode or Antigravity task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
+- A Claude Code, OpenCode or Antigravity task has a "Chat | Terminal" switch, remembered for all of them; the terminal is the default. The chat is the same session: it is read from the agent's own record of the conversation and what you send is typed into the terminal, so answers arrive whole, not word by word. Tools are one line each (click for the output), edits link to the Diff tab, subagents open apart, and permissions and questions are answered there. Login, folder trust, multiple questions and menus stay in the terminal; the chat says when it is waiting there. A message sent while the agent works is queued by the agent, and Stop (`Esc`) interrupts the turn. An exited task keeps its whole conversation, also after the daemon restarts, and sending a message resumes it; opening a task never does.
+- Typing `/` at the start of a chat message opens a menu of commands (and, on Claude, its skills): arrows to move, `Enter` or `Tab` to complete, `Esc` to close. Commands that open a dialog are left to the terminal.
 - To edit by hand, a task has **Open in editor** (the chevron picks another editor; Settings, Editor sets the command, such as `zed` or `code -n`) and an **Editor** view next to Chat and Terminal. The Editor view is VS Code (code-server) running on your computer, on the task's folder; the first time it is downloaded from the Editor page of Settings (about 220 MB, checked against a fixed checksum). It listens only on `127.0.0.1`, keeps up to 3 tasks open at once, and shares its settings and extensions between tasks. The agent and you edit the same files on disk, so Diff and the pull request see both; while the agent works, the Editor view says so and offers Pause.
 - The Info tab shows the task's folder, branch and spend, its coordinator, workers and bot messages, and the memory files, context in use, rules, skills, MCP servers and hooks that shape the agent. It only reads them, and never shows MCP arguments, environment variables or headers. Skills, servers and hooks that come from plugins are not listed.
 
@@ -183,7 +185,7 @@ Codex runs only the hooks you have trusted. Trust the Orpheus hooks when Codex a
 - Archiving a task that has a worktree stops its agent first on Windows, because Windows can't delete a folder a process is working in.
 - The macOS app isn't signed by Apple, so it has to be allowed by hand the first time.
 - Agents don't survive a reboot (their conversations can be resumed).
-- Claude Code and Codex are the only supported agents.
+- Claude Code, Codex, OpenCode and Antigravity are the supported agents; Codex has no chat view, and OpenCode takes its model from its own configuration.
 - There is no mobile app.
 
 See the [roadmap](../ROADMAP.md).
