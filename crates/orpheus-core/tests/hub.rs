@@ -535,6 +535,18 @@ fn the_daemon_runs_agents_for_its_clients() {
         .unwrap();
     assert_eq!(client.call("hello", json!(null)).unwrap()["running"], 1);
 
+    // An interface from before templates saves settings without them.
+    let mut settings = client.call("get_settings", json!(null)).unwrap();
+    settings["templates"] = json!([{ "name": "bug", "text": "Fix it", "project": null }]);
+    client
+        .call("save_settings", json!({ "settings": settings }))
+        .unwrap();
+    settings.as_object_mut().unwrap().remove("templates");
+    let kept = client
+        .call("save_settings", json!({ "settings": settings }))
+        .unwrap();
+    assert_eq!(kept["templates"][0]["name"], "bug");
+
     client.call("shutdown", json!(null)).unwrap();
     server.join().unwrap();
     assert!(client.call("hello", json!(null)).is_err());
@@ -2031,5 +2043,100 @@ fn a_task_over_the_spend_limit_gets_no_more_resends() {
     change(&agent, "three\n");
     stop(&f, &agent.id);
     assert_eq!(card().check.unwrap().round, 1);
+    f.hub.shutdown();
+}
+
+fn team_lead(f: &Fixture, team: &[&str], no_bots: bool) -> Agent {
+    let lead = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "Ship the feature".into(),
+            coordinator: true,
+            team: team.iter().map(|n| n.to_string()).collect(),
+            no_bots,
+            ..Default::default()
+        })
+        .unwrap();
+    f.hub.handle_hook(&lead.id, &event("SessionStart"));
+    lead
+}
+
+fn start_as(f: &Fixture, lead: &str, agent: &str) -> anyhow::Result<String> {
+    f.hub.worker(
+        lead,
+        WorkerRequest::Start {
+            spec: "Write the tests".into(),
+            agent: Some(agent.into()),
+            new_worktree: false,
+            name: None,
+            model: None,
+            effort: None,
+        },
+    )
+}
+
+#[test]
+fn a_coordinator_keeps_to_its_team() {
+    let f = fixture();
+    let lead = team_lead(&f, &["dev"], false);
+    let refused = start_as(&f, &lead.id, "bot:reviewer")
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("bot:dev"), "{refused}");
+    let text = start_as(&f, &lead.id, "bot:dev").unwrap();
+    let id = text.split_whitespace().next().unwrap();
+    let worker = f.hub.agent(id.trim_start_matches("worker:")).unwrap();
+    // Held to the same team, without becoming a coordinator.
+    assert!(!worker.coordinator && worker.team == ["dev"]);
+    assert!(start_as(&f, &worker.id, "bot:reviewer").is_err());
+    start_as(&f, &lead.id, "claude").unwrap();
+    f.hub.shutdown();
+}
+
+#[test]
+fn no_bots_differs_from_no_team_chosen() {
+    let f = fixture();
+    let none = team_lead(&f, &[], true);
+    assert!(start_as(&f, &none.id, "bot:dev").is_err());
+    start_as(&f, &none.id, "claude").unwrap();
+    let open = team_lead(&f, &[], false);
+    start_as(&f, &open.id, "bot:reviewer").unwrap();
+    f.hub.shutdown();
+}
+
+#[test]
+fn the_roster_is_read_again_when_a_coordinator_resumes() {
+    let f = fixture();
+    echo_arguments(&f);
+    let bot = f.dir.path().join("bots/dev/bot.json");
+    std::fs::write(&bot, r#"{"agent":"claude","role":"Old role"}"#).unwrap();
+    let lead = team_lead(&f, &["dev"], false);
+    let screen = terminal(&f.hub, &lead.id);
+    wait_for("the roster", || contains(&screen, "Old role"));
+    std::fs::write(&bot, r#"{"agent":"claude","role":"New role"}"#).unwrap();
+    let mut hook = event("SessionStart");
+    hook.session_id = Some("team-1".into());
+    f.hub.handle_hook(&lead.id, &hook);
+    f.hub.kill_agent(&lead.id);
+    wait_for("the exit", || {
+        f.hub.agent(&lead.id).unwrap().state == AgentState::Exited
+    });
+    f.hub.resume_agent(&lead.id).unwrap();
+    let screen = terminal(&f.hub, &lead.id);
+    wait_for("the new role", || contains(&screen, "New role"));
+    f.hub.shutdown();
+}
+
+#[test]
+fn an_agent_saved_before_teams_still_loads() {
+    let f = fixture();
+    let lead = team_lead(&f, &["dev"], false);
+    let mut saved = serde_json::to_value(&lead).unwrap();
+    let fields = saved.as_object_mut().unwrap();
+    fields.remove("team");
+    fields.remove("no_bots");
+    let old: Agent = serde_json::from_value(saved).unwrap();
+    assert!(old.team.is_empty() && !old.no_bots);
     f.hub.shutdown();
 }

@@ -131,6 +131,11 @@ pub struct CreateAgent {
     /// Splits the task between workers.
     #[serde(default)]
     pub coordinator: bool,
+    /// The bots a coordinator may use; see [`Agent`].
+    #[serde(default)]
+    pub team: Vec<String>,
+    #[serde(default)]
+    pub no_bots: bool,
     /// Set for workers only.
     #[serde(skip)]
     pub parent: Option<String>,
@@ -750,6 +755,8 @@ impl Hub {
             .map_or_else(|| self.config.worktrees_dir.clone(), PathBuf::from);
 
         let id = uuid::Uuid::new_v4().to_string();
+        // Only a coordinator and its workers have a team to keep to.
+        let teamed = req.coordinator || req.parent.is_some();
         let mut title = status::first_line(&req.prompt, 80);
         let mut cwd = req.cwd.clone().unwrap_or_else(|| project.clone());
         if title.is_empty() && kind == AgentKind::Shell {
@@ -837,6 +844,8 @@ impl Hub {
             race: req.race,
             parent: req.parent,
             coordinator: req.coordinator && kind != AgentKind::Shell,
+            team: if teamed { req.team } else { Vec::new() },
+            no_bots: teamed && req.no_bots,
             report: None,
             silent_stops: 0,
             context_percent: None,
@@ -1065,6 +1074,11 @@ impl Hub {
     ) -> Result<()> {
         let id = agent.id.clone();
         let kind = agent.kind;
+        // Read at every launch, so a role edited since is current.
+        let roster = agent
+            .coordinator
+            .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
+            .flatten();
         let launch = Launch {
             kind,
             agent_id: &id,
@@ -1073,6 +1087,7 @@ impl Hub {
             brief: agent.saving && self.settings().saving.brief,
             cheap_explore: self.settings().cheap_explore,
             coordinator: agent.coordinator,
+            roster: roster.as_deref(),
             worker: agent.parent.as_deref().map(|coordinator| Worker {
                 coordinator,
                 own_branch: agent.worktree.is_some(),

@@ -44,6 +44,8 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 ### Novas tarefas
 
 - Numa tarefa nova, o agente, o modelo, o esforço, o modo e o branch base são listas abaixo do prompt. A worktree parte do branch principal do repositório (o que `origin/HEAD` aponta, senão `main` ou `master`), seja qual for o branch em uso; branches já mesclados, apagados no remoto ou parados há 30 dias ficam em “older branches”. Você pode digitar o nome do branch novo; se deixar vazio, o CLI da própria tarefa o nomeia a partir do prompt (como `fix/login-redirect`, usando o Haiku no Claude Code) e, se isso falhar, o nome é feito das palavras-chave da primeira linha.
+- Cada projeto lembra o último agente ou bot, modelo, esforço, modo e a escolha de worktree. “Criar e continuar” (`Ctrl Shift Enter`, `Cmd` no macOS) cria a tarefa e deixa o diálogo aberto para a próxima.
+- “Modelos” insere no cursor um texto que você salvou, e salva o que você escreveu como modelo, para aquele projeto ou para todos. Renomeie, edite e exclua em Settings.
 - As listas de modelos, na tarefa nova e em Settings, vêm da CLI instalada (`codex debug models`, e um pedido `list_models` ao Claude Code, que não gasta um turno da API), com uma lista embutida para quando não dá para perguntar. Dá para digitar um nome quando a busca não encontra nada.
 - "From an issue" preenche o prompt com uma issue aberta do projeto (pelo `gh`), nomeia o branch `issue-<n>-<título>` e faz o pull request fechá-la.
 - Arquivos soltos no prompt de uma tarefa nova ou no terminal de um agente viram caminhos escritos ali; uma imagem colada é salva antes em `attachments/`, na pasta de dados. No terminal de um agente, `Ctrl V` cola; um terminal comum deixa essa tecla para o programa que roda nele, então cole com `Ctrl Shift V`. O Claude pode pedir permissão antes de ler um arquivo fora da pasta da tarefa.
@@ -94,6 +96,7 @@ Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segu
 ### Coordenadores e disputas
 
 - Um coordenador (“Coordinate” numa tarefa nova) divide a tarefa entre agentes workers com `orpheus worker` e encerra o turno. Cada worker reporta uma vez com `orpheus worker done`, o que acorda o coordenador; um worker que sai, fica calado, espera 10 minutos por uma resposta ou passa 30 minutos sem imprimir nada no meio do turno também o acorda (os dois tempos podem ser mudados em Settings). Os workers usam a pasta dele ou ganham um branch próprio, no máximo 4 ao mesmo tempo (2 economizando tokens).
+- Quando você tem bots, “Coordinate” os lista como a equipe da tarefa, todos marcados. O coordenador recebe os nomes e as funções, escolhe pela função e não consegue iniciar um bot que você desmarcou; agentes comuns são sempre permitidos. “Coordenar com este bot”, num bot, abre uma tarefa nova com ele como coordenador.
 - Uma disputa dá a mesma tarefa a 2 a 4 agentes (2 economizando tokens), cada um no seu branch `race/`. Escolher um para e arquiva os outros e remove as worktrees deles; os branches ficam.
 
 ### A tela Orchestration

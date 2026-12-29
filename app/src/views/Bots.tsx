@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { CircleAlert, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { BotForm, DeleteBot } from "../components/BotForm";
 import { showMenu } from "../components/ContextMenu";
@@ -33,6 +33,8 @@ export function Bots({ initial }: { initial?: string }) {
   }, [reloadBots, fail]);
 
   const text = bot ? (file === "SOUL.md" ? bot.soul : bot.memory) : "";
+  // Every bot agent gets the coordinator's guide, so any bot can coordinate.
+  const coordinate = (name: string) => useApp.setState({ modal: "new", newTaskBot: name });
   const save = () => {
     if (!bot || draft === null) return;
     api
@@ -73,6 +75,7 @@ export function Bots({ initial }: { initial?: string }) {
                 onClick={() => (setSelected(b.name), setDraft(null))}
                 onContextMenu={(e) =>
                   showMenu(e, botMenu({
+                    coordinate: () => coordinate(b.name),
                     configure: () => (setSelected(b.name), setDraft(null), setForm("edit")),
                     office: () => open({ name: "office" }),
                     remove: () => setDeleting(b),
@@ -82,7 +85,7 @@ export function Bots({ initial }: { initial?: string }) {
                 <Avatar bot={b.name} size={48} />
                 <span style={{ minWidth: 0 }}>
                   <span className="mono ell" style={{ display: "block", fontWeight: 600 }}>{b.name}</span>
-                  <span className="muted ell" style={{ display: "block", fontSize: 13 }}>{b.role || b.agent}</span>
+                  <span className="muted ell" style={{ display: "block", fontSize: 13 }}>{b.role || `${b.agent} · ${t.bots.noRole}`}</span>
                 </span>
                 <span className="meta u-push" title={t.bots.running}>
                   {Object.values(agents).filter((a) => a.bot === b.name && columnOf(a.state) !== "idle").length || ""}
@@ -111,6 +114,14 @@ export function Bots({ initial }: { initial?: string }) {
               )}
             </div>
             <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "20px 24px" }}>
+              <button type="button" className="btn sm" style={{ marginBottom: 12, height: "auto", minHeight: 28, whiteSpace: "normal" }} onClick={() => coordinate(bot.name)}>{t.bots.coordinate}</button>
+              {!bot.role.trim() && (
+                <p className="row u-sm" role="status" style={{ marginBottom: 12, flexWrap: "wrap" }}>
+                  <CircleAlert size={14} />
+                  {t.bots.roleMissing}
+                  <button type="button" className="btn sm" onClick={() => setForm("edit")}>{t.bots.addRole}</button>
+                </p>
+              )}
               {file === "MEMORY.md" && new Blob([draft ?? text]).size > MEMORY_LIMIT && (
                 <p className="err" role="status" style={{ marginBottom: 12 }}>{t.bots.memoryBig(MEMORY_LIMIT / 1024)}</p>
               )}

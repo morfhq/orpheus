@@ -358,6 +358,10 @@ export interface CreateAgent {
   base_branch?: string;
   saving?: boolean;
   coordinator?: boolean;
+  /** The bots a coordinator may use; empty when none was chosen. */
+  team?: string[];
+  /** The user has bots and chose none of them. */
+  no_bots?: boolean;
   issue?: IssueRef;
   auto_fix?: boolean;
 }
@@ -405,6 +409,15 @@ export interface Settings {
   compact_at?: number | null;
   /** Warns when a task spends more than this, in dollars; off when empty. */
   spend_warning?: number | null;
+  /** Missing from a daemon that knows neither templates nor teams. */
+  templates?: Template[];
+}
+
+export interface Template {
+  name: string;
+  text: string;
+  /** The only project that offers it; every project when `null`. */
+  project: string | null;
 }
 
 /** An editor of the user's that was found on this computer. */

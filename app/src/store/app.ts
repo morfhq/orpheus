@@ -38,6 +38,8 @@ interface AppState extends Data {
   proposing: string | null;
   view: View;
   modal: Modal;
+  /** The bot New task opens with to coordinate, when asked from the bot. */
+  newTaskBot: string | null;
   /** The context menu being shown, and where. */
   menu: { x: number; y: number; items: MenuItem[] } | null;
   /** A question to confirm before something that can't be undone. */
@@ -73,6 +75,7 @@ const DEFAULT_SETTINGS: Settings = {
   editor: { open_command: null, server_path: null },
   cheap_explore: true,
   project_names: {},
+  templates: [],
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
   workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
@@ -128,6 +131,7 @@ export const useApp = create<AppState>((set, get) => ({
   proposing: null,
   view: { name: "board" },
   modal: null,
+  newTaskBot: null,
   menu: null,
   ask: null,
   renaming: null,
