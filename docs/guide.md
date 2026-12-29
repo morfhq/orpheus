@@ -109,6 +109,7 @@ Automations run a prompt on a schedule (hourly, daily, weekdays, weekly or cron,
 - Spend is read from the transcripts at the end of each turn, subagents included. Amounts are estimates from list prices, which you can change in Settings; a subscription is not billed per token.
 - "Plan limits", on the Spend screen, shows how much of the Claude and Codex plan limits is used and when each window resets, with a warning from 80% there and in the sidebar; at 100% the cards of stopped agents say when. The numbers are the ones the agents get with their answers: Claude Code hands them to a status line that Orpheus sets (claude.ai Pro and Max plans; yours still runs and is what you see), and Codex writes them in its transcripts, read at the end of each turn. No credentials are read.
 - "Save tokens" (per task, or by default in Settings) picks a cheaper model and effort, asks for short answers and limits messages between bots. With it on by default, fewer agents can run at once. Spend can be filtered to compare the two.
+- A Claude card with a context at 70% or more has a "Compact" button while the agent is free. Settings, Token saving has two more options, both off by default: **Compact by itself at** 70, 80 or 90% sends `/compact` to a free Claude agent, once each time it crosses the limit; **Warn when a task spends over** an amount in dollars notifies you once, notes it on the card, and stops the automatic resends of `check` and Auto-fix CI for that task until you send it a message.
 
 ## Bots and messaging
 
@@ -160,9 +161,22 @@ A `.orpheus.toml` at the root of a project prepares each new worktree. Its comma
 ```toml
 setup = "npm install"
 archive = "docker compose down"
+check = "npm test"
 shared = ["node_modules"]
 copy = [".env"]
 ```
+
+#### `check`: run after each turn
+
+`check` needs the same approval as `setup`, and also applies to tasks without a worktree. It is always read from the project's main checkout, never from a worktree, and runs in the agent's folder. An unapproved or changed command does not run; the card says it needs approval.
+
+- It runs when an agent's turn ends (not for plain terminals), if the diff differs from the one last checked. It is stopped, with everything it started, after 10 minutes, or when the task is ended or archived or the daemon stops. One runs at a time in each folder.
+- It is skipped while the agent has workers at work or waits on another agent, and for a worker that shares its coordinator's folder.
+- On failure the end of the output (last 4 KB) goes to the agent, at most **3 rounds** in a row; then the card shows “Check failed”. A pass, or a message from you, starts the count again. A timeout is only shown.
+- A result is dropped if the agent starts working again or the diff changes while it runs, so a check should not change files that git sees.
+- A worker with a branch of its own has its report held until the check ends; the coordinator gets one report with a line on the result.
+
+The result shows on the card, the queue, the task's screen (with “Run the check again”) and the merge dialog, where it warns but does not block. The “done” notification waits for it.
 
 ## Troubleshooting
 

@@ -3,7 +3,9 @@ import { memo } from "react";
 import type { Agent } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { canResume, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
+import { canCompact, canResume, checkFailed, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
+import { api } from "../lib/ipc";
+import { CheckNote } from "./CheckNote";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentRow } from "./AgentRow";
 import { FlaggedRow, needsUser, sameAgents } from "./cardParts";
@@ -55,6 +57,15 @@ function Card({ agent, now, workers = [], compact }: Props) {
       {contextIsFull(agent) && agent.state !== "exited" && (
         <span className="meta" title={t.card.contextHint}>{t.card.contextFull(agent.context_percent ?? 0)}</span>
       )}
+      {canCompact(agent) && (
+        <div className="lift row">
+          <button className="btn sm" title={t.chat.compactHint} onClick={() => void api.instruct(agent.id, "/compact").catch((e) => useApp.getState().fail(e, t.chat.notSent))}>
+            {t.chat.compact}
+          </button>
+        </div>
+      )}
+      {agent.over_spend && <span className="err">{agent.spend_hold ? t.card.overSpendHeld : t.card.overSpend}</span>}
+      {(!compact || checkFailed(agent)) && <CheckNote agent={agent} output />}
     </>
   );
   const resume = canResume(agent) && (

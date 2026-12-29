@@ -60,6 +60,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "answer" => reply(hub.answer(&id()?, arg(p, "answer")?)?),
         "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),
         "pause" => reply(hub.pause(&id()?)?),
+        "run_check" => reply(hub.rerun_check(&id()?)?),
         "list_automations" => reply(hub.automations()?),
         "automation_runs" => reply(hub.automation_runs(&id()?)?),
         "save_automation" => reply(hub.save_automation(arg(p, "automation")?)?),

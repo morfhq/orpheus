@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share, projectName, fillDays, queueOf, pickSessions } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, canCompact, checkFailed, nearlyOut, share, projectName, fillDays, queueOf, pickSessions } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -199,6 +199,12 @@ describe("context", () => {
     expect(contextIsFull({ ...a, context_percent: 69 })).toBe(false);
     expect(contextIsFull({ ...a, context_percent: 70 })).toBe(true);
     expect(contextIsFull({ ...a, context_percent: null })).toBe(false);
+    const full = { ...a, kind: "claude" as const, state: "done" as const, context_percent: 80, question: null, waiting_on: null };
+    expect(canCompact(full)).toBe(true);
+    expect(canCompact({ ...full, state: "working" })).toBe(false);
+    expect(canCompact({ ...full, kind: "codex" })).toBe(false);
+    expect(checkFailed(full)).toBe(false);
+    expect(checkFailed({ ...full, check: { state: "timed_out", round: 0, output: "" } })).toBe(true);
   });
 });
 

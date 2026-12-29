@@ -87,6 +87,8 @@ export const en = {
     waitingFor: (who: string) => `Waiting for ${who}.`,
     reviewDiff: "Review diff",
     contextFull: (n: number) => `Context ${n}% full`,
+    overSpend: "Over the spend warning",
+    overSpendHeld: "Over the spend warning: automatic resends stopped until you write to it",
     contextHint: "Every message re-reads the whole conversation. Open the task and compact it, or start a new one.",
     workers: (n: number, reported: number) => `${n} ${plural(n, "worker", "workers")} · ${reported} reported`,
     noGit: "no git",
@@ -246,6 +248,17 @@ export const en = {
     effortOfRunner: (n: number) => `Effort of runner ${n}`,
     removeRunner: (n: number) => `Remove runner ${n}`,
   },
+  check: {
+    running: "Check running…",
+    passed: "Check passed",
+    failed: "Check failed",
+    timed_out: "Check timed out",
+    untrusted: "Check needs approval",
+    untrustedHint: "The command in .orpheus.toml is not approved. Approve it on a new task.",
+    output: "show output",
+    again: "Run the check again",
+    notRun: "The check did not run",
+  },
   settings: {
     title: "Settings",
     back: "Back to app",
@@ -257,6 +270,11 @@ export const en = {
     comingTag: "coming",
     autosaved: "saved as you change them",
     notSaved: "The settings were not saved",
+    contextAndSpend: "Context and spend",
+    compactAt: "Compact by itself at",
+    compactAtDesc: "Sends /compact to a free Claude agent whose context is this full.",
+    spendWarning: "Warn when a task spends over",
+    spendWarningDesc: "In dollars. One notification, and the check and Auto-fix CI stop resending until you write to the task.",
     groups: { agents: "Agents", tasks: "Tasks", app: "App" },
     pages: {
       agents: { title: "Agents", hint: "Used by new tasks. A bot's own model and effort come first." },
@@ -291,6 +309,8 @@ export const en = {
       "saving-codex-effort": ["Effort, Codex, when saving", ""],
       "saving-messages": ["Messages per chat", "limits thread"],
       "saving-agents": ["Running agents", "limits live"],
+      "compact-at": ["Compact by itself at", "context /compact full"],
+      "spend-warning": ["Warn when a task spends over", "spend cost money limit dollars"],
       "autofix-default": ["Turn auto-fix on for tasks with a worktree", "ci checks review comments spends tokens"],
       "autofix-minutes": ["Minutes between looks", "github poll"],
       "workers-waiting": ["Minutes waiting", "answer coordinator"],
@@ -309,7 +329,7 @@ export const en = {
     } as Record<
       | "default-agent" | "claude-model" | "claude-effort" | "antigravity-model" | "antigravity-effort" | "codex-model" | "codex-effort"
       | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-antigravity-model" | "saving-antigravity-effort" | "saving-codex-model" | "saving-codex-effort"
-      | "saving-messages" | "saving-agents" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
+      | "saving-messages" | "saving-agents" | "compact-at" | "spend-warning" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"
       | "worktrees-folder" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom",
       [label: string, words: string]

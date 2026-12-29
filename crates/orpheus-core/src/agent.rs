@@ -56,6 +56,9 @@ pub struct Report {
     pub outcome: Outcome,
     pub summary: String,
     pub at: u64,
+    /// Not sent yet: the check of that turn has to end first.
+    #[serde(default)]
+    pub held: bool,
 }
 
 /// The project's setup command, while it stands between the task and its agent.
@@ -64,6 +67,32 @@ pub struct Report {
 pub enum Setup {
     Running,
     Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckState {
+    Running,
+    Passed,
+    Failed,
+    TimedOut,
+    /// The command is not approved, so it did not run.
+    Untrusted,
+}
+
+/// The project's `check` command, run when a turn ends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Check {
+    pub state: CheckState,
+    /// Failures in a row sent back to the agent.
+    #[serde(default)]
+    pub round: u32,
+    /// The end of what a failed run printed.
+    #[serde(default)]
+    pub output: String,
+    /// Of the diff it ran on.
+    #[serde(default)]
+    pub fingerprint: String,
 }
 
 /// The GitHub issue a task came from.
@@ -159,4 +188,15 @@ pub struct Agent {
     /// The coordinator already heard that this worker is stuck in this state.
     #[serde(default)]
     pub stuck_warned: bool,
+    #[serde(default)]
+    pub check: Option<Check>,
+    /// `/compact` was sent for this crossing of the limit.
+    #[serde(default)]
+    pub compacted: bool,
+    /// It spent more than the settings warn about. Told once.
+    #[serde(default)]
+    pub over_spend: bool,
+    /// No automatic resends until the user writes to it.
+    #[serde(default)]
+    pub spend_hold: bool,
 }

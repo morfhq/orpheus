@@ -141,6 +141,7 @@ fn worker_guide(w: &Worker<'_>) -> String {
 # You are a worker
 Your coordinator is agent:{id}. {commit}
 - When your task ends, report exactly once: `orpheus worker done --outcome succeeded|failed --body \"<what you did, what you found, what remains>\"`, then end your turn.
+- Keep the report to 200 words at most, with file paths instead of code.
 - `failed` only when you could not finish. Finished work with bad results is `succeeded`, with the problems listed.
 - To ask something: `orpheus send --to agent:{id} --type question --body \"...\"`, then end your turn; the answer wakes you.
 - A later message from your coordinator is more work: report again when it ends.",

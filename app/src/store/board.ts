@@ -168,6 +168,11 @@ export const FULL_CONTEXT = 70;
 
 export const contextIsFull = (a: Agent) => (a.context_percent ?? 0) >= FULL_CONTEXT;
 
+export const checkFailed = (a: Agent) => a.check?.state === "failed" || a.check?.state === "timed_out";
+
+/** Whether `/compact` can be sent now. */
+export const canCompact = (a: Agent) => a.kind === "claude" && (a.state === "done" || a.state === "idle") && !a.question && !a.waiting_on && contextIsFull(a);
+
 export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
 
 export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["antigravity", "Antigravity"], ["shell", "Terminal"]];

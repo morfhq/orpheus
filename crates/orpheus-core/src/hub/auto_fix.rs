@@ -33,6 +33,7 @@ impl Hub {
                 && a.worktree.is_some()
                 && a.setup.is_none()
                 && a.question.is_none()
+                && !a.spend_hold
                 && is_free(a.state)
         };
         for agent in self.agents().into_iter().filter(waiting) {
@@ -68,7 +69,7 @@ impl Hub {
                 );
             }),
             Fix::Send(keys) => {
-                self.send_pr_feedback(id, &keys)?;
+                self.feed_back(id, &keys)?;
                 self.update(id, |a| {
                     a.auto_rounds += 1;
                     a.last_message = format!("Auto-fix sent what pull request #{number} needs");

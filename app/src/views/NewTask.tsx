@@ -143,7 +143,8 @@ export function NewTask() {
   const title = prompt.trim().split("\n")[0];
   const proposed = proposedBranch(prompt, issue, terminal);
   const baseBranch = base ?? branches?.default ?? "";
-  const untrusted = isolated && setup && !setup.trusted ? setup : undefined;
+  // The check also runs on tasks without a worktree.
+  const untrusted = (isolated || (!shell && !!setup?.check)) && setup && !setup.trusted ? setup : undefined;
 
   const create = async () => {
     if (busy || !project) return;
@@ -151,7 +152,7 @@ export function NewTask() {
     setBusy(true);
     try {
       if (untrusted) {
-        await api.trustProject(project, { setup: untrusted.setup, archive: untrusted.archive });
+        await api.trustProject(project, { setup: untrusted.setup, archive: untrusted.archive, check: untrusted.check });
         setSetup({ ...untrusted, trusted: true });
       }
       // Ctrl+Enter can beat the branch list, and the core would start from what is checked out.
@@ -385,6 +386,7 @@ export function NewTask() {
           <div className="cmd" style={{ maxHeight: 120, overflow: "auto" }}>
             {untrusted.setup && <div>setup: {untrusted.setup}</div>}
             {untrusted.archive && <div>archive: {untrusted.archive}</div>}
+            {untrusted.check && <div>check: {untrusted.check}</div>}
           </div>
         </div>
       )}
