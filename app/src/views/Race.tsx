@@ -30,7 +30,9 @@ export function RaceView({ race }: { race: string }) {
     try {
       await api.pickRace(winner.id);
       toast({ text: texts().race.kept(runnerName(winner)) });
-      open({ name: "agent", id: winner.id, tab: "diff" });
+      // In the queue the winner stays there, to be reviewed.
+      const queued = useApp.getState().view.name === "queue";
+      open(queued ? { name: "queue", id: winner.id } : { name: "agent", id: winner.id, tab: "diff" });
     } catch (e) {
       fail(e, texts().race.discardFailed);
       setBusy(false);

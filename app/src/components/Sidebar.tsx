@@ -72,7 +72,7 @@ export function Sidebar() {
         <button className={`nav ${view.name === "orchestration" ? "on" : ""}`} onClick={() => open({ name: "orchestration" })}>
           <Workflow size={16} />{t.sidebar.orchestration}<span className="n">{orchestrated || ""}</span>
         </button>
-        <button className="nav" style={{ color: "var(--text)" }} onClick={jumpOldest}>
+        <button className={`nav ${view.name === "queue" ? "on" : ""}`} style={{ color: "var(--text)" }} onClick={jumpOldest}>
           <span className="dot turn" style={{ margin: "0 4px" }} />{t.sidebar.yourTurn}<span className="n turn">{turns}</span>
         </button>
         <button className={`nav ${view.name === "bots" ? "on" : ""}`} onClick={() => open({ name: "bots" })}>

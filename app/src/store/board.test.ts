@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share, projectName, fillDays } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share, projectName, fillDays, queueOf } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -259,5 +259,40 @@ describe("fillDays", () => {
     const out = fillDays([{ name: "2025-01-01", usd: 1 }], "all", now);
     expect(out).toHaveLength(90);
     expect(out[89].day).toBe("2026-12-20");
+  });
+});
+
+describe("Your turn queue", () => {
+  const changed = (id: string, since: number, extra: Partial<Agent> = {}) =>
+    ({ ...agent(id, "done", since), added: 1, removed: 0, ...extra }) as Agent;
+  const ids = (list: Agent[]) => queueOf(list).map((i) => i.id);
+
+  it("puts who asks first, then the changes to review, the oldest first", () => {
+    const list = [changed("late", 9), changed("early", 2), agent("newer", "needs_you", 20), agent("older", "needs_you", 10), agent("w", "working", 1)];
+    expect(ids(list)).toEqual(["older", "newer", "early", "late"]);
+  });
+
+  it("leaves out finished tasks without changes", () => {
+    expect(ids([changed("none", 1, { added: 0 }), changed("removed", 2, { added: 0, removed: 3 })])).toEqual(["removed"]);
+  });
+
+  it("leaves a finished worker to its coordinator, but not one that asks", () => {
+    const asking = { ...agent("ask", "needs_you", 1), parent: "lead" } as Agent;
+    expect(ids([agent("lead", "working", 1), changed("w", 1, { parent: "lead" }), asking])).toEqual(["ask"]);
+    expect(ids([changed("w", 1, { parent: "gone" })])).toEqual(["w"]);
+  });
+
+  it("reviews the finished runners of a race as one item", () => {
+    const race = { race: "r" };
+    const asking = { ...agent("c", "needs_you", 5), ...race } as Agent;
+    const list = [changed("a", 3, race), changed("b", 4, race), asking];
+    expect(queueOf(list).map((i) => [i.id, i.kind, i.ids])).toEqual([["c", "needs", ["c"]], ["r", "race", ["a", "b"]]]);
+    // A lone winner is a task like any other.
+    expect(queueOf([changed("a", 1, race)])[0].kind).toBe("done");
+  });
+
+  it("takes a new question as a new item", () => {
+    const asks = (id: string) => ({ ...agent("a", "needs_you", 1), question: { id } }) as Agent;
+    expect(queueOf([asks("1")])[0].key).not.toBe(queueOf([asks("2")])[0].key);
   });
 });

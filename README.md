@@ -18,7 +18,7 @@ Orpheus is a free, open-source desktop workspace for AI coding agents on Linux, 
 
 ## At a glance
 
-- **See who needs you:** Cards are grouped into Your turn, Working, Done and Idle. Answer permission requests and questions from the card, or jump to the agent that has been waiting the longest.
+- **See who needs you:** Cards are grouped into Your turn, Working, Done and Idle. Answer permission requests and questions from the card, or go through everything that waits for you, one item after another, with the keyboard.
 - **One branch per task:** Give each task its own git worktree, prepared by the project's `.orpheus.toml`, and start it from a prompt or a GitHub issue.
 - **Review and ship:** Comment on the diff, open a pull request, send failing checks and review comments back to the agent, then approve and merge.
 - **Chat or terminal:** Read a Claude task as a conversation or as its terminal, in the same session; a finished task keeps its history.

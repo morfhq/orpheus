@@ -264,5 +264,7 @@ const agentOn = (view: View): string | undefined =>
 /** The agent that stops being on screen when one view replaces the other. */
 export function agentLeft(from: View, to: View): string | undefined {
   const id = agentOn(from);
+  // Going to the queue may be going to review this very agent.
+  if (to.name === "queue") return undefined;
   return id === agentOn(to) ? undefined : id;
 }

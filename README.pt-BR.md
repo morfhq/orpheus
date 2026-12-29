@@ -20,7 +20,7 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 
 ## Num relance
 
-- **Veja quem precisa de você:** Os cartões se dividem em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Responda pedidos de permissão e perguntas no próprio cartão, ou vá direto ao agente que espera há mais tempo.
+- **Veja quem precisa de você:** Os cartões se dividem em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Responda pedidos de permissão e perguntas no próprio cartão, ou passe por tudo que espera por você, um item depois do outro, pelo teclado.
 - **Um branch por tarefa:** Dê a cada tarefa a sua worktree do git, preparada pelo `.orpheus.toml` do projeto, e comece de um prompt ou de uma issue do GitHub.
 - **Revise e entregue:** Comente no diff, abra um pull request, devolva ao agente os checks que falharam e os comentários da revisão, depois aprove e faça o merge.
 - **Chat ou terminal:** Leia uma tarefa do Claude como conversa ou como terminal, na mesma sessão; uma tarefa encerrada mantém o histórico.

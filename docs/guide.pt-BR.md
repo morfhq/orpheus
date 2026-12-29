@@ -7,6 +7,7 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 ## Recursos
 
 - **Quadro:** Cartões em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Um coordenador e seus workers dividem um cartão, assim como os agentes de uma disputa.
+- **Sua vez:** Uma fila com tudo que espera por você: primeiro os agentes que perguntam algo, o que espera há mais tempo na frente, depois as mudanças prontas para revisar. Responda, comente ou faça o merge e ela passa ao próximo item; pular não marca nada como visto.
 - **Orquestração:** Um canvas com cada agente principal ligado aos que ele iniciou, e o chat deles ao lado.
 - **Agentes:** Claude Code, Codex e um terminal comum, cada um na pasta do projeto ou numa worktree do git própria.
 - **Terminais de projeto:** Shells na raiz de um projeto, separados das tarefas dele.
@@ -113,10 +114,15 @@ orpheus ls
 |---|---|
 | `Ctrl N` | nova tarefa |
 | `Ctrl K` | buscar |
-| `Alt N` | ir para o agente que espera há mais tempo |
+| `Alt N` | abrir a Sua vez; de novo vai ao próximo item |
 | `Alt B` | quadro |
 | `Alt A` | automações |
 | `Ctrl Shift B` | mostrar ou esconder a barra lateral do agente |
+| `Alt Shift Y` | permitir o pedido de permissão que está na tela |
+| `Alt Shift N` | negar o pedido |
+| `Alt Shift J` | pular para o próximo item da Sua vez |
+| `j` / `k` | próximo arquivo do diff, ou o anterior |
+| `v` | marcar o arquivo como visto e ir ao próximo não visto |
 
 Eles podem ser mudados em Settings.
 

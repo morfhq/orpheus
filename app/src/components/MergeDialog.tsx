@@ -4,6 +4,7 @@ import { type Agent, api, type MergeMethod, type MergePlan } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { acted } from "../store/queueState";
 import { CloseButton, Dialog, Skeleton } from "./ui";
 
 const METHODS: MergeMethod[] = ["squash", "merge", "rebase"];
@@ -24,7 +25,7 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
   const ask = (instruction: string) =>
     api
       .instruct(agent.id, instruction)
-      .then(() => (toast({ text: texts().merge.instructionSent }), onClose()))
+      .then(() => (toast({ text: texts().merge.instructionSent }), onClose(), acted(agent.id)))
       .catch((e) => fail(e, texts().merge.instructionNotSent));
 
   const run = async () => {
@@ -40,9 +41,12 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
     }
     onClose();
     toast({ text: texts().merge.merged(plan.pr ? `PR #${plan.pr}` : plan.branch, plan.base) });
+    // The queue stays on screen and goes on to its next item.
+    const queued = useApp.getState().view.name === "queue";
+    acted(agent.id);
     if (cleanup) {
       // The worktree is only removed if it is clean.
-      await api.archive(agent.id, true).then(() => open({ name: "board" })).catch((e) => fail(e, texts().merge.worktreeStayed));
+      await api.archive(agent.id, true).then(() => { if (!queued) open({ name: "board" }); }).catch((e) => fail(e, texts().merge.worktreeStayed));
     }
   };
 

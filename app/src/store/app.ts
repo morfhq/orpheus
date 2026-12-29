@@ -1,14 +1,15 @@
 import { create } from "zustand";
 import { setLanguage, t } from "../i18n";
 import { api, type Bot, type Catalog, type HubEvent, type ProjectTerminal, type Settings } from "../lib/ipc";
-import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
+import { type Comment, type Data, reduce, sameLine } from "./board";
+import { goNext } from "./queueState";
 import type { MenuItem } from "../lib/menu";
 import { type ChatBox, EMPTY_BOX } from "./chat";
 import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
 
-export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" };
+export type View = { name: "board" } | { name: "queue"; id?: string } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" };
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
@@ -23,6 +24,9 @@ interface AppState extends Data {
   reviews: Record<string, Comment[]>;
   /** Writes, replaces or (with blank text) removes the comment of a line. */
   comment: (id: string, comment: Comment) => void;
+  /** Files marked as viewed in each agent's diff, with the patch text seen. */
+  viewed: Record<string, Record<string, string>>;
+  setViewed: (id: string, files: Record<string, string>) => void;
   /** What is being written and not yet seen in each agent's chat. */
   chats: Record<string, ChatBox>;
   editChat: (id: string, change: (box: ChatBox) => Partial<ChatBox>) => void;
@@ -102,6 +106,8 @@ export const useApp = create<AppState>((set, get) => ({
       const others = (s.reviews[id] ?? []).filter((c) => !sameLine(c, comment));
       return { reviews: { ...s.reviews, [id]: comment.text.trim() ? [...others, comment] : others } };
     }),
+  viewed: {},
+  setViewed: (id, files) => set((s) => ({ viewed: { ...s.viewed, [id]: files } })),
   chats: {},
   editChat: (id, change) =>
     set((s) => {
@@ -128,9 +134,9 @@ export const useApp = create<AppState>((set, get) => ({
     set({ view, modal: null, menu: null });
   },
   jumpOldest: () => {
-    const next = longestWaiting(Object.values(get().agents));
-    if (next) get().open({ name: "agent", id: next.id });
-    else get().toast({ text: t().app.nobodyWaiting });
+    // Pressed again in the queue, it goes to the next item.
+    if (get().view.name === "queue") goNext();
+    else get().open({ name: "queue" });
   },
   openTerminal: (project) =>
     api

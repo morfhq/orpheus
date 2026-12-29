@@ -11,6 +11,7 @@ import { useChat } from "../lib/useChat";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { baseName, canResume, contextIsFull, limitNote } from "../store/board";
+import { acted } from "../store/queueState";
 import { composed, duration, EMPTY_BOX, type Item, relative, settle, userCount, verb } from "../store/chat";
 
 /** Lines drawn at once: a long conversation shows its end. */
@@ -84,13 +85,14 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
     const answering = !!question;
     api
       .instruct(id, message)
-      .then(() =>
+      .then(() => {
         editChat(id, (box) => ({
           draft: box.draft === draft ? "" : box.draft,
           files: box.files.filter((f) => !files.includes(f)),
           pending: answering ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
-        })),
-      )
+        }));
+        acted(id, question?.id);
+      })
       .catch((e) => fail(e, texts().chat.notSent))
       .finally(() => setSending(false));
   };
