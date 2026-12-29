@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatEntry } from "../lib/ipc";
-import { append, composed, type Item, parseMode, relative, settle, userCount, verb } from "./chat";
+import { append, composed, type Item, parseMode, relative, settle, userCount, verb, hasChat, isStranded } from "./chat";
 
 const user = (id: string, text: string): ChatEntry => ({ type: "user", id, text });
 const tool: ChatEntry = { type: "tool", id: "t", name: "Bash", summary: "npm test", file: null };
@@ -62,5 +62,20 @@ describe("composer and lines", () => {
     expect(parseMode(null)).toBe("terminal");
     expect(parseMode("nonsense")).toBe("terminal");
     expect(parseMode("chat")).toBe("chat");
+  });
+});
+
+describe("chat by kind", () => {
+  it("is for the agents whose conversation can be read", () => {
+    expect((["claude", "opencode", "antigravity", "codex", "shell"] as const).filter(hasChat)).toEqual(["claude", "opencode", "antigravity"]);
+  });
+
+  it("stays when the terminal is gone and there is only a session id", () => {
+    const agent = { kind: "opencode" as const, state: "exited" as const, transcript_path: null, session_id: "ses_1" };
+    expect(isStranded(agent, true)).toBe(true);
+    expect(isStranded(agent, false)).toBe(false);
+    expect(isStranded({ ...agent, session_id: null }, true)).toBe(false);
+    expect(isStranded({ ...agent, state: "working" }, true)).toBe(false);
+    expect(isStranded({ ...agent, kind: "codex" }, true)).toBe(false);
   });
 });

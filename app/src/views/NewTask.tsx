@@ -12,7 +12,7 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
+import { clock, KINDS, nearlyOut, PROVIDERS, takesModel } from "../store/board";
 import { effortsFor, type Family } from "../store/models";
 import { baseRows, proposedBranch } from "../store/task";
 import { useProjectName } from "../lib/useProjectName";
@@ -38,15 +38,19 @@ function useAgent(who: string, saving: boolean) {
   const settings = useApp((s) => s.settings);
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
   const kind = bot?.agent ?? (who as AgentKind);
-  const family: Family = kind === "codex" ? "codex" : "claude";
-  const cheap = saving ? settings.saving[family] : { model: null, effort: null };
+  // Unused where the kind takes no model.
+  const family: Family = kind === "shell" ? "claude" : kind;
+  // An older daemon may not have the newer kinds in its settings.
+  const none = { model: null, effort: null };
+  const cheap = (saving && settings.saving[family]) || none;
+  const own = settings[family] ?? none;
   return {
     bot,
     kind,
     family,
     name: bot?.name ?? KINDS.find(([k]) => k === who)?.[1] ?? who.replace("bot:", ""),
-    model: cheap.model ?? bot?.model ?? settings[family].model,
-    effort: cheap.effort ?? bot?.effort ?? settings[family].effort,
+    model: cheap.model ?? bot?.model ?? own.model,
+    effort: cheap.effort ?? bot?.effort ?? own.effort,
   };
 }
 
@@ -91,8 +95,6 @@ export function NewTask() {
   const usage = useApp((s) => s.usage);
   const out = nearlyOut(usage, agent.kind, Date.now());
   const shell = who === "shell";
-  // OpenCode picks its model from its own config; Orpheus has no list to offer.
-  const ownModels = agent.kind === "opencode";
   const racing = mode === "race";
   const coordinating = mode === "coordinate" && !shell;
   const terminal = shell && !racing;
@@ -263,7 +265,7 @@ export function NewTask() {
           {!racing && (
             <>
               <AgentChip value={who} onPick={choose} />
-              {!shell && !ownModels && (
+              {takesModel(agent.kind) && (
                 <>
                   <ModelChip
                     key={agent.family}
@@ -489,6 +491,7 @@ function AgentChip({ value, onPick, label, terminal = true }: { value: string; o
             {row("claude", "Claude Code")}
             {row("codex", "Codex")}
             {row("opencode", "OpenCode")}
+            {row("antigravity", "Antigravity")}
             {terminal && row("shell", "Terminal", t.newTask.noPrompt)}
             {bots.length > 0 && (
               <>
@@ -706,7 +709,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
     <div className="line runner">
       <span className="meta" style={{ width: 14, flex: "none" }}>{n}</span>
       <AgentChip label={t.newTask.agentOfRunner(n)} terminal={false} value={entry.who} onPick={(who) => change({ who, model: "", effort: "" })} />
-      {agent.kind !== "opencode" && <ModelChip
+      {takesModel(agent.kind) && <ModelChip
         key={agent.family}
         label={t.newTask.modelOfRunner(n)}
         icon
@@ -716,7 +719,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         fallback={agent.model}
         onPick={(model) => change({ ...entry, model, effort: "" })}
       />}
-      {agent.kind !== "opencode" && <EffortChip
+      {takesModel(agent.kind) && <EffortChip
         label={t.newTask.effortOfRunner(n)}
         unset={agent.effort ? t.newTask.defaultOf(agent.effort) : t.newTask.effortUnset}
         family={agent.family}

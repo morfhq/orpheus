@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type AgentKind = "claude" | "codex" | "opencode" | "shell";
+export type AgentKind = "claude" | "codex" | "opencode" | "antigravity" | "shell";
 /** One program Orpheus needs and whether this machine has it. */
 export interface Tool {
   name: string;
@@ -221,7 +221,7 @@ export type Archived = Agent & { worktree_exists: boolean };
 
 export interface Question {
   id: string;
-  kind: "permission" | "choice";
+  kind: "permission" | "choice" | "plan";
   text: string;
   detail: string;
   options: string[];
@@ -292,7 +292,7 @@ export interface MergePlan {
 export interface BotSpec {
   name: string;
   role: string;
-  agent: "claude" | "codex";
+  agent: Exclude<AgentKind, "shell">;
   model: string | null;
   effort: string | null;
   avatar: string | null;
@@ -374,6 +374,8 @@ export interface Settings {
   default_agent: AgentKind;
   claude: AgentDefaults;
   codex: AgentDefaults;
+  opencode: AgentDefaults;
+  antigravity: AgentDefaults;
   notifications: { needs_you: boolean; done: boolean };
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
@@ -415,6 +417,8 @@ export interface Saving {
   enabled: boolean;
   claude: AgentDefaults;
   codex: AgentDefaults;
+  opencode: AgentDefaults;
+  antigravity: AgentDefaults;
   max_thread_messages: number;
   max_live_agents: number;
   brief: boolean;

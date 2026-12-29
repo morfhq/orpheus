@@ -140,6 +140,8 @@ export const en = {
     whatCliIsSetTo: (cli: string) => `what ${cli} is set to`,
     fromClaude: "from your Claude Code",
     fromCodex: "from codex debug models",
+    fromOpenCode: "from opencode models",
+    fromAntigravity: "from agy models",
     noList: "no list",
     builtIn: "built-in list",
     search: (cli: string) => `Search ${cli} models`,
@@ -265,6 +267,8 @@ export const en = {
       "claude-model": ["Model, Claude Code", "opus sonnet haiku"],
       "claude-effort": ["Effort, Claude Code", "reasoning"],
       "codex-model": ["Model, Codex", "gpt"],
+      "antigravity-model": ["Model, Antigravity", "gemini"],
+      "antigravity-effort": ["Effort, Antigravity", "reasoning"],
       "codex-effort": ["Effort, Codex", "reasoning"],
       "saving-default": ["Save tokens by default", "tokens"],
       "saving-brief": ["Ask for short answers", "brief"],
@@ -272,6 +276,8 @@ export const en = {
       "saving-claude-model": ["Model, Claude Code, when saving", ""],
       "saving-claude-effort": ["Effort, Claude Code, when saving", ""],
       "saving-codex-model": ["Model, Codex, when saving", ""],
+      "saving-antigravity-model": ["Model, Antigravity, when saving", ""],
+      "saving-antigravity-effort": ["Effort, Antigravity, when saving", ""],
       "saving-codex-effort": ["Effort, Codex, when saving", ""],
       "saving-messages": ["Messages per chat", "limits thread"],
       "saving-agents": ["Running agents", "limits live"],
@@ -291,8 +297,8 @@ export const en = {
       "notify-done": ["When an agent finishes", ""],
       "prices-custom": ["Set a price", "usd million tokens cost spend input output cache"],
     } as Record<
-      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "codex-effort"
-      | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-codex-model" | "saving-codex-effort"
+      | "default-agent" | "claude-model" | "claude-effort" | "antigravity-model" | "antigravity-effort" | "codex-model" | "codex-effort"
+      | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-antigravity-model" | "saving-antigravity-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"
       | "worktrees-folder" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom",
@@ -433,6 +439,14 @@ export const en = {
     cantUndo: "This can't be undone. The branch stays.",
     discardAndRemove: "Discard and remove",
   },
+  slash: {
+    label: "Commands",
+    clear: "Starts a new conversation",
+    compact: "Sums up the conversation to free context",
+    init: "Writes the project's instructions file",
+    redo: "Redoes what was undone",
+    undo: "Undoes the last message",
+  },
   chat: {
     notSent: "The message was not sent",
     contextFull: (n: number) => `The context is ${n}% full. Every message re-reads all of it.`,
@@ -455,6 +469,7 @@ export const en = {
     answerInTerminal: "Answer in Terminal first",
     denies: (who: string) => `A message now denies the request and tells ${who} why…`,
     asAnswer: "A message is sent as your answer…",
+    asksChanges: (who: string) => `A message now asks ${who} for changes to the plan…`,
     messageResumes: (who: string) => `Message ${who}… (resumes the conversation)`,
     nothingToResume: "There is no saved conversation to resume",
     messageTo: (who: string) => `Message ${who}…`,
@@ -669,7 +684,7 @@ export const en = {
     approveMerge: "Approve and merge",
   },
   botForm: {
-    agents: { claude: "Claude Code, from Anthropic", codex: "Codex CLI, from OpenAI" },
+    agents: { claude: "Claude Code, from Anthropic", codex: "Codex CLI, from OpenAI", opencode: "OpenCode, open source", antigravity: "Antigravity CLI, from Google" },
     invalidName: "Use unaccented letters, numbers, - and _, not starting with -.",
     nameTaken: "A bot with this name already exists.",
     saved: (name: string) => `Bot ${name} saved.`,
@@ -839,6 +854,11 @@ export const en = {
     opening: "Opening…",
   },
   question: {
+    approve: "Approve",
+    askChanges: "Ask for changes",
+    planReady: "Can I start on this plan?",
+    planTooLarge: "Plan too large: read and approve it in the terminal.",
+    whatToChange: "What should change in the plan?",
     sent: (who: string) => `Answer sent to ${who}.`,
     notSent: "The answer was not sent",
     allow: "Allow",

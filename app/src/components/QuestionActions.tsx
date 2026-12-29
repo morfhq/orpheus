@@ -6,6 +6,7 @@ import { useApp } from "../store/app";
 import { answerKeyAllowed } from "../store/queue";
 import { acted } from "../store/queueState";
 import { actionFor, bindings } from "../store/shortcuts";
+import { Markdown } from "./Markdown";
 
 export function useAnswer(agent: Agent) {
   const toast = useApp((s) => s.toast);
@@ -54,7 +55,7 @@ export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => vo
 
   return (
     <div className="q">
-      <span>{q.text}</span>
+      <span>{q.kind === "plan" ? t.question.planReady : q.text}</span>
       <pre ref={body} className="cmd" hidden={!q.detail}>{q.detail}</pre>
       {q.kind === "choice" && fits && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -72,6 +73,9 @@ export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => vo
             <button className="btn sm" onClick={() => answer({ allow: false })}>{t.question.deny}</button>
           </>
         )}
+        {q.kind === "plan" && fits && (
+          <button className="btn sm turn" onClick={() => answer({ allow: true })}>{t.question.approve}</button>
+        )}
         <button className="btn sm ghost u-push" onClick={onOpen}>{t.common.open}</button>
       </div>
     </div>
@@ -83,25 +87,30 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
   const t = useT();
   const q = agent.question!;
   const answer = useAnswer(agent);
+  /** The free text being written; null while the field is closed. */
+  const [note, setNote] = useState<string | null>(null);
+  const plan = q.kind === "plan";
+  // Changes to a plan need a text: saying no opens the field.
+  const refuse = plan ? () => setNote((text) => text ?? "") : () => answer({ allow: false });
   const options =
     q.kind === "choice"
       ? q.options.map((label, i) => ({ label, run: () => answer({ choice: i }) }))
       : [
-          ...(q.complete ? [{ label: t.question.allow, run: () => answer({ allow: true }) }] : []),
-          { label: t.question.deny, run: () => answer({ allow: false }) },
+          ...(q.complete ? [{ label: plan ? t.question.approve : t.question.allow, run: () => answer({ allow: true }) }] : []),
+          { label: plan ? t.question.askChanges : t.question.deny, run: refuse },
         ];
 
-  /** The free text being written; null while the field is closed. */
-  const [note, setNote] = useState<string | null>(null);
   /** The note on its way: no longer something being written. */
   const [sent, setSent] = useState<string>();
   const permission = q.kind === "permission";
+  /** Answered by allowing or not, rather than by an option. */
+  const yesNo = q.kind !== "choice";
   const sendNote = (e: FormEvent) => {
     e.preventDefault();
     const message = note?.trim();
     if (!message) return;
     setSent(note!);
-    answer(permission ? { allow: false, message } : { message });
+    answer(yesNo ? { allow: false, message } : { message });
   };
 
   // No answering by number what is behind the panel.
@@ -113,8 +122,8 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
   const combos = bindings(settings.shortcuts);
   const decide = useRef<{ allow?: () => void; deny?: () => void }>({});
   decide.current =
-    keys && permission
-      ? { allow: q.complete ? () => answer({ allow: true }) : undefined, deny: () => answer({ allow: false }) }
+    keys && yesNo
+      ? { allow: q.complete ? () => answer({ allow: true }) : undefined, deny: refuse }
       : {};
   useLayoutEffect(() => {
     const onShortcut = (e: KeyboardEvent) => {
@@ -149,15 +158,19 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
         <span className="dot turn" />
         {t.question.asks(agent.bot ?? agent.kind)}
       </span>
-      <span style={{ fontSize: 15, lineHeight: 1.5 }}>{q.text}</span>
-      {q.detail && <pre className="cmd">{q.detail}</pre>}
-      {!q.complete && <span className="err">{t.question.tooLarge}</span>}
+      <span style={{ fontSize: 15, lineHeight: 1.5 }}>{plan ? t.question.planReady : q.text}</span>
+      {plan ? (
+        <div className="planbox" tabIndex={0}><Markdown text={q.detail} /></div>
+      ) : (
+        q.detail && <pre className="cmd">{q.detail}</pre>
+      )}
+      {!q.complete && <span className="err">{plan ? t.question.planTooLarge : t.question.tooLarge}</span>}
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         {options.map((o, i) => {
           // Deny is the last of the two, or the only one.
-          const combo = permission ? combos[i === options.length - 1 ? "deny" : "allow"] : "";
+          const combo = yesNo ? combos[i === options.length - 1 ? "deny" : "allow"] : "";
           return (
-            <button key={i} className={`btn ${i === 0 && q.kind === "permission" && q.complete ? "turn" : ""}`} onClick={o.run}>
+            <button key={i} className={`btn ${i === 0 && yesNo && q.complete ? "turn" : ""}`} onClick={o.run}>
               <span className="kbd">{i + 1}</span>
               {o.label}
               {combo && <span className="kbd">{combo}</span>}
@@ -165,13 +178,14 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
           );
         })}
         <span className="u-push"/>
-        {note === null && (
+        {note === null && !plan && (
           <button className="btn ghost" onClick={() => setNote("")}>
             {permission ? t.question.denyWithNote : t.question.answerWithNote}
           </button>
         )}
-        {/* Codex shows its own dialog only after the request is released. */}
-        {agent.kind === "codex" && (
+        {/* Codex shows its own dialog only after the request is released; a plan
+            has more outcomes there. */}
+        {(agent.kind === "codex" || plan) && (
           <button className="btn ghost" onClick={() => answer({ release: true })}>
             {t.question.answerInTerminal}
           </button>
@@ -184,14 +198,14 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
             style={{ flex: 1 }}
             autoFocus
             data-draft={note === sent ? undefined : ""}
-            aria-label={permission ? t.question.whyDenied : t.question.yourAnswer}
-            placeholder={permission ? t.question.instead : t.question.yourAnswer}
+            aria-label={plan ? t.question.whatToChange : permission ? t.question.whyDenied : t.question.yourAnswer}
+            placeholder={plan ? t.question.whatToChange : permission ? t.question.instead : t.question.yourAnswer}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && (e.preventDefault(), setNote(null))}
           />
           <button className="btn" style={{ height: 36 }} disabled={!note.trim()}>
-            {permission ? t.question.denyAndSend : t.question.answerAndSend}
+            {plan ? t.question.askChanges : permission ? t.question.denyAndSend : t.question.answerAndSend}
           </button>
         </form>
       )}
