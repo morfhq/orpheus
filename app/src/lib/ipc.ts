@@ -109,6 +109,8 @@ export type Scheduled = Automation & { next_run_at: number | null; last_run: Aut
 
 export interface Agent {
   auto_fix: boolean;
+  /** The pull request the automatic fixes watch, when known. */
+  auto_pr?: number | null;
   automation: string | null;
   issue: IssueRef | null;
   pr_sent: string[];

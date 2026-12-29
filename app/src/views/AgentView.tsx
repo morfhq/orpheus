@@ -33,7 +33,7 @@ const CHIP = {
 
 export function AgentView({ id, initialTab, quiet }: {
   id: string;
-  initialTab?: "diff";
+  initialTab?: "diff" | "pr";
   /** Leaves the focus alone, so keys answer and review instead of being typed. */
   quiet?: boolean;
 }) {
@@ -147,7 +147,13 @@ export function AgentView({ id, initialTab, quiet }: {
   useEffect(() => {
     if (!reviewing) return;
     let stale = false;
-    api.mergePlan(id).then((p) => !stale && setPrUrl(p.pr_url)).catch(() => {});
+    api
+      .mergePlan(id)
+      .then((p) => {
+        useApp.getState().notePr(id, !!p.pr_url);
+        if (!stale) setPrUrl(p.pr_url);
+      })
+      .catch(() => {});
     return () => {
       stale = true;
     };
@@ -157,12 +163,14 @@ export function AgentView({ id, initialTab, quiet }: {
     const timer = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(timer);
   }, []);
+  // The view too: asking again for the tab that was left has to bring it back.
+  const view = useApp((s) => s.view);
   useEffect(() => {
     if (!initialTab) return;
     setTab(initialTab);
     setDocked(true);
     setFloated(true);
-  }, [initialTab]);
+  }, [initialTab, view]);
 
   if (!agent) return <main className="shell"><p className="meta" style={{ padding: 20 }}>{t.agent.archived}</p></main>;
   const column = columnOf(agent.state);

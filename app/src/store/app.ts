@@ -9,7 +9,8 @@ import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
 
-export type View = { name: "board" } | { name: "queue"; id?: string } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" } | { name: "sessions" } | { name: "session"; session: ExternalSession };
+export type View = { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" } | { name: "sessions" } | { name: "session"; session: ExternalSession };
+type Tab = "diff" | "pr";
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
@@ -30,6 +31,11 @@ interface AppState extends Data {
   /** What is being written and not yet seen in each agent's chat. */
   chats: Record<string, ChatBox>;
   editChat: (id: string, change: (box: ChatBox) => Partial<ChatBox>) => void;
+  /** Which agents have an open pull request, as far as the app has seen. */
+  prs: Record<string, boolean>;
+  notePr: (id: string, open: boolean) => void;
+  /** The agent whose pull request is being written from the board. */
+  proposing: string | null;
   view: View;
   modal: Modal;
   /** The context menu being shown, and where. */
@@ -115,6 +121,9 @@ export const useApp = create<AppState>((set, get) => ({
       const box = s.chats[id] ?? EMPTY_BOX;
       return { chats: { ...s.chats, [id]: { ...box, ...change(box) } } };
     }),
+  prs: {},
+  notePr: (id, open) => set((s) => (s.prs[id] === open ? s : { prs: { ...s.prs, [id]: open } })),
+  proposing: null,
   view: { name: "board" },
   modal: null,
   menu: null,
@@ -132,7 +141,7 @@ export const useApp = create<AppState>((set, get) => ({
     // Leaving a finished agent counts as "seen".
     const left = agentLeft(get().view, view);
     if (left) void api.markSeen(left);
-    set({ view, modal: null, menu: null });
+    set({ view, modal: null, menu: null, proposing: null });
   },
   jumpOldest: () => {
     // Pressed again in the queue, it goes to the next item.
