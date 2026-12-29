@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Eye } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CheckNote } from "../components/CheckNote";
 import { Filo } from "../components/Sprite";
 import { useT } from "../i18n/useT";
 import { api } from "../lib/ipc";
@@ -130,6 +131,7 @@ export function QueueView({ id, tab }: { id?: string; tab?: "diff" | "pr" }) {
                 <span className="meta ell">
                   {i.kind === "race" ? t.queue.runners(i.ids.length) : (i.agent.bot ?? i.agent.kind)} · {pname(i.agent.project)} · {elapsed(i.agent.state_since, now)}
                 </span>
+                <CheckNote agent={i.agent} />
               </button>
             ))}
           </div>

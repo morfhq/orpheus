@@ -3,6 +3,7 @@ import { ArrowLeft, Code, MessageSquare, PanelRight, Pause, SquareTerminal } fro
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AgentPanel, Changes } from "../components/AgentPanel";
+import { CheckBar } from "../components/CheckBar";
 import { EditorView } from "../components/EditorView";
 import { OpenInEditor } from "../components/OpenInEditor";
 import { MergeDialog } from "../components/MergeDialog";
@@ -244,6 +245,7 @@ export function AgentView({ id, initialTab, quiet }: {
           {!shown && !narrow && <span className="kbd">{combo}</span>}
         </button>
       </header>
+      <CheckBar agent={agent} />
       <div style={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", position: "relative" }} inert={wide}>
           {/* It stays under the chat: the same session, at the same size. */}

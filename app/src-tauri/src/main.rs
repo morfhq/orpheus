@@ -9,7 +9,7 @@ mod i18n;
 mod tray;
 mod update;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -18,6 +18,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use orpheus_core::agent::CheckState;
 use orpheus_core::client::Client;
 use orpheus_core::daemon;
 use orpheus_core::launch::Programs;
@@ -204,8 +205,8 @@ fn forward_events(
     tray: Option<tray::Tray>,
 ) {
     std::thread::spawn(move || {
-        let mut states = HashMap::<String, AgentState>::new();
-        let mut settings = seed(&app, &mut states, tray.as_ref());
+        let mut seen = Seen::default();
+        let mut settings = seed(&app, &mut seen, tray.as_ref());
         let mut events: Box<dyn Iterator<Item = HubEvent>> = Box::new(events);
         loop {
             for event in events {
@@ -215,7 +216,7 @@ fn forward_events(
                         tray.set_language(&app, settings.language);
                     }
                 }
-                notify(&app, &mut states, &settings, &event);
+                notify(&app, &mut seen, &settings, &event);
                 if let Some(tray) = &tray {
                     tray.update(&app, &event);
                 }
@@ -232,20 +233,25 @@ fn forward_events(
                     Err(e) => eprintln!("orpheus: {e:#}"),
                 }
             };
-            states.clear();
-            settings = seed(&app, &mut states, tray.as_ref());
+            seen = Seen::default();
+            settings = seed(&app, &mut seen, tray.as_ref());
             let _ = app.emit("hub://reset", ());
         }
     });
 }
 
+/// What the notifications already know about the agents.
+#[derive(Default)]
+struct Seen {
+    states: HashMap<String, AgentState>,
+    /// Done, and waiting for the check to say how it went.
+    checking: HashSet<String>,
+    over_spend: HashSet<String>,
+}
+
 /// Agents that already existed when the app connected: the tray shows the ones
 /// waiting, without notifying again. Returns the user's settings.
-fn seed(
-    app: &AppHandle,
-    states: &mut HashMap<String, AgentState>,
-    tray: Option<&tray::Tray>,
-) -> Settings {
+fn seed(app: &AppHandle, seen: &mut Seen, tray: Option<&tray::Tray>) -> Settings {
     let client = &app.state::<Daemon>().client;
     let settings = client
         .call("get_settings", Value::Null)
@@ -258,7 +264,10 @@ fn seed(
         .call("list_agents", Value::Null)
         .and_then(|list| Ok(serde_json::from_value::<Vec<Agent>>(list)?));
     for agent in agents.unwrap_or_default() {
-        states.insert(agent.id.clone(), agent.state);
+        seen.states.insert(agent.id.clone(), agent.state);
+        if agent.over_spend {
+            seen.over_spend.insert(agent.id.clone());
+        }
         if let Some(tray) = tray {
             let event = HubEvent::Agent {
                 agent: Box::new(agent),
@@ -269,30 +278,49 @@ fn seed(
     settings
 }
 
-fn notify(
-    app: &AppHandle,
-    states: &mut HashMap<String, AgentState>,
-    settings: &Settings,
-    event: &HubEvent,
-) {
+fn notify(app: &AppHandle, seen: &mut Seen, settings: &Settings, event: &HubEvent) {
     let HubEvent::Agent { agent } = event else {
         return;
     };
-    let before = states.insert(agent.id.clone(), agent.state);
-    if before == Some(agent.state) {
+    let texts = i18n::texts(settings.language);
+    let show = |title: String| {
+        let _ = app
+            .notification()
+            .builder()
+            .title(title)
+            .body(&agent.title)
+            .show();
+    };
+    if agent.over_spend && seen.over_spend.insert(agent.id.clone()) {
+        show(texts.over_spend.into());
+    }
+    let changed = seen.states.insert(agent.id.clone(), agent.state) != Some(agent.state);
+    let check = agent.check.as_ref().map(|c| c.state);
+    let running = check == Some(CheckState::Running);
+    // "Done" waits for the check of that turn.
+    let checked = !running && seen.checking.remove(&agent.id);
+    if !changed && !checked {
         return;
     }
-    let texts = i18n::texts(settings.language);
     let what = match agent.state {
-        AgentState::NeedsYou if settings.notifications.needs_you => texts.needs_you,
-        AgentState::Done if settings.notifications.done => texts.done,
+        AgentState::NeedsYou if changed && settings.notifications.needs_you => texts.needs_you,
+        AgentState::Done if settings.notifications.done => {
+            if running {
+                seen.checking.insert(agent.id.clone());
+                return;
+            }
+            texts.done
+        }
         _ => return,
     };
+    let failed = match check {
+        Some(CheckState::Failed) if agent.state == AgentState::Done => Some(texts.check_failed),
+        Some(CheckState::TimedOut) if agent.state == AgentState::Done => {
+            Some(texts.check_timed_out)
+        }
+        _ => None,
+    };
     let who = agent.bot.as_deref().unwrap_or(texts.agent);
-    let _ = app
-        .notification()
-        .builder()
-        .title(format!("{who} {what}"))
-        .body(&agent.title)
-        .show();
+    let failed = failed.map_or(String::new(), |f| format!(": {f}"));
+    show(format!("{who} {what}{failed}"));
 }

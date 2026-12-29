@@ -16,6 +16,8 @@ export type AgentState = "starting" | "needs_you" | "working" | "done" | "idle" 
 export interface Commands {
   setup: string | null;
   archive: string | null;
+  /** Absent on an older daemon. */
+  check?: string | null;
 }
 
 export type ProjectSetup = Commands & { trusted: boolean };
@@ -107,7 +109,19 @@ export interface AutomationRun {
 
 export type Scheduled = Automation & { next_run_at: number | null; last_run: AutomationRun | null };
 
+/** The project's `check` command, run when a turn ends. */
+export interface Check {
+  state: "running" | "passed" | "failed" | "timed_out" | "untrusted";
+  round: number;
+  /** The end of what a failed run printed. */
+  output: string;
+}
+
 export interface Agent {
+  check?: Check | null;
+  /** Spent more than the settings warn about. */
+  over_spend?: boolean;
+  spend_hold?: boolean;
   auto_fix: boolean;
   /** The pull request the automatic fixes watch, when known. */
   auto_pr?: number | null;
@@ -385,6 +399,10 @@ export interface Settings {
   project_names: Record<string, string>;
   prices: Record<string, Price>;
   saving: Saving;
+  /** Sends `/compact` from this percentage of context; off when empty. */
+  compact_at?: number | null;
+  /** Warns when a task spends more than this, in dollars; off when empty. */
+  spend_warning?: number | null;
 }
 
 /** An editor of the user's that was found on this computer. */
@@ -464,6 +482,7 @@ export const api = {
   answer: (id: string, answer: Answer) => rpc<void>("answer", { id, answer }),
   instruct: (id: string, message: string) => rpc<void>("instruct", { id, message }),
   pause: (id: string) => rpc<void>("pause", { id }),
+  runCheck: (id: string) => rpc<void>("run_check", { id }),
   chat: (id: string, after: ChatCursor | null, subagent: string | null) => rpc<Chat>("chat", { id, after, subagent }),
   sessions: () => rpc<ExternalSession[]>("list_sessions"),
   recentSessions: () => rpc<ExternalSession[]>("recent_sessions"),
