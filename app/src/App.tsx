@@ -2,6 +2,7 @@ import { MenuHost } from "./components/ContextMenu";
 import { useEffect } from "react";
 import { locale, t as texts } from "./i18n";
 import { useT } from "./i18n/useT";
+import { PullRequestDialog } from "./components/PullRequestDialog";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
@@ -101,7 +102,7 @@ export default function App() {
         <>
           {view.name !== "settings" && <Sidebar />}
           {view.name === "board" && <Board />}
-          {view.name === "queue" && <QueueView id={view.id} />}
+          {view.name === "queue" && <QueueView id={view.id} tab={view.tab} />}
           {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
           {view.name === "race" && <RaceView key={view.id} race={view.id} />}
           {view.name === "terminal" && <TerminalView key={view.id} id={view.id} />}
@@ -116,10 +117,17 @@ export default function App() {
           {view.name === "session" && <SessionView key={view.session.id} session={view.session} />}
         </>
       )}
+      <Proposing />
       {modal === "new" && <NewTask />}
       {modal === "palette" && <Palette />}
       <MenuHost />
       <Toasts />
     </div>
   );
+}
+
+/** The pull request dialog opened from a card, which may move while it is open. */
+function Proposing() {
+  const agent = useApp((s) => (s.proposing ? s.agents[s.proposing] : undefined));
+  return agent ? <PullRequestDialog agent={agent} onClose={() => useApp.setState({ proposing: null })} /> : null;
 }

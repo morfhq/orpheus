@@ -54,6 +54,11 @@ export const en = {
     answerOldest: "Answer the oldest",
     nothingRunning: "Nothing running yet. Describe a task and an agent starts on its own branch.",
     createFirst: "Create the first task",
+    density: "Card size",
+    comfortable: "Comfortable",
+    compact: "Compact",
+    openColumn: (name: string) => `Show ${name}`,
+    closeColumn: (name: string) => `Collapse ${name}`,
   },
   sidebar: {
     navigation: "Navigation",
@@ -74,6 +79,9 @@ export const en = {
     settings: "Settings",
     closeTerminal: (name: string, project: string) => `Close ${name} of ${project}`,
     workingNow: (n: number) => `${n} working now`,
+    more: "More",
+    moreTasks: (n: number) => `${n} more`,
+    fewerTasks: "Show less",
   },
   card: {
     waitingFor: (who: string) => `Waiting for ${who}.`,
@@ -87,6 +95,8 @@ export const en = {
     estimated: "Estimated spend",
     race: "race",
     compare: "Compare",
+    openPr: "Open PR",
+    setupFailed: "The project's setup failed",
   },
   spending: {
     unpriced: "unpriced",
@@ -590,6 +600,11 @@ export const en = {
     label: "Search agents or actions",
     placeholder: "Search agent, project or action…",
     nothing: (query: string) => `Nothing found for "${query}".`,
+    showDiff: "Show diff",
+    showPr: "Show pull request",
+    goToQueue: "Go to Your turn",
+    openSessions: "Sessions outside Orpheus",
+    outside: "Outside Orpheus",
   },
   race: {
     kept: (name: string) => `Kept ${name}. The other runners were discarded.`,
@@ -837,6 +852,7 @@ export const en = {
     description: "Description",
     draft: "Draft",
     opening: "Opening…",
+    exists: (n: number) => `This branch already has pull request #${n}`,
   },
   question: {
     sent: (who: string) => `Answer sent to ${who}.`,

@@ -1,17 +1,30 @@
 import { Clock, GitBranch, Leaf } from "lucide-react";
+import { memo } from "react";
 import type { Agent } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { canResume, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentRow } from "./AgentRow";
+import { FlaggedRow, needsUser, sameAgents } from "./cardParts";
 import { showMenu } from "./ContextMenu";
 import { agentMenu } from "./menus";
 import { LimitNote } from "./LimitNote";
 import { CardQuestion } from "./QuestionActions";
 import { useProjectName } from "../lib/useProjectName";
 
-export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: number; workers?: Agent[] }) {
+interface Props {
+  agent: Agent;
+  now: number;
+  workers?: Agent[];
+  /** The short card: what is going on in a line, and whatever needs the user. */
+  compact?: boolean;
+}
+
+/** An event changes one agent: the other cards have nothing to draw again. */
+export const AgentCard = memo(Card, (a, b) => a.agent === b.agent && a.now === b.now && a.compact === b.compact && sameAgents(a.workers ?? [], b.workers ?? []));
+
+function Card({ agent, now, workers = [], compact }: Props) {
   const t = useT();
   const pname = useProjectName();
   const open = useApp((s) => s.open);
@@ -25,8 +38,55 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
         ? t.card.waitingFor(agent.waiting_on)
         : agent.last_message;
 
+  const known = useApp((s) => s.prs[agent.id]) ?? !!agent.auto_pr;
+  const changed = agent.added > 0 || agent.removed > 0;
+  const done = column === "done";
+  const review = done && changed && agent.kind !== "shell";
+  const pr = !done || !agent.worktree ? null : known ? "view" : changed ? "open" : null;
+
   const asking = column === "turn" || workers.some((w) => columnOf(w.state) === "turn");
   const reported = workers.filter((w) => w.report).length;
+
+  const who = agent.bot ?? agent.kind;
+  const notes = (
+    <>
+      <LimitNote agents={[agent, ...workers]} now={now} />
+      {agent.setup === "failed" && <span className="err">{t.card.setupFailed}</span>}
+      {contextIsFull(agent) && agent.state !== "exited" && (
+        <span className="meta" title={t.card.contextHint}>{t.card.contextFull(agent.context_percent ?? 0)}</span>
+      )}
+    </>
+  );
+  const resume = canResume(agent) && (
+    <div className="lift row">
+      <button className="btn sm" onClick={() => void useApp.getState().resume(agent.id)}>
+        {t.common.resume}
+      </button>
+    </div>
+  );
+  const spent = totalTokens(agent.total.tokens) > 0 && (
+    <span title={t.card.estimated} className="u-nowrap">{estimate(agent.total)}</span>
+  );
+
+  if (compact) {
+    const flagged = workers.filter(needsUser);
+    return (
+      <article className={`card compact ${asking ? "turn" : ""}`} onContextMenu={(e) => showMenu(e, agentMenu(agent))}>
+        <button className="stretch ell" onClick={show}>{agent.title || t.common.untitled}</button>
+        {agent.question ? <CardQuestion agent={agent} onOpen={show} /> : message && <span className="ell muted">{message}</span>}
+        {notes}
+        {resume}
+        {flagged.map((w) => <FlaggedRow key={w.id} agent={w} label={w.title || t.common.untitled} now={now} />)}
+        {/* What doesn't fit wraps out of sight, whole. */}
+        <div className="oneline meta">
+          <span className="ell">{who} · {pname(agent.project)} · <span className={column === "turn" ? "tm-turn" : ""}>{time}</span></span>
+          {workers.length > 0 && <span className="u-nowrap">{t.card.workers(workers.length, reported)}</span>}
+          {agent.branch && <span className="u-nowrap">{agent.branch}</span>}
+          {spent}
+        </div>
+      </article>
+    );
+  }
 
   return (
     <article className={`card ${asking ? "turn" : ""}`} onContextMenu={(e) => showMenu(e, agentMenu(agent))}>
@@ -34,7 +94,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
         <AgentAvatar agent={agent} />
         <span style={{ minWidth: 0 }}>
           <span className="mono ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>
-            {agent.bot ?? agent.kind}
+            {who}
           </span>
           <span className="meta ell" style={{ display: "block" }}>{pname(agent.project)}</span>
         </span>
@@ -48,24 +108,25 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
       ) : (
         message && <span className="clamp muted">{message}</span>
       )}
-      <LimitNote agents={[agent, ...workers]} now={now} />
-      {contextIsFull(agent) && agent.state !== "exited" && (
-        <span className="meta" title={t.card.contextHint}>{t.card.contextFull(agent.context_percent ?? 0)}</span>
-      )}
-      {column === "done" && agent.worktree && (
+      {notes}
+      {(review || pr) && (
         <div className="lift row">
-          <button className="btn sm" onClick={() => open({ name: "agent", id: agent.id, tab: "diff" })}>
-            {t.card.reviewDiff}
-          </button>
+          {review && (
+            <button className="btn sm white" onClick={() => open({ name: "agent", id: agent.id, tab: "diff" })}>
+              {t.card.reviewDiff}
+            </button>
+          )}
+          {pr && (
+            <button
+              className={`btn sm ${review ? "" : "white"}`}
+              onClick={() => (pr === "view" ? open({ name: "agent", id: agent.id, tab: "pr" }) : useApp.setState({ proposing: agent.id }))}
+            >
+              {pr === "view" ? t.panel.viewPr : t.card.openPr}
+            </button>
+          )}
         </div>
       )}
-      {canResume(agent) && (
-        <div className="lift row">
-          <button className="btn sm" onClick={() => void useApp.getState().resume(agent.id)}>
-            {t.common.resume}
-          </button>
-        </div>
-      )}
+      {resume}
       {workers.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <span className="meta">{t.card.workers(workers.length, reported)}</span>
@@ -79,9 +140,7 @@ export function AgentCard({ agent, now, workers = [] }: { agent: Agent; now: num
         <span className="u-push"/>
         {agent.automation && <Clock size={12} role="img" aria-label={t.card.startedBy(agent.automation)} />}
         {agent.saving && <Leaf size={12} role="img" aria-label={t.card.saving} />}
-        {totalTokens(agent.total.tokens) > 0 && (
-          <span title={t.card.estimated} className="u-nowrap">{estimate(agent.total)}</span>
-        )}
+        {spent}
         {(agent.added > 0 || agent.removed > 0) && (
           <span className="u-nowrap">
             <span className="u-done">+{agent.added}</span>{" "}

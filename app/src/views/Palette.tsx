@@ -4,10 +4,14 @@ import { Dialog } from "../components/ui";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { columnOf, search } from "../store/board";
+import { canResume, columnOf, search } from "../store/board";
+import { api, type Agent } from "../lib/ipc";
+import { agentMenu } from "../components/menus";
+import { tabsOf } from "../store/panel";
 import { useProjectName } from "../lib/useProjectName";
 
 const MAX_AGENTS = 8;
+const MAX_OUTSIDE = 5;
 
 interface Item {
   group: string;
@@ -25,13 +29,46 @@ export function Palette() {
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const projects = useApp((s) => s.projects);
+  const sessions = useApp((s) => s.sessions);
+  const view = useApp((s) => s.view);
+  const onScreen = view.name === "agent" || view.name === "queue" ? agents[view.id ?? ""] : undefined;
   const { open, jumpOldest, openTerminal } = useApp.getState();
   const close = () => useApp.setState({ modal: null });
 
+  const q = query.trim().toLowerCase();
+  /** What can be done with the agent on screen. */
+  const forAgent = (agent: Agent) => {
+    const tabs = tabsOf(agent);
+    const show = (tab: "diff" | "pr") => () =>
+      open(view.name === "queue" ? { name: "queue", id: view.id, tab } : { name: "agent", id: agent.id, tab });
+    // The same confirmation the card's menu asks.
+    const end = agentMenu(agent).find((i) => "label" in i && i.label === t.agent.end);
+    return [
+      tabs.includes("diff") && { label: t.palette.showDiff, run: show("diff") },
+      tabs.includes("pr") && { label: t.palette.showPr, run: show("pr") },
+      columnOf(agent.state) === "working" && agent.kind !== "shell" && { label: t.agent.pause, run: () => void api.pause(agent.id).catch((e) => useApp.getState().fail(e)) },
+      !!end && "run" in end && { label: t.agent.end, run: end.run },
+      canResume(agent) && { label: t.common.resume, run: () => void useApp.getState().resume(agent.id) },
+    ]
+      .flatMap((a) => (a && a.label.toLowerCase().includes(q) ? [a] : []))
+      .map((a): Item => ({ label: a.label, hint: "", group: agent.title || t.common.untitled, dot: "", run: () => (close(), a.run()) }));
+  };
+  const outside: Item[] = sessions
+    .filter((s) => `${s.title} ${s.cwd}`.toLowerCase().includes(q))
+    .slice(0, MAX_OUTSIDE)
+    .map((s) => ({
+      group: t.palette.outside,
+      label: s.title || t.common.untitled,
+      hint: pname(s.cwd),
+      dot: s.busy ? "working" : "idle",
+      run: () => (close(), open({ name: "session", session: s })),
+    }));
   const actions: Item[] = [
     { label: t.sidebar.newTask, hint: keys.new_task, run: () => useApp.setState({ modal: "new" }) },
     { label: t.board.answerOldest, hint: keys.jump, run: () => (close(), jumpOldest()) },
     { label: t.palette.goToBoard, hint: keys.board, run: () => open({ name: "board" }) },
+    { label: t.palette.goToQueue, hint: "", run: () => open({ name: "queue" }) },
+    { label: t.palette.openSessions, hint: "", run: () => open({ name: "sessions" }) },
     { label: t.palette.openOrchestration, hint: "", run: () => open({ name: "orchestration" }) },
     { label: t.palette.openBots, hint: "", run: () => open({ name: "bots" }) },
     { label: t.palette.openOffice, hint: "", run: () => open({ name: "office" }) },
@@ -46,7 +83,7 @@ export function Palette() {
       run: () => void openTerminal(p),
     })),
   ]
-    .filter((a) => a.label.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter((a) => a.label.toLowerCase().includes(q))
     .map((a) => ({ ...a, group: t.palette.actions, dot: "", run: () => (close(), a.run()) }));
   const matches = search(Object.values(agents), query);
   const total = matches.length;
@@ -60,7 +97,7 @@ export function Palette() {
       run: () => (close(), open({ name: "agent", id: a.id })),
     }));
   const more = Math.max(0, total - MAX_AGENTS);
-  const items = [...found, ...actions];
+  const items = [...(onScreen ? forAgent(onScreen) : []), ...found, ...outside, ...actions];
   const selected = Math.min(index, items.length - 1);
 
   return (
