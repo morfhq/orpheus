@@ -37,7 +37,7 @@ describe("board", () => {
   });
 
   it("applies hub events", () => {
-    let data = reduce({ agents: {}, messages: [], usage: [], terminals: [] }, { type: "agent", agent: agent("a", "idle", 1) });
+    let data = reduce({ agents: {}, messages: [], usage: [], terminals: [], sessions: [] }, { type: "agent", agent: agent("a", "idle", 1) });
     expect(Object.keys(data.agents)).toEqual(["a"]);
     data = reduce(data, { type: "removed", id: "a" });
     expect(data.agents).toEqual({});

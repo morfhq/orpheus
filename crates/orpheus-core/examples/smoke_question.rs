@@ -27,6 +27,7 @@ fn main() -> anyhow::Result<()> {
         });
     let cli = orpheus_core::platform::canonical(&cli)?;
     let hub = Hub::start(Config {
+        claude_home: orpheus_core::ai_info::Homes::from_env().claude,
         data_dir: home.join("data"),
         bots_dir: home.join("bots"),
         worktrees_dir: home.join("worktrees"),

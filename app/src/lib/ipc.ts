@@ -266,6 +266,17 @@ export interface Chat {
   subagents: ChatSubagent[];
 }
 
+/** A Claude Code session opened outside Orpheus. */
+export interface ExternalSession {
+  id: string;
+  cwd: string;
+  /** Empty when nothing was said yet. */
+  title: string;
+  open: boolean;
+  busy: boolean;
+  updated_at: number;
+}
+
 export type MergeMethod = "merge" | "squash" | "rebase";
 
 export interface MergePlan {
@@ -416,7 +427,8 @@ export type HubEvent =
   | { type: "message"; message: Message }
   | { type: "usage"; usage: Usage[] }
   | { type: "terminal_opened"; terminal: ProjectTerminal }
-  | { type: "terminal_closed"; id: string };
+  | { type: "terminal_closed"; id: string }
+  | { type: "sessions"; sessions: ExternalSession[] };
 
 /** Calls a method of the daemon. */
 const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<T>("rpc", { method, params });
@@ -451,6 +463,10 @@ export const api = {
   instruct: (id: string, message: string) => rpc<void>("instruct", { id, message }),
   pause: (id: string) => rpc<void>("pause", { id }),
   chat: (id: string, after: ChatCursor | null, subagent: string | null) => rpc<Chat>("chat", { id, after, subagent }),
+  sessions: () => rpc<ExternalSession[]>("list_sessions"),
+  recentSessions: () => rpc<ExternalSession[]>("recent_sessions"),
+  sessionChat: (id: string, after: ChatCursor | null, subagent: string | null) => rpc<Chat>("session_chat", { id, after, subagent }),
+  adoptSession: (id: string) => rpc<Agent>("adopt_session", { id }),
   automations: () => rpc<Scheduled[]>("list_automations"),
   automationRuns: (id: string) => rpc<AutomationRun[]>("automation_runs", { id }),
   saveAutomation: (automation: Automation) => rpc<Automation>("save_automation", { automation }),

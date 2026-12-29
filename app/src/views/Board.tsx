@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AgentCard } from "../components/AgentCard";
 import { RaceCard } from "../components/RaceCard";
@@ -15,6 +15,7 @@ export function Board() {
   const pname = useProjectName();
   const agents = useApp((s) => s.agents);
   const filter = useApp((s) => s.filter);
+  const outside = useApp((s) => s.sessions.length);
   const keys = bindings(useApp((s) => s.settings.shortcuts));
   const jumpOldest = useApp((s) => s.jumpOldest);
   const [now, setNow] = useState(Date.now());
@@ -65,6 +66,11 @@ export function Board() {
           </button>
         )}
       </header>
+      {outside > 0 && (
+        <button className="outside" onClick={() => useApp.getState().open({ name: "sessions" })}>
+          <ExternalLink size={13} />{t.external.openOutside(outside)}
+        </button>
+      )}
       <div className="board">
         {COLUMNS.map((id) => (
           <section key={id} aria-label={t.columns[id].title} className="col">

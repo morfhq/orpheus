@@ -17,6 +17,8 @@ import { Office } from "./views/Office";
 import { Orchestration } from "./views/Orchestration";
 import { Palette } from "./views/Palette";
 import { RaceView } from "./views/Race";
+import { SessionsView } from "./views/Sessions";
+import { SessionView } from "./views/SessionView";
 import { SettingsView } from "./views/Settings";
 import { SpendView } from "./views/Spend";
 import { TerminalView } from "./views/TerminalView";
@@ -72,7 +74,7 @@ export default function App() {
       else if (action === "jump") jumpOldest();
       else if (action === "board") open({ name: "board" });
       else if (action === "automations") open({ name: "automations" });
-      else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "agent" || view.name === "race" || view.name === "terminal")) {
+      else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "agent" || view.name === "race" || view.name === "terminal" || view.name === "sessions" || view.name === "session")) {
         // In the terminal and in fields, Esc is theirs.
         if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
         // A dialog, or the agent's sidebar while it covers the terminal, takes it.
@@ -105,6 +107,8 @@ export default function App() {
           {view.name === "spend" && <SpendView />}
           {view.name === "automations" && <AutomationsView />}
           {view.name === "settings" && <SettingsView />}
+          {view.name === "sessions" && <SessionsView />}
+          {view.name === "session" && <SessionView key={view.session.id} session={view.session} />}
         </>
       )}
       {modal === "new" && <NewTask />}

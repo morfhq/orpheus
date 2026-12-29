@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { setLanguage, t } from "../i18n";
-import { api, type Bot, type Catalog, type HubEvent, type ProjectTerminal, type Settings } from "../lib/ipc";
+import { api, type Bot, type Catalog, type ExternalSession, type HubEvent, type ProjectTerminal, type Settings } from "../lib/ipc";
 import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
 import type { MenuItem } from "../lib/menu";
 import { type ChatBox, EMPTY_BOX } from "./chat";
@@ -8,7 +8,7 @@ import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
 
-export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" };
+export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" } | { name: "sessions" } | { name: "session"; session: ExternalSession };
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
@@ -79,6 +79,7 @@ export const useApp = create<AppState>((set, get) => ({
   messages: [],
   usage: [],
   terminals: [],
+  sessions: [],
   loaded: false,
   projects: [],
   bots: [],
@@ -143,7 +144,7 @@ export const useApp = create<AppState>((set, get) => ({
       .catch((e) => get().fail(e, t().terminal.openFailed)),
   closeTerminal: (id) => api.closeTerminal(id).catch((e) => get().fail(e, t().terminal.closeFailed)),
   refresh: async () => {
-    const [agents, messages, projects, bots, settings, usage, terminals] = await Promise.all([
+    const [agents, messages, projects, bots, settings, usage, terminals, sessions] = await Promise.all([
       api.agents(),
       api.messages(),
       api.projects(),
@@ -152,6 +153,7 @@ export const useApp = create<AppState>((set, get) => ({
       // A daemon from before the update doesn't know these methods.
       api.usage().catch(() => []),
       api.terminals().catch(() => []),
+      api.sessions().catch(() => []),
     ]);
     set((s) => ({
       agents: Object.fromEntries(agents.map((a) => [a.id, a])),
@@ -161,6 +163,7 @@ export const useApp = create<AppState>((set, get) => ({
       settings,
       usage,
       terminals,
+      sessions,
       view: standing(s.view, terminals),
       loaded: true,
     }));

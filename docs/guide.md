@@ -59,6 +59,12 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 - To edit by hand, a task has **Open in editor** (the chevron picks another editor; Settings, Editor sets the command, such as `zed` or `code -n`) and an **Editor** view next to Chat and Terminal. The Editor view is VS Code (code-server) running on your computer, on the task's folder; the first time it is downloaded from the Editor page of Settings (about 220 MB, checked against a fixed checksum). It listens only on `127.0.0.1`, keeps up to 3 tasks open at once, and shares its settings and extensions between tasks. The agent and you edit the same files on disk, so Diff and the pull request see both; while the agent works, the Editor view says so and offers Pause.
 - The Info tab shows the task's folder, branch and spend, its coordinator, workers and bot messages, and the memory files, context in use, rules, skills, MCP servers and hooks that shape the agent. It only reads them, and never shows MCP arguments, environment variables or headers. Skills, servers and hooks that come from plugins are not listed.
 
+### Sessions opened outside Orpheus
+
+A Claude Code session started in another terminal appears within about 5 seconds: in the sidebar under its project, with a working or idle dot, and in the list opened from the line above the board. The list also has the sessions that ended in the last 7 days, including those of folders that aren't projects. Opening one shows its conversation, read only.
+
+"Continue here" makes a task of an ended session and resumes it in the same folder, without a worktree. For a session that is still open the button is "Continue a copy here": it forks the conversation, so the original goes on by itself, and both edit the same folder. Orpheus reads the files Claude Code keeps in `~/.claude` (or `CLAUDE_CONFIG_DIR`). Other agents' sessions are not listed.
+
 ### Project terminals
 
 - The terminal icon on a project in the sidebar, “New terminal” in its right-click menu, or “New terminal in <project>” in the search (`Ctrl K`) opens a shell at the root of the project. A project can have several; they are listed under it, after its tasks.

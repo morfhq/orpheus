@@ -67,6 +67,7 @@ fn fixture_with(seed: impl FnOnce(&std::path::Path)) -> Fixture {
     }
 
     let hub = Hub::start(Config {
+        claude_home: root.join("claude"),
         data_dir: root.join("data"),
         bots_dir: root.join("bots"),
         worktrees_dir: root.join("worktrees"),
@@ -423,6 +424,7 @@ fn the_daemon_runs_agents_for_its_clients() {
     let fake = root.join("fake-claude");
     script(&fake, "#!/bin/sh\nstty -echo\necho ready\nexec cat\n");
     let config = Config {
+        claude_home: root.join("claude"),
         data_dir: root.join("data"),
         bots_dir: root.join("bots"),
         worktrees_dir: root.join("worktrees"),
@@ -1530,4 +1532,93 @@ fn a_project_can_be_taken_off_the_list_without_touching_its_folder() {
     assert!(f.repo.is_dir());
     // Removing what is not there is not an error.
     f.hub.remove_project(&root).unwrap();
+}
+
+/// A transcript in the fixture's Claude folder, and a session file when `open`.
+fn outside_session(f: &Fixture, id: &str, cwd: &Path, open: bool) {
+    let claude = canonical(f.dir.path()).unwrap().join("claude");
+    let project = claude.join("projects/outside");
+    std::fs::create_dir_all(&project).unwrap();
+    let line = json!({"type": "user", "uuid": "u", "cwd": cwd, "entrypoint": "cli",
+        "message": {"content": "Started elsewhere"}});
+    std::fs::write(project.join(format!("{id}.jsonl")), format!("{line}\n")).unwrap();
+    if open {
+        std::fs::create_dir_all(claude.join("sessions")).unwrap();
+        let file = json!({"pid": std::process::id(), "sessionId": id, "cwd": cwd,
+            "kind": "interactive", "status": "idle"});
+        std::fs::write(claude.join("sessions/1.json"), file.to_string()).unwrap();
+    }
+}
+
+/// A fake claude that shows the arguments it received.
+fn echo_arguments(f: &Fixture) {
+    let fake = canonical(f.dir.path()).unwrap().join("fake-claude");
+    script(&fake, "#!/bin/sh\necho \"$*\"\nstty -echo\nexec cat\n");
+}
+
+#[test]
+fn an_ended_session_is_resumed_as_a_task() {
+    let f = fixture();
+    echo_arguments(&f);
+    outside_session(&f, "ended-1", &f.repo, false);
+    let listed = f.hub.recent_sessions();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].title, "Started elsewhere");
+    assert!(f.hub.sessions().is_empty());
+    let read = f.hub.session_chat("ended-1", None, None).unwrap();
+    assert_eq!(read.entries.len(), 1);
+    for id in ["../ended-1", "outside/ended-1", "unknown"] {
+        assert!(f.hub.session_chat(id, None, None).is_err(), "{id}");
+        assert!(f.hub.adopt_session(id).is_err(), "{id}");
+    }
+
+    let a = f.hub.adopt_session("ended-1").unwrap();
+    assert_eq!(a.session_id.as_deref(), Some("ended-1"));
+    assert_eq!(a.title, "Started elsewhere");
+    assert!(a.worktree.is_none() && a.transcript_path.is_some());
+    let screen = terminal(&f.hub, &a.id);
+    wait_for("the resume argument", || {
+        contains(&screen, "--resume=ended-1")
+    });
+    assert!(!contains(&screen, "--fork-session"));
+    assert!(f.hub.recent_sessions().is_empty());
+    assert!(f.hub.adopt_session("ended-1").is_err(), "already a task");
+    f.hub.shutdown();
+}
+
+#[test]
+fn an_open_session_is_copied() {
+    let f = fixture();
+    echo_arguments(&f);
+    outside_session(&f, "open-1", &f.repo, true);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = seen.clone();
+    f.hub.subscribe(move |event| {
+        if let HubEvent::Sessions { sessions } = event {
+            sink.lock().unwrap().push(sessions.len());
+        }
+    });
+    assert_eq!(f.hub.sessions().len(), 1);
+    assert_eq!(f.hub.sessions().len(), 1);
+
+    let a = f.hub.adopt_session("open-1").unwrap();
+    assert!(a.session_id.is_none() && a.transcript_path.is_none() && a.worktree.is_none());
+    let screen = terminal(&f.hub, &a.id);
+    wait_for("the fork arguments", || {
+        contains(&screen, "--resume=open-1") && contains(&screen, "--fork-session")
+    });
+    // Told only when it changed: the original stays open.
+    assert_eq!(*seen.lock().unwrap(), [1]);
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_session_whose_folder_is_gone_is_not_adopted() {
+    let f = fixture();
+    let gone = f.repo.join("gone");
+    outside_session(&f, "gone-1", &gone, false);
+    let error = f.hub.adopt_session("gone-1").unwrap_err().to_string();
+    assert!(error.contains("no longer exists"), "{error}");
+    assert!(f.hub.agents().is_empty());
+    f.hub.shutdown();
 }
