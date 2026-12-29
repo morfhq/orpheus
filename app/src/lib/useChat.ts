@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { append, type Item } from "../store/chat";
-import { api, type ChatCursor, type ChatSubagent } from "./ipc";
+import { api, type Chat, type ChatCursor, type ChatSubagent } from "./ipc";
 
 const EVERY = 700;
 
@@ -13,17 +13,27 @@ export interface Conversation {
   retry: () => void;
 }
 
+/** Reads what a conversation gained after the cursor. */
+export type Fetch = (after: ChatCursor | null) => Promise<Chat>;
+
 /**
  * Follows the transcript of an agent, or of one of its subagents, while
  * `active`. `onReset` says another session took its place. The component must
  * be keyed by the agent and subagent.
  */
 export function useChat(id: string, subagent: string | null, active: boolean, onReset?: () => void): Conversation {
+  return useConversation((after) => api.chat(id, after, subagent), `${id}:${subagent ?? ""}`, active, onReset);
+}
+
+/** The same for any reader of a transcript; `key` says which conversation it is. */
+export function useConversation(read: Fetch, key: string, active: boolean, onReset?: () => void): Conversation {
   const [state, setState] = useState({ items: [] as Item[], subagents: [] as ChatSubagent[], loaded: false, error: "" });
   const [attempt, setAttempt] = useState(0);
   const cursor = useRef<ChatCursor | null>(null);
   const reset = useRef(onReset);
   reset.current = onReset;
+  const fetch = useRef(read);
+  fetch.current = read;
 
   useEffect(() => {
     if (!active) return;
@@ -36,7 +46,7 @@ export function useChat(id: string, subagent: string | null, active: boolean, on
         return;
       }
       try {
-        const chat = await api.chat(id, cursor.current, subagent);
+        const chat = await fetch.current(cursor.current);
         if (stale) return;
         cursor.current = chat.cursor;
         if (chat.reset) reset.current?.();
@@ -56,7 +66,7 @@ export function useChat(id: string, subagent: string | null, active: boolean, on
       stale = true;
       clearTimeout(timer);
     };
-  }, [id, subagent, active, attempt]);
+  }, [key, active, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { ...state, retry };

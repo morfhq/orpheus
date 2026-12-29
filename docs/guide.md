@@ -5,6 +5,7 @@
 ## Features
 
 - **Board:** Cards in Your turn, Working, Done and Idle. A coordinator and its workers share a card, and so do the agents of a race.
+- **Your turn:** A queue of everything waiting for you: first the agents that ask something, the longest waiting first, then finished changes to review. Answer, comment or merge and it moves to the next item; skipping does not mark anything as seen.
 - **Orchestration:** A canvas with each main agent linked to the ones it started, and their chat beside it.
 - **Agents:** Claude Code, Codex and a plain terminal, each in the project folder or in a git worktree of its own.
 - **Project terminals:** Shells at the root of a project, apart from its tasks.
@@ -41,6 +42,8 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 ### New tasks
 
 - On a new task, the agent, model, effort, mode and base branch are dropdowns under the prompt. A worktree starts from the repository's main branch (what `origin/HEAD` points at, else `main` or `master`), whatever is checked out; branches that are merged, deleted on the remote or untouched for 30 days are behind “older branches”. You can type the name of the new branch; left empty, the task’s own CLI names it from the prompt (like `fix/login-redirect`, using Haiku on Claude Code), and if that fails it is made of the keywords of the first line.
+- Each project remembers the last agent or bot, model, effort, mode and worktree choice. “Create and continue” (`Ctrl Shift Enter`, `Cmd` on macOS) creates the task and keeps the dialog open for the next one.
+- “Templates” inserts a text you saved at the cursor, and saves what you wrote as one, for that project or for all of them. Rename, edit and delete them in Settings.
 - The model lists, on a new task and in Settings, come from the installed CLI (`codex debug models`, and a `list_models` request to Claude Code, which makes no API turn), with a built-in list when it can't be asked. A name can be typed when the search matches nothing.
 - "From an issue" fills the prompt with an open issue of the project (through `gh`), names the branch `issue-<n>-<title>` and makes the pull request close it.
 - Files dropped on the new task prompt or on an agent's terminal are written there as paths; a pasted image is saved in `attachments/`, in the data folder, first. In an agent's terminal `Ctrl V` pastes; a plain terminal keeps that key for the program in it, so paste with `Ctrl Shift V` there. Claude may ask before reading a file outside the task folder.
@@ -49,15 +52,31 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 - Agent states come from the agent's own hooks, passed in through `--settings` (Claude) or `-c` (Codex), so your user configuration is never touched.
 - Claude's permission requests and questions can be answered on the card or on the agent screen, and the terminal dialog keeps working. On the agent screen, “Deny with a note…” and “Answer with a note…” send your own text back.
+- When Claude presents a plan, it shows as text on the agent screen, in the chat and in the queue: **Approve**, **Ask for changes** (with what to change; a chat message does the same) or **Answer in terminal** for its other choices. The card offers Approve only when the whole plan fits. A plan approved in Orpheus continues with manual approval of edits (the `default` permission mode), whatever mode the task was in before planning.
 - Codex's permission requests can be answered there too. Codex shows its own dialog only after "Answer in terminal". Plain terminals are answered in the terminal only.
 - A conversation that ended can be resumed from its card.
 
+### The board, the sidebar and search
+
+- Cards in Working and Idle are short: title, latest activity and one line with the agent, project and time. A question, a plan limit, a failed setup, a full context, Resume or a worker that needs you always shows. "Comfortable" in the board header shows every card whole.
+- Idle collapses to a narrow strip; click it to open it. In a window too narrow for four columns it starts collapsed.
+- A finished card offers "Review diff" when there are changes, then "Open PR", or "View PR" once Orpheus knows the pull request.
+- The sidebar keeps Office, Automations, Spend and Archived under "More". A project with many tasks shows 6 of them (all that wait for you, then working, done and the newest) and "N more" for the rest.
+- With an agent on screen, the search (`Ctrl K`) offers its diff, pull request, Pause, End and Resume first. It also finds the sessions open outside Orpheus.
+
 ### The agent screen
 
-- The agent screen is the terminal: you write at the agent's own prompt (a Claude task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
-- A Claude task has a "Chat | Terminal" switch, remembered for all of them; the terminal is the default. The chat is the same session: it is read from Claude's transcript and what you send is typed into the terminal, so answers arrive whole, not word by word. Tools are one line each (click for the output), edits link to the Diff tab, subagents open apart, and permissions and questions are answered there. Login, folder trust, plan approval, multiple questions and menus stay in the terminal; the chat says when it is waiting there. A message sent while Claude works is queued by Claude, and Stop (`Esc`) interrupts the turn. An exited task keeps its whole conversation, also after the daemon restarts, and sending a message resumes it; opening a task never does.
+- The agent screen is the terminal: you write at the agent's own prompt (a Claude Code, OpenCode or Antigravity task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
+- A Claude Code, OpenCode or Antigravity task has a "Chat | Terminal" switch, remembered for all of them; the terminal is the default. The chat is the same session: it is read from the agent's own record of the conversation and what you send is typed into the terminal, so answers arrive whole, not word by word. Tools are one line each (click for the output), edits link to the Diff tab, subagents open apart, and permissions and questions are answered there. Login, folder trust, multiple questions and menus stay in the terminal; the chat says when it is waiting there. A message sent while the agent works is queued by the agent, and Stop (`Esc`) interrupts the turn. An exited task keeps its whole conversation, also after the daemon restarts, and sending a message resumes it; opening a task never does.
+- Typing `/` at the start of a chat message opens a menu of commands (and, on Claude, its skills): arrows to move, `Enter` or `Tab` to complete, `Esc` to close. Commands that open a dialog are left to the terminal.
 - To edit by hand, a task has **Open in editor** (the chevron picks another editor; Settings, Editor sets the command, such as `zed` or `code -n`) and an **Editor** view next to Chat and Terminal. The Editor view is VS Code (code-server) running on your computer, on the task's folder; the first time it is downloaded from the Editor page of Settings (about 220 MB, checked against a fixed checksum). It listens only on `127.0.0.1`, keeps up to 3 tasks open at once, and shares its settings and extensions between tasks. The agent and you edit the same files on disk, so Diff and the pull request see both; while the agent works, the Editor view says so and offers Pause.
 - The Info tab shows the task's folder, branch and spend, its coordinator, workers and bot messages, and the memory files, context in use, rules, skills, MCP servers and hooks that shape the agent. It only reads them, and never shows MCP arguments, environment variables or headers. Skills, servers and hooks that come from plugins are not listed.
+
+### Sessions opened outside Orpheus
+
+A Claude Code session started in another terminal appears within about 5 seconds: under Sessions in the sidebar, below the projects, with a working or idle dot and its folder. Outside Orpheus, there, opens the whole list, which also has the sessions that ended in the last 7 days, including those of folders that aren't projects. Opening one shows its conversation, read only.
+
+"Continue here" makes a task of an ended session and resumes it in the same folder, without a worktree. For a session that is still open the button is "Continue a copy here": it forks the conversation, so the original goes on by itself, and both edit the same folder. Orpheus reads the files Claude Code keeps in `~/.claude` (or `CLAUDE_CONFIG_DIR`). Other agents' sessions are not listed.
 
 ### Project terminals
 
@@ -75,11 +94,12 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 ### Coordinators and races
 
 - A coordinator (“Coordinate” on a new task) splits its task between worker agents with `orpheus worker`, then ends its turn. Each worker reports once with `orpheus worker done`, which wakes the coordinator; so does a worker that exits, stays silent, waits 10 minutes for an answer or prints nothing for 30 minutes mid-turn (both times can be changed in Settings). Workers share its folder or get a branch of their own, at most 4 at once (2 when saving tokens).
+- With bots of your own, “Coordinate” lists them as the task's team, all checked. The coordinator is told their names and roles, picks by role, and can't start a bot you unchecked; common agents are always allowed. “Coordinate with this bot” on a bot opens a new task with it as the coordinator.
 - A race gives the same task to 2 to 4 agents (2 when saving tokens), each on its own `race/` branch. Picking one stops and archives the others and removes their worktrees; their branches stay.
 
 ### The Orchestration screen
 
-- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from left to right. A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
+- It draws every coordinator with its workers, and every bot with the sessions it opened by messaging another bot, from top to bottom: the main agent above, its workers below. When they talk, a label goes along the line from the one who sends to the one who gets it: a task, a question, an answer or a report (green, or red when something went wrong). A solid line is a worker, a dashed one a message or a hand-off. Agents with no links stay on the board only.
 - Drag the background to move around and use the wheel to zoom. Cards can be dragged too, and stay where you leave them; the buttons in the corner zoom, fit everything, or put the moved cards back in place.
 - Click a card to open that agent in a sidebar, without leaving the canvas: Claude's chat, with a switch to its terminal, or the terminal of any other agent. While the terminal shows there, it takes the width of the sidebar. `Esc` closes the sidebar, except while you type.
 
@@ -92,6 +112,7 @@ Automations run a prompt on a schedule (hourly, daily, weekdays, weekly or cron,
 - Spend is read from the transcripts at the end of each turn, subagents included. Amounts are estimates from list prices, which you can change in Settings; a subscription is not billed per token.
 - "Plan limits", on the Spend screen, shows how much of the Claude and Codex plan limits is used and when each window resets, with a warning from 80% there and in the sidebar; at 100% the cards of stopped agents say when. The numbers are the ones the agents get with their answers: Claude Code hands them to a status line that Orpheus sets (claude.ai Pro and Max plans; yours still runs and is what you see), and Codex writes them in its transcripts, read at the end of each turn. No credentials are read.
 - "Save tokens" (per task, or by default in Settings) picks a cheaper model and effort, asks for short answers and limits messages between bots. With it on by default, fewer agents can run at once. Spend can be filtered to compare the two.
+- A Claude card with a context at 70% or more has a "Compact" button while the agent is free. Settings, Token saving has two more options, both off by default: **Compact by itself at** 70, 80 or 90% sends `/compact` to a free Claude agent, once each time it crosses the limit; **Warn when a task spends over** an amount in dollars notifies you once, notes it on the card, and stops the automatic resends of `check` and Auto-fix CI for that task until you send it a message.
 
 ## Bots and messaging
 
@@ -111,10 +132,15 @@ orpheus ls
 |---|---|
 | `Ctrl N` | new task |
 | `Ctrl K` | search |
-| `Alt N` | jump to the agent that has been waiting the longest |
+| `Alt N` | open Your turn; again for the next item |
 | `Alt B` | board |
 | `Alt A` | automations |
 | `Ctrl Shift B` | show or hide the agent's sidebar |
+| `Alt Shift Y` | allow the permission request on screen |
+| `Alt Shift N` | deny it |
+| `Alt Shift J` | skip to the next item of Your turn |
+| `j` / `k` | next or previous file of the diff |
+| `v` | mark the file as viewed and go to the next one not viewed |
 
 They can be changed in Settings.
 
@@ -138,9 +164,22 @@ A `.orpheus.toml` at the root of a project prepares each new worktree. Its comma
 ```toml
 setup = "npm install"
 archive = "docker compose down"
+check = "npm test"
 shared = ["node_modules"]
 copy = [".env"]
 ```
+
+#### `check`: run after each turn
+
+`check` needs the same approval as `setup`, and also applies to tasks without a worktree. It is always read from the project's main checkout, never from a worktree, and runs in the agent's folder. An unapproved or changed command does not run; the card says it needs approval.
+
+- It runs when an agent's turn ends (not for plain terminals), if the diff differs from the one last checked. It is stopped, with everything it started, after 10 minutes, or when the task is ended or archived or the daemon stops. One runs at a time in each folder.
+- It is skipped while the agent has workers at work or waits on another agent, and for a worker that shares its coordinator's folder.
+- On failure the end of the output (last 4 KB) goes to the agent, at most **3 rounds** in a row; then the card shows “Check failed”. A pass, or a message from you, starts the count again. A timeout is only shown.
+- A result is dropped if the agent starts working again or the diff changes while it runs, so a check should not change files that git sees.
+- A worker with a branch of its own has its report held until the check ends; the coordinator gets one report with a line on the result.
+
+The result shows on the card, the queue, the task's screen (with “Run the check again”) and the merge dialog, where it warns but does not block. The “done” notification waits for it.
 
 ## Troubleshooting
 
@@ -163,7 +202,7 @@ Codex runs only the hooks you have trusted. Trust the Orpheus hooks when Codex a
 - Archiving a task that has a worktree stops its agent first on Windows, because Windows can't delete a folder a process is working in.
 - The macOS app isn't signed by Apple, so it has to be allowed by hand the first time.
 - Agents don't survive a reboot (their conversations can be resumed).
-- Claude Code and Codex are the only supported agents.
+- Claude Code, Codex, OpenCode and Antigravity are the supported agents; Codex has no chat view, and OpenCode takes its model from its own configuration.
 - There is no mobile app.
 
 See the [roadmap](../ROADMAP.md).

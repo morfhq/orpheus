@@ -3,7 +3,7 @@
 //! The format is not a public contract: whatever is not recognised is skipped.
 
 use std::fs::File;
-use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -82,6 +82,50 @@ pub struct Subagent {
     pub finished: bool,
     pub tools: u32,
     pub seconds: u64,
+}
+
+/// How far into a transcript its folder and first message are looked for.
+pub const HEAD_BYTES: u64 = 512 * 1024;
+
+/// What the start of a transcript says about its session.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Head {
+    pub cwd: String,
+    /// First line of the first message of the user.
+    pub title: String,
+    /// Started by a program rather than typed into.
+    pub scripted: bool,
+}
+
+pub fn head(transcript: &Path) -> Result<Head> {
+    let file = File::open(transcript).context("opening the transcript")?;
+    let mut reader = BufReader::new(file.take(HEAD_BYTES));
+    let (mut head, mut entries, mut line) = (Head::default(), Vec::new(), Vec::new());
+    while head.title.is_empty() || head.cwd.is_empty() {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        let Ok(value) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        if head.cwd.is_empty() {
+            head.cwd = value["cwd"].as_str().unwrap_or_default().to_string();
+        }
+        head.scripted |= value["entrypoint"]
+            .as_str()
+            .is_some_and(|e| e.starts_with("sdk"));
+        entries.clear();
+        parse(&value, false, &mut entries);
+        if head.title.is_empty() {
+            let said = entries.iter().find_map(|e| match e {
+                Entry::User { text, .. } if !text.starts_with("/clear") => Some(text),
+                _ => None,
+            });
+            head.title = said.map_or_else(String::new, |t| first_line(t, 80));
+        }
+    }
+    Ok(head)
 }
 
 /// What a transcript gained after `offset`, and where to go on from. Only whole
@@ -543,12 +587,19 @@ fn opencode_db_path() -> PathBuf {
 
 /// Reads messages of an OpenCode session from its local SQLite database.
 pub fn read_opencode(session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
-    let path = opencode_db_path();
-    if !path.is_file() {
-        bail!("OpenCode database not found at {}", path.display());
+    read_opencode_at(&opencode_db_path(), session, offset)
+}
+
+fn read_opencode_at(path: &Path, session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
+    // Until OpenCode first writes it, there is just nothing said yet.
+    if !path
+        .try_exists()
+        .with_context(|| format!("opening {}", path.display()))?
+    {
+        return Ok((Vec::new(), 0));
     }
     let conn = rusqlite::Connection::open_with_flags(
-        &path,
+        path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
     )
     .with_context(|| format!("opening {}", path.display()))?;
@@ -651,6 +702,16 @@ mod tests {
         let mut out = Vec::new();
         parse(&line, false, &mut out);
         out
+    }
+
+    #[test]
+    fn opencode_without_a_database_is_empty_but_a_broken_one_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("opencode.db");
+        let (entries, offset) = read_opencode_at(&path, "s", 3).unwrap();
+        assert!(entries.is_empty() && offset == 0);
+        std::fs::write(&path, "not a database, only some text".repeat(20)).unwrap();
+        assert!(read_opencode_at(&path, "s", 0).is_err());
     }
 
     fn user_line(content: Value) -> Value {

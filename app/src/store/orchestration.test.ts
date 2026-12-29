@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, Message } from "../lib/ipc";
 import {
-  agentLeft, agentsIn, type Branch, CARD, DEFAULT_WIDTH, fit, layout, MAX_SCALE, MIN_SCALE, orchestrations,
-  parsePositions, parseWidth, prune, reveal, starterOf, wheelFactor, zoomAt,
+  agentLeft, agentsIn, type Branch, CARD, DEFAULT_WIDTH, departures, fit, layout, MAX_SCALE, MIN_SCALE, orchestrations,
+  parsePositions, parseWidth, prune, reveal, starterOf, wayOf, wheelFactor, zoomAt,
 } from "./orchestration";
 
 const agent = (id: string, created_at: number, more: Partial<Agent> = {}) =>
@@ -77,14 +77,31 @@ describe("layout", () => {
     }
   });
 
-  it("puts children to the right and centres the parent on them", () => {
+  it("puts children below and centres the parent on them", () => {
     const { positions: p, edges } = layout(orchestrations(big, []));
-    expect(p.a.x).toBeGreaterThan(p.r1.x + CARD.w);
-    expect(p.a.y).toBe((p.a1.y + p.a2.y) / 2);
-    expect(p.r1.y).toBe((p.a.y + p.c.y) / 2);
+    expect(p.a.y).toBeGreaterThan(p.r1.y + CARD.h);
+    expect(p.a.x).toBe((p.a1.x + p.a2.x) / 2);
+    expect(p.r1.x).toBe((p.a.x + p.c.x) / 2);
     expect(p.r3.y).toBeLessThan(p.r2.y);
-    expect(p.r2.y).toBeLessThan(p.a1.y);
-    expect(edges).toContainEqual({ from: "r1", to: "a", kind: "worker" });
+    expect(p.d.y).toBeLessThan(p.r1.y);
+    expect(edges).toContainEqual(expect.objectContaining({ from: "r1", to: "a", kind: "worker" }));
+  });
+
+  it("wraps many workers, and no line crosses a card", () => {
+    for (let n = 1; n <= 11; n++) {
+      const { positions: p, edges, bounds } = layout(orchestrations([agent("r", 1, { coordinator: true }), ...Array.from({ length: n }, (_, i) => agent(`w${i}`, i + 2, { parent: "r" }))], []));
+      expect(bounds.w).toBeLessThanOrEqual(4 * (CARD.w + 28));
+      const inside = (x: number, y: number) => Object.values(p).some((c) => x > c.x && x < c.x + CARD.w && y > c.y && y < c.y + CARD.h);
+      for (const e of edges) {
+        const at = e.path.match(/-?[\d.]+ -?[\d.]+/g)!.map((pair) => pair.split(" ").map(Number));
+        for (let i = 1; i < at.length; i++) {
+          for (let k = 0; k <= 40; k++) {
+            const mix = (j: number) => at[i - 1][j] + ((at[i][j] - at[i - 1][j]) * k) / 40;
+            expect(inside(mix(0), mix(1)), `${n} workers, ${e.to}`).toBe(false);
+          }
+        }
+      }
+    }
   });
 
   it("does not move what was there when an orchestration starts", () => {
@@ -103,6 +120,33 @@ describe("layout", () => {
 
   it("is empty without orchestrations", () => {
     expect(layout([])).toEqual({ positions: {}, edges: [], bounds: { x: 0, y: 0, w: 0, h: 0 } });
+  });
+});
+
+describe("what goes between the cards", () => {
+  const agents = [agent("lead", 1, { coordinator: true }), agent("w", 2, { parent: "lead" }), agent("v", 3, { parent: "lead" })];
+  const { positions, edges } = layout(orchestrations(agents, []));
+  const sent = (id: number, from: string, to: string, more: Partial<Message> = {}) => ({ ...message(from, to, 1000), id, ...more }) as Message;
+  const since = (known: string[], messages: Message[], now = 2000) => departures(edges, new Set(known), messages, 5, positions, now).map((f) => `${f.from}>${f.to} ${f.cargo}`);
+
+  it("is the task of a new worker, once, and each new message", () => {
+    expect(since(["w"], [sent(6, "lead", "v")])).toEqual(["lead>v task"]);
+    expect(since(["w", "v"], [sent(5, "w", "lead"), sent(6, "w", "lead", { kind: "worker_done", subject: "succeeded" }), sent(7, "v", "lead", { kind: "worker_done", subject: "failed" }), sent(8, "lead", "w", { kind: "reply" })])).toEqual([
+      "w>lead report", "v>lead failed", "lead>w reply",
+    ]);
+  });
+
+  it("is nothing for old news or agents that are not there", () => {
+    expect(since(["w", "v"], [sent(6, "w", "lead")], 60_000)).toEqual([]);
+    expect(since(["w", "v"], [sent(6, "w", "elsewhere")])).toEqual([]);
+  });
+
+  it("follows the line both ways, and goes over the cards without one", () => {
+    const down = wayOf({ from: "lead", to: "w" }, edges, positions)!;
+    expect(down).toMatchObject({ back: false, loose: false });
+    expect(wayOf({ from: "w", to: "lead" }, edges, positions)).toEqual({ ...down, back: true });
+    expect(wayOf({ from: "w", to: "v" }, edges, positions)).toMatchObject({ loose: true });
+    expect(wayOf({ from: "w", to: "gone" }, edges, positions)).toBeNull();
   });
 });
 

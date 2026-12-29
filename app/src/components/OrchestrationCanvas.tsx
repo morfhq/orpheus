@@ -1,12 +1,12 @@
 import { LayoutGrid, Maximize2, Minus, Plus } from "lucide-react";
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
-import type { Agent } from "../lib/ipc";
+import type { Agent, Message } from "../lib/ipc";
 import { useNow } from "../lib/useNow";
 import { useProjectName } from "../lib/useProjectName";
 import { columnOf, elapsed } from "../store/board";
 import {
-  agentsIn, type Branch, type Camera, CARD, curve, fit, layout, loadPositions, type Point, type Positions, prune, reveal, savePositions, wheelFactor, zoomAt,
+  agentsIn, type Branch, type Camera, CARD, departures, type Edge, fit, type Flight, layout, loadPositions, type Point, type Positions, prune, reveal, savePositions, wayOf, wheelFactor, zoomAt,
 } from "../store/orchestration";
 import { AgentAvatar } from "./AgentAvatar";
 import { Dot } from "./ui";
@@ -14,6 +14,8 @@ import { Dot } from "./ui";
 /** Pixels on screen before a press on a card or on the background is a drag. */
 const DRAG = 5;
 const DOTS = 24;
+/** A burst beyond this shows only its end. */
+const MAX_FLIGHTS = 12;
 
 interface Grab {
   /** The card being dragged; without one, the canvas is. */
@@ -24,8 +26,10 @@ interface Grab {
   far: boolean;
 }
 
-export function OrchestrationCanvas({ trees, selected, known, remember, cards, onOpen, onMenu }: {
+export function OrchestrationCanvas({ trees, messages, selected, known, remember, cards, onOpen, onMenu }: {
   trees: Branch[];
+  /** All of them: a new one between two cards is seen going across. */
+  messages: Message[];
   selected: string | undefined;
   /** Every agent there is, once they are loaded: the places of the others are forgotten. */
   known: Record<string, Agent> | null;
@@ -42,6 +46,18 @@ export function OrchestrationCanvas({ trees, selected, known, remember, cards, o
   const world = useRef<HTMLDivElement>(null);
   const [moved, setMoved] = useState<Positions>(() => (remember ? loadPositions() : {}));
   const { positions, edges, bounds } = useMemo(() => layout(trees, moved), [trees, moved]);
+
+  const [flights, setFlights] = useState<Flight[]>([]);
+  // What is already there when the screen opens is not news.
+  const seen = useRef({ links: new Set(edges.map((e) => e.to)), last: messages.reduce((n, m) => Math.max(n, m.id), 0) });
+  useEffect(() => {
+    const { links, last } = seen.current;
+    const next = departures(edges, links, messages, last, positions, Date.now());
+    seen.current = { links: new Set(edges.map((e) => e.to)), last: messages.reduce((n, m) => Math.max(n, m.id), last) };
+    if (next.length) setFlights((all) => [...all.filter((f) => !next.some((n) => n.key === f.key)), ...next].slice(-MAX_FLIGHTS));
+  }, [edges, messages]);
+  const land = (key: string) => setFlights((all) => all.filter((f) => f.key !== key));
+  const working = new Set(trees.flatMap(agentsIn).filter((a) => columnOf(a.state) === "working").map((a) => a.id));
 
   // The camera is written straight to the page, so that panning does not render the cards again.
   const camera = useRef<Camera>({ scale: 1, x: 0, y: 0 });
@@ -177,7 +193,7 @@ export function OrchestrationCanvas({ trees, selected, known, remember, cards, o
       >
         <div ref={world} className="canvas-world">
           <svg className="canvas-links" aria-hidden>
-            {edges.map((e) => <path key={e.to} className={e.kind} d={curve(positions[e.from], positions[e.to])} />)}
+            {edges.map((e) => <path key={e.to} className={`${e.kind} ${working.has(e.to) ? "live" : ""}`} d={e.path} />)}
           </svg>
           {trees.flatMap((tree) =>
             agentsIn(tree).map((a) => (
@@ -198,6 +214,7 @@ export function OrchestrationCanvas({ trees, selected, known, remember, cards, o
               />
             )),
           )}
+          {flights.map((f) => <Packet key={f.key} flight={f} edges={edges} positions={positions} onEnd={() => land(f.key)} />)}
         </div>
       </div>
       <div className="canvas-tools" role="group" aria-label={t.office.zoom}>
@@ -206,6 +223,26 @@ export function OrchestrationCanvas({ trees, selected, known, remember, cards, o
         <button className="btn sm" aria-label={t.orchestration.fitAll} title={t.orchestration.fitAll} onClick={showAll}><Maximize2 size={14} /></button>
         <button className="btn sm" aria-label={t.orchestration.tidy} title={t.orchestration.tidy} disabled={!Object.keys(moved).length} onClick={tidy}><LayoutGrid size={14} /></button>
       </div>
+    </div>
+  );
+}
+
+/** Something going from one card to another: its line lights up, and the card it reaches answers. */
+function Packet({ flight, edges, positions, onEnd }: { flight: Flight; edges: Edge[]; positions: Positions; onEnd: () => void }) {
+  const t = useT();
+  const way = wayOf(flight, edges, positions);
+  const at = positions[flight.to];
+  const gone = !way || !at;
+  useEffect(() => {
+    if (gone) onEnd();
+  }, [gone]);
+  if (!way || !at) return null;
+  return (
+    <div className={`flight ${flight.cargo}`} aria-hidden>
+      <svg className="canvas-links"><path className={way.loose ? "message" : ""} d={way.path} /></svg>
+      <span className="packet" style={{ offsetPath: `path("${way.path}")`, animationDirection: way.back ? "reverse" : "normal" }}>{t.orchestration.cargo[flight.cargo]}</span>
+      {/* The last to end. */}
+      <span className="landing" style={{ width: CARD.w, height: CARD.h, translate: `${at.x}px ${at.y}px` }} onAnimationEnd={onEnd} />
     </div>
   );
 }
@@ -231,7 +268,7 @@ function Node({ agent, at, main, on, now, hold, onOpen, onMenu, onFocus }: {
       ref={hold}
       type="button"
       data-agent={agent.id}
-      className={`node ${column === "turn" ? "turn" : ""} ${on ? "on" : ""}`}
+      className={`node ${column} ${on ? "on" : ""}`}
       style={{ width: CARD.w, height: CARD.h, transform: `translate(${at.x}px,${at.y}px)` }}
       aria-pressed={on}
       title={agent.title}
@@ -249,7 +286,7 @@ function Node({ agent, at, main, on, now, hold, onOpen, onMenu, onFocus }: {
       </span>
       <span className="title clamp">{agent.title || t.common.untitled}</span>
       <span className="row u-sm">
-        <Dot column={column} />
+        {column === "working" ? <span className="spinner" /> : <Dot column={column} />}
         <span className={`ct-${column} ell`}>{agent.state === "exited" ? t.common.exited(agent.exit_code) : t.columns[column].title}</span>
         <span className="meta u-push u-nowrap">{column === "turn" ? t.time.ago(time) : time}</span>
       </span>

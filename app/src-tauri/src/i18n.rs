@@ -14,6 +14,10 @@ pub struct Texts {
     pub your_turn: &'static str,
     pub needs_you: &'static str,
     pub done: &'static str,
+    pub check_failed: &'static str,
+    pub check_timed_out: &'static str,
+    /// Stands before the title of the task.
+    pub over_spend: &'static str,
 }
 
 pub static EN: Texts = Texts {
@@ -25,6 +29,9 @@ pub static EN: Texts = Texts {
     your_turn: "your turn",
     needs_you: "needs you",
     done: "is done",
+    check_failed: "check failed",
+    check_timed_out: "check timed out",
+    over_spend: "A task is over the spend warning",
 };
 
 pub static PT: Texts = Texts {
@@ -36,6 +43,9 @@ pub static PT: Texts = Texts {
     your_turn: "sua vez",
     needs_you: "precisa de você",
     done: "terminou",
+    check_failed: "check falhou",
+    check_timed_out: "check estourou o tempo",
+    over_spend: "Uma tarefa passou do aviso de gasto",
 };
 
 pub fn texts(language: Language) -> &'static Texts {

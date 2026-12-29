@@ -31,6 +31,7 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
       .prStatus(agent.id)
       .then((next) => {
         if (stale) return;
+        useApp.getState().notePr(agent.id, !!next);
         setPr(next);
         setPicked(next ? suggested(next) : []);
       })

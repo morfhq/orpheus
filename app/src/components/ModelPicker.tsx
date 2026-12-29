@@ -6,7 +6,7 @@ import { type Family, findModel, type ModelRow, modelName, modelRows } from "../
 import { AgentIcon } from "./AgentIcon";
 import { Popover } from "./Popover";
 
-const CLI = { claude: "Claude Code", codex: "Codex" };
+const CLI = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity CLI" };
 
 /** The CLI's list, asked for the first time something shows it. */
 export function useCatalog(family: Family) {
@@ -68,7 +68,8 @@ function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; va
   const selected = value ? (findModel(catalog, value)?.value ?? value) : "";
   const open = expanded || query.trim() !== "";
   const missing = catalog?.source === "missing";
-  const source = !catalog || catalog.source === "cli" ? (family === "claude" ? t.models.fromClaude : t.models.fromCodex) : missing ? t.models.noList : t.models.builtIn;
+  const from = { claude: t.models.fromClaude, codex: t.models.fromCodex, opencode: t.models.fromOpenCode, antigravity: t.models.fromAntigravity };
+  const source = !catalog || catalog.source === "cli" ? from[family] : missing ? t.models.noList : t.models.builtIn;
 
   const row = (r: ModelRow) => (
     <button key={r.value} type="button" data-item className="item" aria-pressed={r.value === selected} onClick={() => onPick(r.value)} title={r.hint}>

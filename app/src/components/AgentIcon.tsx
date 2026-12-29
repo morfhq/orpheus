@@ -5,7 +5,7 @@ import gemini from "../assets/agents/gemini.svg";
 import opencode from "../assets/agents/opencode.svg";
 import type { AgentKind } from "../lib/ipc";
 
-const ICONS = { claude, codex, gemini, opencode };
+const ICONS = { claude, codex, gemini, opencode, antigravity: gemini };
 
 export function AgentIcon({ kind, size = 16 }: { kind: AgentKind | "gemini"; size?: number }) {
   if (kind === "shell") return <SquareTerminal size={size} />;

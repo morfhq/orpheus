@@ -43,6 +43,16 @@ impl Store {
         Ok(Store { db })
     }
 
+    /// The conversations of every task, archived ones included.
+    pub fn session_ids(&self) -> Result<std::collections::HashSet<String>> {
+        let mut q = self.db.prepare(
+            "SELECT json_extract(data, '$.session_id') FROM agents
+             WHERE json_extract(data, '$.session_id') IS NOT NULL",
+        )?;
+        let rows = q.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn add_project(&self, path: &str) -> Result<()> {
         self.db.execute(
             "INSERT OR IGNORE INTO projects (path, added_at) VALUES (?1, ?2)",

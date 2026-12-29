@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::hub::Hub;
+use crate::settings::Settings;
 
 fn arg<T: DeserializeOwned>(params: &Value, name: &str) -> Result<T> {
     serde_json::from_value(params.get(name).cloned().unwrap_or(Value::Null))
@@ -53,13 +54,21 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(())
         }
         "get_settings" => reply(hub.settings()),
-        "save_settings" => reply(hub.save_settings(arg(p, "settings")?)?),
+        "save_settings" => {
+            let mut settings: Settings = arg(p, "settings")?;
+            // An interface from before templates doesn't send them: keep the saved ones.
+            if p["settings"].get("templates").is_none() {
+                settings.templates = hub.settings().templates;
+            }
+            reply(hub.save_settings(settings)?)
+        }
         "resume_agent" => reply(hub.resume_agent(&id()?)?),
         "list_archived" => reply(hub.archived()?),
         "uncommitted" => reply(hub.uncommitted(&id()?)?),
         "answer" => reply(hub.answer(&id()?, arg(p, "answer")?)?),
         "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),
         "pause" => reply(hub.pause(&id()?)?),
+        "run_check" => reply(hub.rerun_check(&id()?)?),
         "list_automations" => reply(hub.automations()?),
         "automation_runs" => reply(hub.automation_runs(&id()?)?),
         "save_automation" => reply(hub.save_automation(arg(p, "automation")?)?),
@@ -104,6 +113,13 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             let subagent: Option<String> = arg(p, "subagent")?;
             reply(hub.chat(&id()?, arg(p, "after")?, subagent.as_deref())?)
         }
+        "list_sessions" => reply(hub.sessions()),
+        "recent_sessions" => reply(hub.recent_sessions()),
+        "session_chat" => {
+            let subagent: Option<String> = arg(p, "subagent")?;
+            reply(hub.session_chat(&id()?, arg(p, "after")?, subagent.as_deref())?)
+        }
+        "adopt_session" => reply(hub.adopt_session(&id()?)?),
         "ai_info" => reply(hub.ai_info(&id()?)?),
         "spend_report" => {
             let since: Option<String> = arg(p, "since")?;

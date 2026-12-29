@@ -1,6 +1,6 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, ChevronRight, CircleDot, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { Popover } from "../components/Popover";
@@ -12,13 +12,12 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
+import { clock, KINDS, nearlyOut, PROVIDERS, takesModel } from "../store/board";
 import { effortsFor, type Family } from "../store/models";
-import { baseRows, proposedBranch } from "../store/task";
+import { baseRows, type Choices, insertText, loadChoices, type Mode, proposedBranch, saveChoices, teamChoice, templatesFor, withTemplate } from "../store/task";
 import { useProjectName } from "../lib/useProjectName";
 
 type Entry = { who: string; model: string; effort: string };
-type Mode = "one" | "race" | "coordinate";
 
 const NEW_ENTRY: Entry = { who: "claude", model: "", effort: "" };
 
@@ -27,6 +26,9 @@ const toRunner = ({ who, model, effort }: Entry): Runner => ({
   model: model || undefined,
   effort: effort || undefined,
 });
+
+/** The key shown for the dialog's Enter. */
+const MOD = /Mac/.test(navigator.userAgent) ? "Cmd" : "Ctrl";
 
 /** The text survives if the dialog closes or creation fails. */
 let draft = "";
@@ -38,15 +40,19 @@ function useAgent(who: string, saving: boolean) {
   const settings = useApp((s) => s.settings);
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
   const kind = bot?.agent ?? (who as AgentKind);
-  const family: Family = kind === "codex" ? "codex" : "claude";
-  const cheap = saving ? settings.saving[family] : { model: null, effort: null };
+  // Unused where the kind takes no model.
+  const family: Family = kind === "shell" ? "claude" : kind;
+  // An older daemon may not have the newer kinds in its settings.
+  const none = { model: null, effort: null };
+  const cheap = (saving && settings.saving[family]) || none;
+  const own = settings[family] ?? none;
   return {
     bot,
     kind,
     family,
     name: bot?.name ?? KINDS.find(([k]) => k === who)?.[1] ?? who.replace("bot:", ""),
-    model: cheap.model ?? bot?.model ?? settings[family].model,
-    effort: cheap.effort ?? bot?.effort ?? settings[family].effort,
+    model: cheap.model ?? bot?.model ?? own.model,
+    effort: cheap.effort ?? bot?.effort ?? own.effort,
   };
 }
 
@@ -55,19 +61,49 @@ export function NewTask() {
   const projects = useApp((s) => s.projects);
   const filter = useApp((s) => s.filter);
   const settings = useApp((s) => s.settings);
+  const bots = useApp((s) => s.bots);
   const [project, setProject] = useState(filter ?? projects[projects.length - 1] ?? "");
-  const [who, setWho] = useState<string>(() => useApp.getState().settings.default_agent);
-  const [worktree, setWorktree] = useState(true);
+  const [linked, setLinked] = useState(draftIssue);
+  // Asked from a bot: that wins over what was remembered.
+  const [asked] = useState(() => useApp.getState().newTaskBot);
+  useEffect(() => useApp.setState({ newTaskBot: null }), []);
+  const recall = (p: string): Choices => {
+    const { settings, bots } = useApp.getState();
+    const last = loadChoices(p, settings.default_agent, bots.map((b) => b.name));
+    return asked ? { ...last, who: `bot:${asked}`, model: "", effort: "", mode: "coordinate" } : last;
+  };
+  const [first] = useState(() => recall(project));
+  /** Once a choice is made here, changing the project no longer brings back its own. */
+  const touched = useRef(false);
+  const [who, setWho] = useState(first.who);
+  const [worktree, setWorktree] = useState(linked?.project === project || first.worktree);
   const [branches, setBranches] = useState<Branches>();
   /** `undefined` is the main branch, `""` the current commit. */
   const [base, setBase] = useState<string>();
   // Empty means "no choice": the bot's or the settings' value applies.
-  const [model, setModel] = useState("");
-  const [effort, setEffort] = useState("");
+  const [model, setModel] = useState(first.model);
+  const [effort, setEffort] = useState(first.effort);
   /** `null` until a branch name is typed. */
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(settings.saving.enabled);
-  const [mode, setMode] = useState<Mode>("one");
+  const [mode, setMode] = useState<Mode>(first.mode);
+  const [unchecked, setUnchecked] = useState(first.unchecked);
+  const pickProject = (next: string) => {
+    setProject(next);
+    if (touched.current) return;
+    const last = recall(next);
+    setWho(last.who);
+    setModel(last.model);
+    setEffort(last.effort);
+    setMode(last.mode);
+    setWorktree(last.worktree);
+    setUnchecked(last.unchecked);
+  };
+  /** A choice made by hand. */
+  const touch = <T,>(set: (value: T) => void) => (value: T) => {
+    touched.current = true;
+    set(value);
+  };
   const [autoFix, setAutoFix] = useState(settings.auto_fix.enabled);
   const [entries, setEntries] = useState<Entry[]>([NEW_ENTRY, NEW_ENTRY]);
   const maxRunners = saving ? 2 : 4;
@@ -76,7 +112,6 @@ export function NewTask() {
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState<ProjectSetup>();
-  const [linked, setLinked] = useState(draftIssue);
   const issue = linked?.project === project ? linked.ref : undefined;
   const link = (next?: { project: string; ref: IssueRef }) => {
     draftIssue = next;
@@ -91,11 +126,11 @@ export function NewTask() {
   const usage = useApp((s) => s.usage);
   const out = nearlyOut(usage, agent.kind, Date.now());
   const shell = who === "shell";
-  // OpenCode picks its model from its own config; Orpheus has no list to offer.
-  const ownModels = agent.kind === "opencode";
   const racing = mode === "race";
   const coordinating = mode === "coordinate" && !shell;
   const terminal = shell && !racing;
+  // An older daemon would ignore a team, so none is offered with it.
+  const mates = coordinating && settings.templates ? bots.filter((b) => who !== `bot:${b.name}`) : [];
   const isolated = racing || worktree;
   const fixing = !racing && !shell && worktree && autoFix;
 
@@ -133,7 +168,7 @@ export function NewTask() {
 
   const close = () => useApp.setState({ modal: null });
   const choose = (next: string) => {
-    setWho(next);
+    touch(setWho)(next);
     // The bot's own model shows as the default; sending it would override token saving.
     setModel("");
     setEffort("");
@@ -141,29 +176,46 @@ export function NewTask() {
   const title = prompt.trim().split("\n")[0];
   const proposed = proposedBranch(prompt, issue, terminal);
   const baseBranch = base ?? branches?.default ?? "";
-  const untrusted = isolated && setup && !setup.trusted ? setup : undefined;
+  // The check also runs on tasks without a worktree.
+  const untrusted = (isolated || (!shell && !!setup?.check)) && setup && !setup.trusted ? setup : undefined;
 
-  const create = async () => {
-    if (busy || !project) return;
+  /** A second press can come before the dialog shows that the first one is at work. */
+  const running = useRef(false);
+  const create = async (again = false) => {
+    if (running.current || !project) return;
     if (!terminal && !title) return setMissing(true);
+    running.current = true;
     setBusy(true);
+    /** The task is in: the dialog closes, or empties for the next one. */
+    const done = (message: string) => {
+      draft = "";
+      link(undefined);
+      if (again) {
+        setPrompt("");
+        setTyped(null);
+        running.current = false;
+        setBusy(false);
+        field.current?.focus();
+      } else {
+        useApp.setState({ modal: null, filter: null });
+        useApp.getState().open({ name: "board" });
+      }
+      useApp.getState().toast({ text: message });
+    };
     try {
       if (untrusted) {
-        await api.trustProject(project, { setup: untrusted.setup, archive: untrusted.archive });
+        await api.trustProject(project, { setup: untrusted.setup, archive: untrusted.archive, check: untrusted.check });
         setSetup({ ...untrusted, trusted: true });
       }
       // Ctrl+Enter can beat the branch list, and the core would start from what is checked out.
       const known = base ?? (branches ?? (await api.branches(project).catch(() => undefined)))?.default;
       const from = isolated ? known || undefined : undefined;
-      const { apply, open, toast } = useApp.getState();
+      const { apply, open } = useApp.getState();
       if (racing) {
         const agents = await api.createRace({ project, prompt, saving, base_branch: from, issue, runners: runners.map(toRunner) });
-        draft = "";
-        link(undefined);
+        saveChoices(project, { mode: "race" });
         agents.forEach((a) => apply({ type: "agent", agent: a }));
-        useApp.setState({ modal: null, filter: null });
-        open({ name: "board" });
-        toast({ text: texts().newTask.raceStarted(agents.length) });
+        done(texts().newTask.raceStarted(agents.length));
         return;
       }
       const botName = agent.bot?.name;
@@ -175,6 +227,7 @@ export function NewTask() {
         effort: shell ? undefined : effort,
         saving: shell ? undefined : saving,
         coordinator: coordinating,
+        ...(mates.length ? teamChoice(bots.map((b) => b.name), who, unchecked) : {}),
         prompt: shell ? "" : prompt,
         worktree,
         branch: worktree ? typed?.trim() || undefined : undefined,
@@ -182,19 +235,35 @@ export function NewTask() {
         issue: shell ? undefined : issue,
         auto_fix: fixing,
       });
-      draft = "";
-      link(undefined);
+      // A terminal is not the agent to start the next task with.
+      saveChoices(project, shell ? { worktree } : { who, model, effort, worktree, mode: coordinating ? "coordinate" : "one", ...(mates.length ? { unchecked } : {}) });
       apply({ type: "agent", agent: created });
-      if (shell) open({ name: "agent", id: created.id });
-      else {
-        useApp.setState({ modal: null, filter: null });
-        open({ name: "board" });
-        toast({ text: texts().newTask.created(botName ?? who, created.branch) });
-      }
+      if (shell) {
+        draft = "";
+        link(undefined);
+        open({ name: "agent", id: created.id });
+      } else done(texts().newTask.created(botName ?? who, created.branch));
     } catch (e) {
       useApp.getState().fail(e, texts().newTask.notCreated);
+      running.current = false;
       setBusy(false);
     }
+  };
+  const createMore = () => {
+    if (!terminal) void create(true);
+  };
+  /** Where the cursor goes once an inserted template is in the field. */
+  const cursor = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (cursor.current === null) return;
+    field.current?.focus();
+    field.current?.setSelectionRange(cursor.current, cursor.current);
+    cursor.current = null;
+  }, [prompt]);
+  const insertTemplate = (text: string) => {
+    const next = insertText(prompt, field.current?.selectionEnd ?? prompt.length, text);
+    cursor.current = next.cursor;
+    write(() => next.text);
   };
 
   const baseChip = branches && branches.all.length > 0 && (
@@ -202,9 +271,9 @@ export function NewTask() {
   );
 
   return (
-    <Dialog label={t.newTask.title} width={760} top={64} onClose={close} onConfirm={create}>
+    <Dialog label={t.newTask.title} width={760} top={64} onClose={close} onConfirm={() => void create()} onConfirmMore={createMore}>
       <div className="row" style={{ padding: "14px 14px 0 18px", gap: 10 }}>
-        <ProjectChip projects={projects} value={project} onPick={setProject} />
+        <ProjectChip projects={projects} value={project} onPick={pickProject} />
         <span className="meta">/</span>
         <span className="u-bold">{t.newTask.title}</span>
         <span className="u-push"/>
@@ -227,6 +296,7 @@ export function NewTask() {
             ref={field}
             onPaste={drop.onPaste}
             autoFocus
+            readOnly={busy}
             placeholder={t.newTask.placeholder}
             value={prompt}
             onChange={(e) => write(() => e.target.value)}
@@ -243,6 +313,7 @@ export function NewTask() {
               <IssueChip key={project} project={project} onPick={fromIssue} />
             ))}
             <button type="button" className="pick quiet" onClick={() => void attach()}><Paperclip size={14} />{t.newTask.attach}</button>
+            {settings.templates && <TemplateChip project={project} text={prompt} onPick={insertTemplate} />}
             <span className="meta u-push">{t.newTask.dropOrPaste}</span>
           </div>
           {drop.over && (
@@ -263,7 +334,7 @@ export function NewTask() {
           {!racing && (
             <>
               <AgentChip value={who} onPick={choose} />
-              {!shell && !ownModels && (
+              {takesModel(agent.kind) && (
                 <>
                   <ModelChip
                     key={agent.family}
@@ -271,7 +342,7 @@ export function NewTask() {
                     value={model}
                     fallback={agent.model}
                     onPick={(next) => {
-                      setModel(next);
+                      touch(setModel)(next);
                       setEffort("");
                     }}
                   />
@@ -280,7 +351,7 @@ export function NewTask() {
                     model={model || agent.model || ""}
                     value={effort}
                     fallback={agent.effort}
-                    onPick={setEffort}
+                    onPick={touch(setEffort)}
                     saving={{ on: saving, toggle: () => setSaving(!saving), brief: settings.saving.brief }}
                   />
                 </>
@@ -292,7 +363,7 @@ export function NewTask() {
             runners={runners.length}
             coordinate={!shell}
             autoFix={!racing && !shell && worktree ? { on: autoFix, toggle: () => setAutoFix(!autoFix) } : undefined}
-            onPick={setMode}
+            onPick={touch(setMode)}
           />
           {racing && (
             <>
@@ -303,6 +374,26 @@ export function NewTask() {
         </div>
 
         {coordinating && <div className="line sub"><span className="meta">{t.newTask.modes.coordinate.hint}</span></div>}
+        {mates.length > 0 && (
+          <div className="line" style={{ alignItems: "flex-start" }} role="group" aria-label={t.newTask.team}>
+            <span className="what" style={{ lineHeight: "32px" }}>{t.newTask.team}</span>
+            <div className="line u-grow">
+              {mates.map((b) => (
+                <Switch
+                  key={b.name}
+                  look="chip"
+                  on={!unchecked.includes(b.name)}
+                  title={b.role || t.bots.noRole}
+                  onClick={() => touch(setUnchecked)(unchecked.includes(b.name) ? unchecked.filter((n) => n !== b.name) : [...unchecked, b.name])}
+                >
+                  <Avatar bot={b.name} size={16} />
+                  <span>{b.name}</span>
+                  <span className="meta ell">{b.role || t.bots.noRole}</span>
+                </Switch>
+              ))}
+            </div>
+          </div>
+        )}
         {!racing && !shell && (fixing || saving) && (
           <div className="line sub">
             {fixing && <Switch look="chip" on title={t.newTask.autoFixTitle} onClick={() => setAutoFix(false)}>{t.newTask.autoFix}</Switch>}
@@ -348,7 +439,7 @@ export function NewTask() {
             </>
           ) : (
             <>
-              <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
+              <Switch look="chip" on={worktree} onClick={() => touch(setWorktree)(!worktree)}>Worktree</Switch>
               {worktree ? (
                 <>
                   {baseChip && <><span className="meta">{t.newTask.from}</span>{baseChip}<span className="meta">{t.newTask.to}</span></>}
@@ -383,6 +474,7 @@ export function NewTask() {
           <div className="cmd" style={{ maxHeight: 120, overflow: "auto" }}>
             {untrusted.setup && <div>setup: {untrusted.setup}</div>}
             {untrusted.archive && <div>archive: {untrusted.archive}</div>}
+            {untrusted.check && <div>check: {untrusted.check}</div>}
           </div>
         </div>
       )}
@@ -397,9 +489,16 @@ export function NewTask() {
 
       <div className="dfoot">
         <span className="meta ell">{!project ? t.newTask.chooseProjectFirst : racing ? t.newTask.pickWinner : shell ? t.newTask.terminalInFolder : t.newTask.willNotify(agent.bot?.name ?? who)}</span>
-        <button type="button" className="btn white" disabled={!project || busy} onClick={create}>
-          {busy ? t.newTask.creating : untrusted ? (racing ? t.newTask.trustRace : t.newTask.trustCreate) : racing ? t.newTask.startRace : t.newTask.create}<span className="kbd">Ctrl Enter</span>
-        </button>
+        <span className="row">
+          {!terminal && !untrusted && (
+            <button type="button" className="btn" disabled={!project || busy} onClick={createMore}>
+              {t.newTask.createMore}<span className="kbd">{MOD} Shift Enter</span>
+            </button>
+          )}
+          <button type="button" className="btn white" disabled={!project || busy} onClick={() => void create()}>
+            {busy ? t.newTask.creating : untrusted ? (racing ? t.newTask.trustRace : t.newTask.trustCreate) : racing ? t.newTask.startRace : t.newTask.create}<span className="kbd">{MOD} Enter</span>
+          </button>
+        </span>
       </div>
     </Dialog>
   );
@@ -489,6 +588,7 @@ function AgentChip({ value, onPick, label, terminal = true }: { value: string; o
             {row("claude", "Claude Code")}
             {row("codex", "Codex")}
             {row("opencode", "OpenCode")}
+            {row("antigravity", "Antigravity")}
             {terminal && row("shell", "Terminal", t.newTask.noPrompt)}
             {bots.length > 0 && (
               <>
@@ -603,7 +703,7 @@ function BasePanel({ branches, value, onPick }: { branches: Branches; value: str
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.ctrlKey) return;
+            if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
             e.preventDefault();
             const match = query.trim() ? (top[0] ?? older[0])?.name : value;
             if (match !== undefined) onPick(match);
@@ -630,6 +730,76 @@ function BasePanel({ branches, value, onPick }: { branches: Branches; value: str
         {showOlder && older.map(row)}
       </div>
     </>
+  );
+}
+
+function TemplateChip({ project, text, onPick }: { project: string; text: string; onPick: (text: string) => void }) {
+  const t = useT();
+  return (
+    <Popover label={t.newTask.templates} width={340} className="pick quiet" chip={<><FileText size={14} />{t.newTask.templates}</>}>
+      {(close) => <TemplatePanel project={project} text={text} onPick={(picked) => (close(), onPick(picked))} onSaved={close} />}
+    </Popover>
+  );
+}
+
+function TemplatePanel({ project, text, onPick, onSaved }: { project: string; text: string; onPick: (text: string) => void; onSaved: () => void }) {
+  const t = useT();
+  const templates = useApp((s) => s.settings.templates) ?? [];
+  const [name, setName] = useState<string>();
+  const [everywhere, setEverywhere] = useState(false);
+  const offered = templatesFor(templates, project);
+  const save = () => {
+    const wanted = name?.trim();
+    if (!wanted) return;
+    const { settings, apply, fail, toast } = useApp.getState();
+    const next = { name: wanted, text, project: everywhere || !project ? null : project };
+    onSaved();
+    api
+      .saveSettings({ ...settings, templates: withTemplate(settings.templates ?? [], next) })
+      .then((saved) => (apply({ type: "settings", settings: saved }), toast({ text: texts().newTask.templateSaved(wanted) })))
+      .catch((e) => fail(e, texts().settings.notSaved));
+  };
+
+  if (name !== undefined) {
+    return (
+      <>
+        <div className="popsearch">
+          <FileText size={14} />
+          <input
+            aria-label={t.newTask.templateName}
+            placeholder={t.newTask.templateName}
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
+              e.preventDefault();
+              save();
+            }}
+          />
+        </div>
+        <div className="popbody">
+          <SwitchItem on={everywhere} onClick={() => setEverywhere(!everywhere)} label={t.newTask.everyProject} hint={t.newTask.everyProjectHint} />
+          <Item disabled={!name.trim()} onClick={save}>{t.common.save}</Item>
+        </div>
+      </>
+    );
+  }
+  return (
+    <div className="popbody">
+      <span className="pophead">{t.newTask.templates}</span>
+      {offered.map((template, i) => (
+        <Item key={i} onClick={() => onPick(template.text)}>
+          <span className="name">{template.name}</span>
+          <span className="meta ell">{template.text}</span>
+        </Item>
+      ))}
+      {!offered.length && <p className="popnote">{t.newTask.noTemplates}</p>}
+      <hr />
+      <Item disabled={!text.trim()} onClick={() => setName("")}>
+        <Plus size={14} />{t.newTask.saveTemplate}
+      </Item>
+    </div>
   );
 }
 
@@ -672,7 +842,7 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.ctrlKey) return;
+            if (e.key !== "Enter" || e.ctrlKey || e.metaKey) return;
             e.preventDefault();
             if (issues?.[0]) onPick(issues[0]);
           }}
@@ -706,7 +876,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
     <div className="line runner">
       <span className="meta" style={{ width: 14, flex: "none" }}>{n}</span>
       <AgentChip label={t.newTask.agentOfRunner(n)} terminal={false} value={entry.who} onPick={(who) => change({ who, model: "", effort: "" })} />
-      {agent.kind !== "opencode" && <ModelChip
+      {takesModel(agent.kind) && <ModelChip
         key={agent.family}
         label={t.newTask.modelOfRunner(n)}
         icon
@@ -716,7 +886,7 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
         fallback={agent.model}
         onPick={(model) => change({ ...entry, model, effort: "" })}
       />}
-      {agent.kind !== "opencode" && <EffortChip
+      {takesModel(agent.kind) && <EffortChip
         label={t.newTask.effortOfRunner(n)}
         unset={agent.effort ? t.newTask.defaultOf(agent.effort) : t.newTask.effortUnset}
         family={agent.family}

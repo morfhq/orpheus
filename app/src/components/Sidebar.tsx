@@ -1,13 +1,15 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, Plus, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
+import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Plus, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { loadLayout, saveLayout } from "../store/layout";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { columnOf, sessionsOf, nested, terminalsOf } from "../store/board";
+import { columnOf, sessionsOf, nested, pickSessions, terminalsOf } from "../store/board";
+import { folderOf, SIDEBAR_SESSIONS } from "../store/external";
 import { orchestrations } from "../store/orchestration";
 import { LimitChip } from "./LimitChip";
 import { Logo } from "./Sprite";
@@ -38,11 +40,17 @@ export function Sidebar() {
   const orchestrated = useMemo(() => orchestrations(agents, messages).length, [agents, messages]);
   const terminals = useApp((s) => s.terminals);
   const projects = useApp((s) => s.projects);
+  const external = useApp((s) => s.sessions);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
   const keys = useApp(useShallow((s) => bindings(s.settings.shortcuts)));
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [more, setMore] = useState(() => loadLayout().more);
+  const [listed, setListed] = useState(() => loadLayout().sessions);
+  /** Projects showing all their tasks. */
+  const [all, setAll] = useState<Record<string, boolean>>({});
+  const openAgent = view.name === "agent" || view.name === "queue" ? view.id : undefined;
   const { open, jumpOldest, openTerminal, closeTerminal } = useApp.getState();
   const count = (column: string) => agents.filter((a) => columnOf(a.state) === column).length;
   const turns = count("turn");
@@ -69,27 +77,31 @@ export function Sidebar() {
         <button className={`nav ${view.name === "board" && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
           <Columns3 size={16} />{t.sidebar.board}<span className="n">{agents.length}</span>
         </button>
+        <button className={`nav ${view.name === "queue" ? "on" : ""}`} style={{ color: "var(--text)" }} onClick={jumpOldest}>
+          <span className="dot turn" style={{ margin: "0 4px" }} />{t.sidebar.yourTurn}<span className="n turn">{turns}</span>
+        </button>
         <button className={`nav ${view.name === "orchestration" ? "on" : ""}`} onClick={() => open({ name: "orchestration" })}>
           <Workflow size={16} />{t.sidebar.orchestration}<span className="n">{orchestrated || ""}</span>
-        </button>
-        <button className="nav" style={{ color: "var(--text)" }} onClick={jumpOldest}>
-          <span className="dot turn" style={{ margin: "0 4px" }} />{t.sidebar.yourTurn}<span className="n turn">{turns}</span>
         </button>
         <button className={`nav ${view.name === "bots" ? "on" : ""}`} onClick={() => open({ name: "bots" })}>
           <Bot size={16} />{t.sidebar.bots}<span className="n">{bots}</span>
         </button>
-        <button className={`nav ${view.name === "office" ? "on" : ""}`} onClick={() => open({ name: "office" })}>
-          <Building2 size={16} />{t.sidebar.office}<span className="n">{botsWorking || ""}</span>
+        <button className="nav" style={{ color: "var(--faint)" }} aria-expanded={more} onClick={() => (setMore(!more), saveLayout({ more: !more }))}>
+          {more ? <ChevronDown size={16} /> : <ChevronRight size={16} />}{t.sidebar.more}
         </button>
-        <button className={`nav ${view.name === "archive" ? "on" : ""}`} onClick={() => open({ name: "archive" })}>
-          <Archive size={16} />{t.sidebar.archived}
-        </button>
-        <button className={`nav ${view.name === "automations" ? "on" : ""}`} onClick={() => open({ name: "automations" })}>
-          <Clock size={16} />{t.sidebar.automations}
-        </button>
-        <button className={`nav ${view.name === "spend" ? "on" : ""}`} onClick={() => open({ name: "spend" })}>
-          <CircleDollarSign size={16} />{t.sidebar.spend}
-        </button>
+        {([
+          ["office", Building2, t.sidebar.office, botsWorking || ""],
+          ["automations", Clock, t.sidebar.automations, ""],
+          ["spend", CircleDollarSign, t.sidebar.spend, ""],
+          ["archive", Archive, t.sidebar.archived, ""],
+        ] as const)
+          // Closed, it still says where the user is.
+          .filter(([name]) => more || view.name === name)
+          .map(([name, Icon, label, n]) => (
+            <button key={name} className={`nav ${view.name === name ? "on" : ""}`} onClick={() => open({ name })}>
+              <Icon size={16} />{label}<span className="n">{n}</span>
+            </button>
+          ))}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span className="grp">{t.sidebar.projects}</span>
@@ -98,6 +110,9 @@ export function Sidebar() {
           const shells = terminalsOf(terminals, p);
           const filled = sessions.length > 0 || shells.length > 0;
           const expanded = filled && !collapsed[p];
+          const rows = nested(sessions);
+          const picked = new Set(pickSessions(rows.map((r) => r.agent), openAgent).map((a) => a.id));
+          const hidden = rows.length - picked.size;
           return (
             <div key={p}>
               <div className="project" onContextMenu={(e) => showMenu(e, projectMenu(p))}>
@@ -127,7 +142,7 @@ export function Sidebar() {
               </div>
               {expanded && (
                 <div className="sessions">
-                  {nested(sessions).map(({ agent: a, depth }) => {
+                  {rows.filter((r) => all[p] || picked.has(r.agent.id)).map(({ agent: a, depth }) => {
                     const column = columnOf(a.state);
                     const title = a.title || t.common.untitled;
                     const on = view.name === "agent" && view.id === a.id;
@@ -146,6 +161,11 @@ export function Sidebar() {
                       </button>
                     );
                   })}
+                  {hidden > 0 && (
+                    <button className="nav" style={{ color: "var(--faint)" }} aria-expanded={!!all[p]} onClick={() => setAll({ ...all, [p]: !all[p] })}>
+                      {all[p] ? t.sidebar.fewerTasks : t.sidebar.moreTasks(hidden)}
+                    </button>
+                  )}
                   {shells.map((shell) => {
                     const on = view.name === "terminal" && view.id === shell.id;
                     return (
@@ -172,6 +192,42 @@ export function Sidebar() {
         <button className="nav" style={{ color: "var(--faint)" }} onClick={() => void addProject()}>
           <Plus size={16} />{t.sidebar.addProject}
         </button>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <span className="grp">{t.external.title}</span>
+        <div className="project">
+          <button className={`nav ${view.name === "sessions" ? "on" : ""}`} title={t.external.hint} onClick={() => open({ name: "sessions" })}>
+            <ExternalLink size={16} />
+            <span className="ell">{t.external.menu}</span>
+            <span className="n">{external.length || ""}</span>
+          </button>
+          {external.length > 0 && (
+            <button className="fold" aria-label={t.external.show} aria-expanded={listed} onClick={() => (setListed(!listed), saveLayout({ sessions: !listed }))}>
+              {listed ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            </button>
+          )}
+        </div>
+        {listed && external.length > 0 && (
+          <div className="sessions">
+            {external.slice(0, SIDEBAR_SESSIONS).map((s) => {
+              const on = view.name === "session" && view.session.id === s.id;
+              const title = s.title || t.common.untitled;
+              const state = s.busy ? t.external.busy : t.external.idle;
+              return (
+                <button key={s.id} className={`nav ${on ? "on" : ""}`} title={`${title} · ${s.cwd} · ${state}`} aria-current={on ? "page" : undefined} onClick={() => open({ name: "session", session: s })}>
+                  <span className={`dot ${s.busy ? "working" : "idle"}`} role="img" aria-label={state} />
+                  <span className="ell">{title}</span>
+                  <span className="n ell where">{folderOf(s.cwd)}</span>
+                </button>
+              );
+            })}
+            {external.length > SIDEBAR_SESSIONS && (
+              <button className="nav" style={{ color: "var(--faint)" }} onClick={() => open({ name: "sessions" })}>
+                {t.external.more(external.length - SIDEBAR_SESSIONS)}
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <button className={`nav ${view.name === "settings" ? "on" : ""}`} style={{ marginTop: "auto", flex: "none" }} onClick={() => open({ name: "settings" })}>
         <Settings size={16} />{t.sidebar.settings}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Agent, AgentState } from "../lib/ipc";
-import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, nearlyOut, share, projectName, fillDays } from "./board";
+import { baseName, elapsed, formatReview, groupByColumn, longestWaiting, parsePatch, reduce, search, sessionsOf, slugify, estimate, periodStart, cardsByColumn, nested, insertPaths, terminalsOf, parseSchedule, scheduleText, limitNote, limitState, limitWarnings, contextIsFull, canCompact, checkFailed, nearlyOut, share, projectName, fillDays, queueOf, pickSessions } from "./board";
 
 const agent = (id: string, state: AgentState, since: number, title = id) =>
   ({ id, state, state_since: since, title, kind: "claude", bot: null, project: "/p", branch: null }) as Agent;
@@ -37,7 +37,7 @@ describe("board", () => {
   });
 
   it("applies hub events", () => {
-    let data = reduce({ agents: {}, messages: [], usage: [], terminals: [] }, { type: "agent", agent: agent("a", "idle", 1) });
+    let data = reduce({ agents: {}, messages: [], usage: [], terminals: [], sessions: [] }, { type: "agent", agent: agent("a", "idle", 1) });
     expect(Object.keys(data.agents)).toEqual(["a"]);
     data = reduce(data, { type: "removed", id: "a" });
     expect(data.agents).toEqual({});
@@ -199,6 +199,12 @@ describe("context", () => {
     expect(contextIsFull({ ...a, context_percent: 69 })).toBe(false);
     expect(contextIsFull({ ...a, context_percent: 70 })).toBe(true);
     expect(contextIsFull({ ...a, context_percent: null })).toBe(false);
+    const full = { ...a, kind: "claude" as const, state: "done" as const, context_percent: 80, question: null, waiting_on: null };
+    expect(canCompact(full)).toBe(true);
+    expect(canCompact({ ...full, state: "working" })).toBe(false);
+    expect(canCompact({ ...full, kind: "codex" })).toBe(false);
+    expect(checkFailed(full)).toBe(false);
+    expect(checkFailed({ ...full, check: { state: "timed_out", round: 0, output: "" } })).toBe(true);
   });
 });
 
@@ -259,5 +265,69 @@ describe("fillDays", () => {
     const out = fillDays([{ name: "2025-01-01", usd: 1 }], "all", now);
     expect(out).toHaveLength(90);
     expect(out[89].day).toBe("2026-12-20");
+  });
+});
+
+describe("Your turn queue", () => {
+  const changed = (id: string, since: number, extra: Partial<Agent> = {}) =>
+    ({ ...agent(id, "done", since), added: 1, removed: 0, ...extra }) as Agent;
+  const ids = (list: Agent[]) => queueOf(list).map((i) => i.id);
+
+  it("puts who asks first, then the changes to review, the oldest first", () => {
+    const list = [changed("late", 9), changed("early", 2), agent("newer", "needs_you", 20), agent("older", "needs_you", 10), agent("w", "working", 1)];
+    expect(ids(list)).toEqual(["older", "newer", "early", "late"]);
+  });
+
+  it("leaves out finished tasks without changes", () => {
+    expect(ids([changed("none", 1, { added: 0 }), changed("removed", 2, { added: 0, removed: 3 })])).toEqual(["removed"]);
+  });
+
+  it("leaves a finished worker to its coordinator, but not one that asks", () => {
+    const asking = { ...agent("ask", "needs_you", 1), parent: "lead" } as Agent;
+    expect(ids([agent("lead", "working", 1), changed("w", 1, { parent: "lead" }), asking])).toEqual(["ask"]);
+    expect(ids([changed("w", 1, { parent: "gone" })])).toEqual(["w"]);
+  });
+
+  it("reviews the finished runners of a race as one item", () => {
+    const race = { race: "r" };
+    const asking = { ...agent("c", "needs_you", 5), ...race } as Agent;
+    const list = [changed("a", 3, race), changed("b", 4, race), asking];
+    expect(queueOf(list).map((i) => [i.id, i.kind, i.ids])).toEqual([["c", "needs", ["c"]], ["r", "race", ["a", "b"]]]);
+    // A lone winner is a task like any other.
+    expect(queueOf([changed("a", 1, race)])[0].kind).toBe("done");
+  });
+
+  it("takes a new question as a new item", () => {
+    const asks = (id: string) => ({ ...agent("a", "needs_you", 1), question: { id } }) as Agent;
+    expect(queueOf([asks("1")])[0].key).not.toBe(queueOf([asks("2")])[0].key);
+  });
+});
+
+describe("pickSessions", () => {
+  const task = (id: string, state: AgentState, created_at: number, parent: string | null = null) => ({ ...agent(id, state, 1), created_at, parent });
+  const ids = (list: Agent[]) => list.map((a) => a.id);
+  /** Newest first, as the sidebar has them. */
+  const idle = (n: number) => Array.from({ length: n }, (_, i) => task(`i${i}`, "idle", 100 - i));
+
+  it("shows everything up to the limit", () => {
+    expect(ids(pickSessions(idle(6)))).toEqual(ids(idle(6)));
+  });
+
+  it("picks by relevance and keeps the order of the rows", () => {
+    const rows = [...idle(6), task("done", "done", 2), task("busy", "working", 1), task("ask", "needs_you", 0)];
+    expect(ids(pickSessions(rows))).toEqual(["i0", "i1", "i2", "done", "busy", "ask"]);
+  });
+
+  it("never hides who waits for the user or the open one", () => {
+    const waiting = Array.from({ length: 8 }, (_, i) => task(`t${i}`, "needs_you", i));
+    expect(ids(pickSessions([...waiting, ...idle(2)], "i1"))).toEqual([...ids(waiting), "i1"]);
+  });
+
+  it("keeps the coordinator of a shown worker", () => {
+    const rows = [...idle(6), task("boss", "idle", 1), task("worker", "needs_you", 2, "boss")];
+    expect(ids(pickSessions(rows))).toEqual(["i0", "i1", "i2", "i3", "boss", "worker"]);
+    // With room for one only, a worker and its coordinator don't fit.
+    const tight = [task("new", "idle", 9), task("old", "idle", 1), task("w", "working", 2, "old")];
+    expect(ids(pickSessions(tight, undefined, 1))).toEqual(["new"]);
   });
 });

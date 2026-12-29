@@ -75,3 +75,12 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 - [ ] A browser in each worktree, so the agent can see what it is building (L). Needs split panes.
 
 Sign-in and sync need a server, with hosting costs and responsibility for user data. Code and conversations may contain secrets, so how that data is protected must be defined before implementation. Bot connectors send them outside the machine, so the same applies.
+
+## Phase 6: Work from anywhere, less friction
+
+- [x] 1. Claude Code sessions opened outside Orpheus: listed, read and continued here (M).
+- [ ] 2. A "Your turn" queue to answer what is waiting, one after another.
+- [ ] 3. Leaner navigation and board.
+- [ ] 4. Chat for OpenCode and Antigravity, with plan approval.
+- [ ] 5. Faster new tasks, and coordination with the user's own bots.
+- [ ] 6. A project `check` command after each turn, and context compaction.

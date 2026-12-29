@@ -1,6 +1,6 @@
 // The app's keyboard shortcuts, written as "Ctrl N" or "Alt Shift B".
 
-export type Action = "new_task" | "search" | "jump" | "board" | "automations" | "toggle_panel";
+export type Action = "new_task" | "search" | "jump" | "board" | "automations" | "toggle_panel" | "allow" | "deny" | "skip";
 
 export const ACTIONS: { id: Action; combo: string }[] = [
   { id: "new_task", combo: "Ctrl N" },
@@ -9,10 +9,13 @@ export const ACTIONS: { id: Action; combo: string }[] = [
   { id: "board", combo: "Alt B" },
   { id: "automations", combo: "Alt A" },
   { id: "toggle_panel", combo: "Ctrl Shift B" },
+  { id: "allow", combo: "Alt Shift Y" },
+  { id: "deny", combo: "Alt Shift N" },
+  { id: "skip", combo: "Alt Shift J" },
 ];
 
 /** Keys the terminal and the dialogs need. */
-const RESERVED = ["Ctrl C", "Ctrl D", "Ctrl V", "Ctrl Enter"];
+const RESERVED = ["Ctrl C", "Ctrl D", "Ctrl V", "Ctrl Enter", "Ctrl Shift Enter"];
 
 export type KeyPress = Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
 
@@ -28,9 +31,13 @@ export function comboOf(e: KeyPress): string | null {
   return RESERVED.includes(combo) ? null : combo;
 }
 
-/** The combination of each action, with the user's choices over the defaults. */
+/**
+ * The combination of each action, with the user's choices over the defaults. A
+ * default the user already gave to something else is left without keys ("").
+ */
 export function bindings(custom: Record<string, string>): Record<Action, string> {
-  return Object.fromEntries(ACTIONS.map((a) => [a.id, custom[a.id] ?? a.combo])) as Record<Action, string>;
+  const taken = new Set(ACTIONS.map((a) => custom[a.id]));
+  return Object.fromEntries(ACTIONS.map((a) => [a.id, custom[a.id] ?? (taken.has(a.combo) ? "" : a.combo)])) as Record<Action, string>;
 }
 
 export function actionFor(e: KeyPress, custom: Record<string, string>): Action | undefined {

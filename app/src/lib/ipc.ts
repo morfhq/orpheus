@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type AgentKind = "claude" | "codex" | "opencode" | "shell";
+export type AgentKind = "claude" | "codex" | "opencode" | "antigravity" | "shell";
 /** One program Orpheus needs and whether this machine has it. */
 export interface Tool {
   name: string;
@@ -16,6 +16,8 @@ export type AgentState = "starting" | "needs_you" | "working" | "done" | "idle" 
 export interface Commands {
   setup: string | null;
   archive: string | null;
+  /** Absent on an older daemon. */
+  check?: string | null;
 }
 
 export type ProjectSetup = Commands & { trusted: boolean };
@@ -107,8 +109,22 @@ export interface AutomationRun {
 
 export type Scheduled = Automation & { next_run_at: number | null; last_run: AutomationRun | null };
 
+/** The project's `check` command, run when a turn ends. */
+export interface Check {
+  state: "running" | "passed" | "failed" | "timed_out" | "untrusted";
+  round: number;
+  /** The end of what a failed run printed. */
+  output: string;
+}
+
 export interface Agent {
+  check?: Check | null;
+  /** Spent more than the settings warn about. */
+  over_spend?: boolean;
+  spend_hold?: boolean;
   auto_fix: boolean;
+  /** The pull request the automatic fixes watch, when known. */
+  auto_pr?: number | null;
   automation: string | null;
   issue: IssueRef | null;
   pr_sent: string[];
@@ -221,7 +237,7 @@ export type Archived = Agent & { worktree_exists: boolean };
 
 export interface Question {
   id: string;
-  kind: "permission" | "choice";
+  kind: "permission" | "choice" | "plan";
   text: string;
   detail: string;
   options: string[];
@@ -266,6 +282,17 @@ export interface Chat {
   subagents: ChatSubagent[];
 }
 
+/** A Claude Code session opened outside Orpheus. */
+export interface ExternalSession {
+  id: string;
+  cwd: string;
+  /** Empty when nothing was said yet. */
+  title: string;
+  open: boolean;
+  busy: boolean;
+  updated_at: number;
+}
+
 export type MergeMethod = "merge" | "squash" | "rebase";
 
 export interface MergePlan {
@@ -281,7 +308,7 @@ export interface MergePlan {
 export interface BotSpec {
   name: string;
   role: string;
-  agent: "claude" | "codex";
+  agent: Exclude<AgentKind, "shell">;
   model: string | null;
   effort: string | null;
   avatar: string | null;
@@ -331,6 +358,10 @@ export interface CreateAgent {
   base_branch?: string;
   saving?: boolean;
   coordinator?: boolean;
+  /** The bots a coordinator may use; empty when none was chosen. */
+  team?: string[];
+  /** The user has bots and chose none of them. */
+  no_bots?: boolean;
   issue?: IssueRef;
   auto_fix?: boolean;
 }
@@ -363,6 +394,8 @@ export interface Settings {
   default_agent: AgentKind;
   claude: AgentDefaults;
   codex: AgentDefaults;
+  opencode: AgentDefaults;
+  antigravity: AgentDefaults;
   notifications: { needs_you: boolean; done: boolean };
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
@@ -372,6 +405,19 @@ export interface Settings {
   project_names: Record<string, string>;
   prices: Record<string, Price>;
   saving: Saving;
+  /** Sends `/compact` from this percentage of context; off when empty. */
+  compact_at?: number | null;
+  /** Warns when a task spends more than this, in dollars; off when empty. */
+  spend_warning?: number | null;
+  /** Missing from a daemon that knows neither templates nor teams. */
+  templates?: Template[];
+}
+
+export interface Template {
+  name: string;
+  text: string;
+  /** The only project that offers it; every project when `null`. */
+  project: string | null;
 }
 
 /** An editor of the user's that was found on this computer. */
@@ -404,6 +450,8 @@ export interface Saving {
   enabled: boolean;
   claude: AgentDefaults;
   codex: AgentDefaults;
+  opencode: AgentDefaults;
+  antigravity: AgentDefaults;
   max_thread_messages: number;
   max_live_agents: number;
   brief: boolean;
@@ -416,7 +464,8 @@ export type HubEvent =
   | { type: "message"; message: Message }
   | { type: "usage"; usage: Usage[] }
   | { type: "terminal_opened"; terminal: ProjectTerminal }
-  | { type: "terminal_closed"; id: string };
+  | { type: "terminal_closed"; id: string }
+  | { type: "sessions"; sessions: ExternalSession[] };
 
 /** Calls a method of the daemon. */
 const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<T>("rpc", { method, params });
@@ -450,7 +499,12 @@ export const api = {
   answer: (id: string, answer: Answer) => rpc<void>("answer", { id, answer }),
   instruct: (id: string, message: string) => rpc<void>("instruct", { id, message }),
   pause: (id: string) => rpc<void>("pause", { id }),
+  runCheck: (id: string) => rpc<void>("run_check", { id }),
   chat: (id: string, after: ChatCursor | null, subagent: string | null) => rpc<Chat>("chat", { id, after, subagent }),
+  sessions: () => rpc<ExternalSession[]>("list_sessions"),
+  recentSessions: () => rpc<ExternalSession[]>("recent_sessions"),
+  sessionChat: (id: string, after: ChatCursor | null, subagent: string | null) => rpc<Chat>("session_chat", { id, after, subagent }),
+  adoptSession: (id: string) => rpc<Agent>("adopt_session", { id }),
   automations: () => rpc<Scheduled[]>("list_automations"),
   automationRuns: (id: string) => rpc<AutomationRun[]>("automation_runs", { id }),
   saveAutomation: (automation: Automation) => rpc<Automation>("save_automation", { automation }),

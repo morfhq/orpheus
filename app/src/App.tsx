@@ -2,6 +2,7 @@ import { MenuHost } from "./components/ContextMenu";
 import { useEffect } from "react";
 import { locale, t as texts } from "./i18n";
 import { useT } from "./i18n/useT";
+import { PullRequestDialog } from "./components/PullRequestDialog";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
@@ -16,7 +17,10 @@ import { NewTask } from "./views/NewTask";
 import { Office } from "./views/Office";
 import { Orchestration } from "./views/Orchestration";
 import { Palette } from "./views/Palette";
+import { QueueView } from "./views/Queue";
 import { RaceView } from "./views/Race";
+import { SessionsView } from "./views/Sessions";
+import { SessionView } from "./views/SessionView";
 import { SettingsView } from "./views/Settings";
 import { SpendView } from "./views/Spend";
 import { TerminalView } from "./views/TerminalView";
@@ -72,7 +76,10 @@ export default function App() {
       else if (action === "jump") jumpOldest();
       else if (action === "board") open({ name: "board" });
       else if (action === "automations") open({ name: "automations" });
-      else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "agent" || view.name === "race" || view.name === "terminal")) {
+      // Swallowed here so the terminal never gets them; what is on screen acts on them.
+      else if (((action === "allow" || action === "deny") && (view.name === "agent" || view.name === "queue" || view.name === "orchestration")) || (action === "skip" && view.name === "queue")) {
+        // Nothing else to do.
+      } else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "queue" || view.name === "agent" || view.name === "race" || view.name === "terminal" || view.name === "sessions" || view.name === "session")) {
         // In the terminal and in fields, Esc is theirs.
         if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
         // A dialog, or the agent's sidebar while it covers the terminal, takes it.
@@ -95,6 +102,7 @@ export default function App() {
         <>
           {view.name !== "settings" && <Sidebar />}
           {view.name === "board" && <Board />}
+          {view.name === "queue" && <QueueView id={view.id} tab={view.tab} />}
           {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
           {view.name === "race" && <RaceView key={view.id} race={view.id} />}
           {view.name === "terminal" && <TerminalView key={view.id} id={view.id} />}
@@ -105,12 +113,21 @@ export default function App() {
           {view.name === "spend" && <SpendView />}
           {view.name === "automations" && <AutomationsView />}
           {view.name === "settings" && <SettingsView />}
+          {view.name === "sessions" && <SessionsView />}
+          {view.name === "session" && <SessionView key={view.session.id} session={view.session} />}
         </>
       )}
+      <Proposing />
       {modal === "new" && <NewTask />}
       {modal === "palette" && <Palette />}
       <MenuHost />
       <Toasts />
     </div>
   );
+}
+
+/** The pull request dialog opened from a card, which may move while it is open. */
+function Proposing() {
+  const agent = useApp((s) => (s.proposing ? s.agents[s.proposing] : undefined));
+  return agent ? <PullRequestDialog agent={agent} onClose={() => useApp.setState({ proposing: null })} /> : null;
 }

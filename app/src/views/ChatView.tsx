@@ -3,14 +3,16 @@ import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "luci
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../components/Markdown";
 import { AgentQuestion } from "../components/QuestionActions";
+import { useSlashMenu } from "../components/SlashMenu";
 import { Filo } from "../components/Sprite";
 import { type Agent, api, type ChatSubagent } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
-import { useChat } from "../lib/useChat";
+import { type Fetch, useChat, useConversation } from "../lib/useChat";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { baseName, canResume, contextIsFull, limitNote } from "../store/board";
+import { acted } from "../store/queueState";
 import { composed, duration, EMPTY_BOX, type Item, relative, settle, userCount, verb } from "../store/chat";
 
 /** Lines drawn at once: a long conversation shows its end. */
@@ -74,29 +76,32 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
     if (picked?.length) attach(picked);
   };
 
+  const slash = useSlashMenu(agent, draft, !disabled && !question, (next) => editChat(id, () => ({ draft: next })));
+
   const message = composed(draft, files);
   const send = () => {
     // Before the first reading there is nothing to tell the message apart by.
     if (!message || disabled || sending || !chat.loaded) return;
     setSending(true);
     const after = userCount(chat.items);
-    // An answer to a question never shows as a message of its own.
-    const answering = !!question;
+    // Neither an answer nor a command is sure to show as a message of its own.
+    const unseen = !!question || message.startsWith("/");
     api
       .instruct(id, message)
-      .then(() =>
+      .then(() => {
         editChat(id, (box) => ({
           draft: box.draft === draft ? "" : box.draft,
           files: box.files.filter((f) => !files.includes(f)),
-          pending: answering ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
-        })),
-      )
+          pending: unseen ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
+        }));
+        acted(id, question?.id);
+      })
       .catch((e) => fail(e, texts().chat.notSent))
       .finally(() => setSending(false));
   };
   const stop = () => void api.pause(id).catch((e) => fail(e));
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing) return;
+    if (e.nativeEvent.isComposing || slash.onKey(e)) return;
     if (e.key === "Enter" && !e.shiftKey) send();
     else if (e.key === "Escape" && working) stop();
     else return;
@@ -112,7 +117,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
   return (
     <div className="chat">
       {open ? (
-        <Subagent key={open.sub.agent} agent={agent} sub={chat.subagents.find((s) => s.agent === open.sub.agent) ?? open.sub} description={open.description} covered={covered} onBack={() => setOpen(null)} />
+        <Subagent key={open.sub.agent} sessionKey={`${id}:${open.sub.agent}`} read={(after) => api.chat(id, after, open.sub.agent)} who={who} cwd={agent.cwd} sub={chat.subagents.find((s) => s.agent === open.sub.agent) ?? open.sub} description={open.description} covered={covered} onBack={() => setOpen(null)} />
       ) : (
         <Scroll follow={[chat.items, waiting.length, question?.id, blocked, limit, working]}>
           {chat.error ? (
@@ -191,6 +196,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             </div>
           )}
           <div className={`chatbox ${over ? "dropping" : ""}`}>
+            {slash.menu}
             {files.length > 0 && (
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
                 {files.map((f) => (
@@ -210,12 +216,14 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               placeholder={
                 blocked ? t.chat.answerInTerminal
                 : question?.kind === "permission" ? t.chat.denies(who)
+                : question?.kind === "plan" ? t.chat.asksChanges(who)
                 : question ? t.chat.asAnswer
                 : exited ? (canResume(agent) ? t.chat.messageResumes(who) : t.chat.nothingToResume)
                 : t.chat.messageTo(who)
               }
               onChange={(e) => editChat(id, () => ({ draft: e.target.value }))}
               onKeyDown={onKey}
+              {...slash.field}
               onPaste={(e) => void takePastedImages(e, attach)}
             />
             <div className="row">
@@ -241,7 +249,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
 }
 
 /** Stays at the end while what follows changes, unless the user scrolled up. */
-function Scroll({ follow, children }: { follow: unknown[]; children: ReactNode }) {
+export function Scroll({ follow, children }: { follow: unknown[]; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
@@ -263,13 +271,15 @@ function Scroll({ follow, children }: { follow: unknown[]; children: ReactNode }
 
 type OpenSubagent = (sub: ChatSubagent, description: string) => void;
 
-function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
+export function Items({ items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
   items: Item[];
   subagents: ChatSubagent[];
   cwd: string;
   /** A call with no result is still running. */
   live: boolean;
   onDiff: () => void;
+  /** There is no diff to go to. */
+  noDiff?: boolean;
   onOpen: OpenSubagent;
 }) {
   const t = useT();
@@ -297,7 +307,7 @@ function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
         return (
           <div key={first.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {group.map((item) => {
-              if (item.type === "tool") return <Tool key={item.id} item={item} cwd={cwd} live={live} onDiff={onDiff} />;
+              if (item.type === "tool") return <Tool key={item.id} item={item} cwd={cwd} live={live} onDiff={onDiff} noDiff={noDiff} />;
               if (item.type !== "subagent") return null;
               const sub = subagents.find((s) => s.id === item.id);
               const done = sub?.finished || !!item.result;
@@ -319,12 +329,12 @@ function Items({ items, subagents, cwd, live, onDiff, onOpen }: {
 }
 
 const Tool = memo(
-  function Tool({ item, cwd, live, onDiff }: { item: Extract<Item, { type: "tool" }>; cwd: string; live: boolean; onDiff: () => void }) {
+  function Tool({ item, cwd, live, onDiff, noDiff }: { item: Extract<Item, { type: "tool" }>; cwd: string; live: boolean; onDiff: () => void; noDiff?: boolean }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const result = item.result;
     // Only files of the task show in its diff.
-    const inTask = !!item.file && relative(item.file, cwd) !== item.file;
+    const inTask = !noDiff && !!item.file && relative(item.file, cwd) !== item.file;
     const summary = relative(item.file ?? item.summary, cwd);
     return (
       <div>
@@ -358,20 +368,20 @@ const Tool = memo(
   (a, b) => a.item === b.item && a.cwd === b.cwd && a.live === b.live,
 );
 
-function Subagent({ agent, sub, description, covered, onBack }: { agent: Agent; sub: ChatSubagent; description: string; covered: boolean; onBack: () => void }) {
+export function Subagent({ sessionKey, read, who, cwd, sub, description, covered, onBack }: { sessionKey: string; read: Fetch; who: string; cwd: string; sub: ChatSubagent; description: string; covered: boolean; onBack: () => void }) {
   const t = useT();
-  const chat = useChat(agent.id, sub.agent, !covered);
+  const chat = useConversation(read, sessionKey, !covered);
   return (
     <Scroll follow={[chat.items]}>
       <div className="row">
         <button className="btn sm ghost" onClick={onBack}>
-          <ArrowLeft size={14} />{t.chat.backTo(agent.bot ?? agent.kind)}
+          <ArrowLeft size={14} />{t.chat.backTo(who)}
         </button>
         <span className="meta u-push">{t.chat.tools(sub.tools)} · {duration(sub.seconds)}</span>
       </div>
       <strong className="u-bold">{description}</strong>
       {chat.error && <span className="err">{chat.error}</span>}
-      <Items items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={!sub.finished} onDiff={() => {}} onOpen={() => {}} />
+      <Items items={chat.items} subagents={chat.subagents} cwd={cwd} live={!sub.finished} onDiff={() => {}} onOpen={() => {}} />
     </Scroll>
   );
 }

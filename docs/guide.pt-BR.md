@@ -7,6 +7,7 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 ## Recursos
 
 - **Quadro:** Cartões em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Um coordenador e seus workers dividem um cartão, assim como os agentes de uma disputa.
+- **Sua vez:** Uma fila com tudo que espera por você: primeiro os agentes que perguntam algo, o que espera há mais tempo na frente, depois as mudanças prontas para revisar. Responda, comente ou faça o merge e ela passa ao próximo item; pular não marca nada como visto.
 - **Orquestração:** Um canvas com cada agente principal ligado aos que ele iniciou, e o chat deles ao lado.
 - **Agentes:** Claude Code, Codex e um terminal comum, cada um na pasta do projeto ou numa worktree do git própria.
 - **Terminais de projeto:** Shells na raiz de um projeto, separados das tarefas dele.
@@ -43,6 +44,8 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 ### Novas tarefas
 
 - Numa tarefa nova, o agente, o modelo, o esforço, o modo e o branch base são listas abaixo do prompt. A worktree parte do branch principal do repositório (o que `origin/HEAD` aponta, senão `main` ou `master`), seja qual for o branch em uso; branches já mesclados, apagados no remoto ou parados há 30 dias ficam em “older branches”. Você pode digitar o nome do branch novo; se deixar vazio, o CLI da própria tarefa o nomeia a partir do prompt (como `fix/login-redirect`, usando o Haiku no Claude Code) e, se isso falhar, o nome é feito das palavras-chave da primeira linha.
+- Cada projeto lembra o último agente ou bot, modelo, esforço, modo e a escolha de worktree. “Criar e continuar” (`Ctrl Shift Enter`, `Cmd` no macOS) cria a tarefa e deixa o diálogo aberto para a próxima.
+- “Modelos” insere no cursor um texto que você salvou, e salva o que você escreveu como modelo, para aquele projeto ou para todos. Renomeie, edite e exclua em Settings.
 - As listas de modelos, na tarefa nova e em Settings, vêm da CLI instalada (`codex debug models`, e um pedido `list_models` ao Claude Code, que não gasta um turno da API), com uma lista embutida para quando não dá para perguntar. Dá para digitar um nome quando a busca não encontra nada.
 - "From an issue" preenche o prompt com uma issue aberta do projeto (pelo `gh`), nomeia o branch `issue-<n>-<título>` e faz o pull request fechá-la.
 - Arquivos soltos no prompt de uma tarefa nova ou no terminal de um agente viram caminhos escritos ali; uma imagem colada é salva antes em `attachments/`, na pasta de dados. No terminal de um agente, `Ctrl V` cola; um terminal comum deixa essa tecla para o programa que roda nele, então cole com `Ctrl Shift V`. O Claude pode pedir permissão antes de ler um arquivo fora da pasta da tarefa.
@@ -51,15 +54,31 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 
 - Os estados dos agentes vêm dos hooks do próprio agente, passados por `--settings` (Claude) ou `-c` (Codex), então a sua configuração de usuário nunca é alterada.
 - Os pedidos de permissão e as perguntas do Claude podem ser respondidos no cartão ou na tela do agente, e o diálogo do terminal continua funcionando. Na tela do agente, “Deny with a note…” e “Answer with a note…” devolvem um texto seu.
+- Quando o Claude apresenta um plano, ele aparece como texto na tela do agente, no chat e na fila: **Aprovar**, **Pedir mudanças** (dizendo o que mudar; uma mensagem no chat faz o mesmo) ou **Responder no terminal** para as outras opções dele. O cartão só oferece Aprovar quando o plano inteiro cabe. Um plano aprovado no Orpheus continua com aprovação manual das edições (modo de permissão `default`), qualquer que fosse o modo da tarefa antes de planejar.
 - Os pedidos de permissão do Codex também podem ser respondidos ali. O Codex só mostra o diálogo dele depois de "Answer in terminal". Terminais comuns só são respondidos no terminal.
 - Uma conversa encerrada pode ser retomada pelo cartão.
 
+### O quadro, a barra lateral e a busca
+
+- Os cartões em Working e Idle são curtos: título, última atividade e uma linha com o agente, o projeto e o tempo. Uma pergunta, um limite do plano, um setup que falhou, um contexto cheio, Resume ou um worker que precisa de você sempre aparecem. "Comfortable", no topo do quadro, mostra todos os cartões inteiros.
+- Idle se recolhe numa faixa estreita; clique para abrir. Numa janela estreita demais para quatro colunas, ela começa recolhida.
+- Um cartão concluído oferece "Review diff" quando há mudanças, e depois "Open PR", ou "View PR" quando o Orpheus já conhece o pull request.
+- A barra lateral guarda Office, Automations, Spend e Archived em "More". Um projeto com muitas tarefas mostra 6 delas (todas as que esperam por você, depois as em andamento, as prontas e as mais novas) e "N more" para o resto.
+- Com um agente na tela, a busca (`Ctrl K`) oferece primeiro o diff, o pull request, Pause, End e Resume dele. Ela também encontra as sessões abertas fora do Orpheus.
+
 ### A tela do agente
 
-- A tela do agente é o terminal: você escreve no prompt do próprio agente (uma tarefa do Claude também pode ser vista como chat, abaixo). Uma barra lateral à direita tem as abas Info, Diff e PR. Arraste a borda para redimensioná-la (o diff guarda uma largura própria), “Expand” dá ao diff a tela inteira, e numa janela com menos de uns 1100 px a barra abre por cima do terminal. Uma tarefa de terminal comum só tem Info.
-- Uma tarefa do Claude tem um alternador "Chat | Terminal", lembrado para todas; o padrão é o terminal. O chat é a mesma sessão: é lido da transcrição do Claude e o que você envia é digitado no terminal, então as respostas chegam inteiras, não palavra por palavra. Cada ferramenta ocupa uma linha (clique para ver a saída), as edições levam à aba Diff, os subagentes abrem à parte, e permissões e perguntas são respondidas ali. Login, confiança na pasta, aprovação de plano, perguntas múltiplas e menus continuam no terminal; o chat avisa quando está esperando lá. Uma mensagem enviada enquanto o Claude trabalha fica na fila do próprio Claude, e Stop (`Esc`) interrompe o turno. Uma tarefa encerrada mantém a conversa inteira, mesmo depois de o daemon reiniciar, e enviar uma mensagem a retoma; abrir a tarefa nunca retoma.
+- A tela do agente é o terminal: você escreve no prompt do próprio agente (uma tarefa do Claude Code, do OpenCode ou do Antigravity também pode ser vista como chat, abaixo). Uma barra lateral à direita tem as abas Info, Diff e PR. Arraste a borda para redimensioná-la (o diff guarda uma largura própria), “Expand” dá ao diff a tela inteira, e numa janela com menos de uns 1100 px a barra abre por cima do terminal. Uma tarefa de terminal comum só tem Info.
+- Uma tarefa do Claude Code, do OpenCode ou do Antigravity tem um alternador "Chat | Terminal", lembrado para todas; o padrão é o terminal. O chat é a mesma sessão: é lido do registro da conversa do próprio agente e o que você envia é digitado no terminal, então as respostas chegam inteiras, não palavra por palavra. Cada ferramenta ocupa uma linha (clique para ver a saída), as edições levam à aba Diff, os subagentes abrem à parte, e permissões e perguntas são respondidas ali. Login, confiança na pasta, perguntas múltiplas e menus continuam no terminal; o chat avisa quando está esperando lá. Uma mensagem enviada enquanto o agente trabalha fica na fila do próprio agente, e Stop (`Esc`) interrompe o turno. Uma tarefa encerrada mantém a conversa inteira, mesmo depois de o daemon reiniciar, e enviar uma mensagem a retoma; abrir a tarefa nunca retoma.
+- Digitar `/` no começo de uma mensagem do chat abre um menu de comandos (e, no Claude, as skills dele): setas para mover, `Enter` ou `Tab` para completar, `Esc` para fechar. Comandos que abrem um diálogo ficam para o terminal.
 - Para editar na mão, a tarefa tem **Open in editor** (a seta escolhe outro editor; em Settings, Editor você define o comando, como `zed` ou `code -n`) e uma visão **Editor** ao lado de Chat e Terminal. A visão Editor é o VS Code (code-server) rodando no seu computador, na pasta da tarefa; na primeira vez ele é baixado na página Editor das Settings (uns 220 MB, conferido contra um checksum fixo). Ele escuta só em `127.0.0.1`, mantém até 3 tarefas abertas ao mesmo tempo e compartilha configurações e extensões entre elas. O agente e você editam os mesmos arquivos no disco, então o Diff e o pull request veem os dois; enquanto o agente trabalha, a visão Editor avisa e oferece Pause.
 - A aba Info mostra a pasta, o branch e o gasto da tarefa, o coordenador, os workers e as mensagens entre bots, além dos arquivos de memória, do contexto em uso, das regras, skills, servidores MCP e hooks que moldam o agente. Ela só os lê, e nunca mostra argumentos, variáveis de ambiente ou cabeçalhos de MCP. Skills, servidores e hooks que vêm de plugins não são listados.
+
+### Sessões abertas fora do Orpheus
+
+Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segundos: em Sessions (Sessões) na barra lateral, abaixo dos projetos, com um ponto de trabalhando ou parada e a pasta dela. Ali, Outside Orpheus (Fora do Orpheus) abre a lista inteira, que também tem as sessões encerradas nos últimos 7 dias, inclusive as de pastas que não são projetos. Abrir uma mostra a conversa, somente para leitura.
+
+"Continuar aqui" transforma uma sessão encerrada em tarefa e a retoma na mesma pasta, sem worktree. Numa sessão ainda aberta o botão é "Continuar uma cópia aqui": ele bifurca a conversa, então a original segue sozinha, e as duas editam a mesma pasta. O Orpheus lê os arquivos que o Claude Code guarda em `~/.claude` (ou `CLAUDE_CONFIG_DIR`). Sessões de outros agentes não são listadas.
 
 ### Terminais de projeto
 
@@ -77,11 +96,12 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 ### Coordenadores e disputas
 
 - Um coordenador (“Coordinate” numa tarefa nova) divide a tarefa entre agentes workers com `orpheus worker` e encerra o turno. Cada worker reporta uma vez com `orpheus worker done`, o que acorda o coordenador; um worker que sai, fica calado, espera 10 minutos por uma resposta ou passa 30 minutos sem imprimir nada no meio do turno também o acorda (os dois tempos podem ser mudados em Settings). Os workers usam a pasta dele ou ganham um branch próprio, no máximo 4 ao mesmo tempo (2 economizando tokens).
+- Quando você tem bots, “Coordinate” os lista como a equipe da tarefa, todos marcados. O coordenador recebe os nomes e as funções, escolhe pela função e não consegue iniciar um bot que você desmarcou; agentes comuns são sempre permitidos. “Coordenar com este bot”, num bot, abre uma tarefa nova com ele como coordenador.
 - Uma disputa dá a mesma tarefa a 2 a 4 agentes (2 economizando tokens), cada um no seu branch `race/`. Escolher um para e arquiva os outros e remove as worktrees deles; os branches ficam.
 
 ### A tela Orchestration
 
-- Ela desenha cada coordenador com seus workers, e cada bot com as sessões que abriu ao mandar mensagem para outro bot, da esquerda para a direita. Linha contínua é um worker; tracejada, uma mensagem ou passagem de trabalho. Agentes sem ligação ficam só no quadro.
+- Ela desenha cada coordenador com seus workers, e cada bot com as sessões que abriu ao mandar mensagem para outro bot, de cima para baixo: o agente principal em cima, os workers embaixo. Quando eles conversam, uma etiqueta percorre a linha de quem envia até quem recebe: tarefa, pergunta, resposta ou relatório (verde, ou vermelho quando algo deu errado). Linha contínua é um worker; tracejada, uma mensagem ou passagem de trabalho. Agentes sem ligação ficam só no quadro.
 - Arraste o fundo para se mover e use a roda do mouse para o zoom. Os cartões também podem ser arrastados e ficam onde você os deixar; os botões no canto controlam o zoom, mostram tudo ou devolvem ao lugar os cartões movidos.
 - Clique num cartão para abrir o agente numa barra lateral, sem sair do canvas: o chat do Claude, com um botão para o terminal dele, ou o terminal dos outros agentes. Enquanto o terminal aparece ali, ele fica com a largura da barra lateral. `Esc` fecha a barra, menos enquanto você digita.
 
@@ -94,6 +114,7 @@ As automações rodam um prompt num horário (de hora em hora, diário, dias út
 - O gasto é lido das transcrições no fim de cada turno, subagentes incluídos. Os valores são estimativas pelos preços de tabela, que você pode mudar em Settings; uma assinatura não é cobrada por token.
 - "Plan limits", na tela Spend, mostra quanto dos limites dos planos do Claude e do Codex foi usado e quando cada janela reinicia, com um aviso a partir de 80% ali e na barra lateral; em 100%, os cartões dos agentes parados dizem quando. Os números são os que os agentes recebem junto das respostas: o Claude Code os entrega a uma status line que o Orpheus configura (planos Pro e Max do claude.ai; a sua continua rodando e é a que aparece), e o Codex os escreve nas transcrições, lidas no fim de cada turno. Nenhuma credencial é lida.
 - "Save tokens" (por tarefa, ou como padrão em Settings) escolhe um modelo e um esforço mais baratos, pede respostas curtas e limita as mensagens entre bots. Ligado como padrão, menos agentes podem rodar ao mesmo tempo. A tela Spend pode filtrar para comparar os dois.
+- Um cartão do Claude com o contexto em 70% ou mais tem o botão "Compact" enquanto o agente está livre. Em Settings, Token saving há mais duas opções, desligadas por padrão: **Compact by itself at** 70, 80 ou 90% manda `/compact` a um agente Claude livre, uma vez a cada vez que ele passa do limite; **Warn when a task spends over** um valor em dólares avisa uma vez, anota no cartão e para os reenvios automáticos do `check` e do Auto-fix CI daquela tarefa até você mandar uma mensagem.
 
 ## Bots e mensagens
 
@@ -113,10 +134,15 @@ orpheus ls
 |---|---|
 | `Ctrl N` | nova tarefa |
 | `Ctrl K` | buscar |
-| `Alt N` | ir para o agente que espera há mais tempo |
+| `Alt N` | abrir a Sua vez; de novo vai ao próximo item |
 | `Alt B` | quadro |
 | `Alt A` | automações |
 | `Ctrl Shift B` | mostrar ou esconder a barra lateral do agente |
+| `Alt Shift Y` | permitir o pedido de permissão que está na tela |
+| `Alt Shift N` | negar o pedido |
+| `Alt Shift J` | pular para o próximo item da Sua vez |
+| `j` / `k` | próximo arquivo do diff, ou o anterior |
+| `v` | marcar o arquivo como visto e ir ao próximo não visto |
 
 Eles podem ser mudados em Settings.
 
@@ -140,9 +166,22 @@ Um `.orpheus.toml` na raiz do projeto prepara cada worktree nova. Os comandos de
 ```toml
 setup = "npm install"
 archive = "docker compose down"
+check = "npm test"
 shared = ["node_modules"]
 copy = [".env"]
 ```
+
+#### `check`: roda ao fim de cada turno
+
+`check` precisa da mesma aprovação que o `setup`, e também vale para tarefas sem worktree. Ele é sempre lido do checkout principal do projeto, nunca de uma worktree, e roda na pasta do agente. Um comando não aprovado ou alterado não roda; o cartão diz que precisa de aprovação.
+
+- Roda quando o turno de um agente termina (não em terminais comuns), se o diff for diferente do último conferido. É encerrado, com tudo o que iniciou, depois de 10 minutos, ou quando a tarefa é encerrada ou arquivada ou o daemon para. Roda um por vez em cada pasta.
+- Não roda enquanto o agente tem workers trabalhando ou espera outro agente, nem para um worker que divide a pasta do coordenador.
+- Se falhar, o fim da saída (últimos 4 KB) vai para o agente, no máximo **3 rodadas** seguidas; depois o cartão mostra “Check failed”. Um check que passa, ou uma mensagem sua, zera a contagem. Estouro de tempo só é mostrado.
+- O resultado é descartado se o agente voltar a trabalhar ou o diff mudar enquanto ele roda; por isso o check não deve alterar arquivos que o git enxerga.
+- O relatório de um worker com branch próprio fica retido até o check terminar; o coordenador recebe um relatório só, com uma linha sobre o resultado.
+
+O resultado aparece no cartão, na fila, na tela da tarefa (com “Run the check again”) e na janela de merge, onde avisa sem bloquear. A notificação de “terminou” espera por ele.
 
 ## Solução de problemas
 
@@ -165,7 +204,7 @@ O Codex só roda os hooks em que você confiou. Confie nos hooks do Orpheus quan
 - Arquivar uma tarefa com worktree para o agente antes no Windows, porque o Windows não apaga uma pasta em que um processo está trabalhando.
 - O app de macOS não é assinado pela Apple, então precisa ser liberado à mão na primeira vez.
 - Os agentes não sobrevivem a um reinício do computador (as conversas podem ser retomadas).
-- Claude Code e Codex são os únicos agentes suportados.
+- Claude Code, Codex, OpenCode e Antigravity são os agentes suportados; o Codex não tem visão de chat, e o OpenCode usa o modelo da própria configuração.
 - Não há app para celular.
 
 Veja o [roadmap](../ROADMAP.md) (em inglês).

@@ -1,14 +1,15 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
+import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, FileText, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ToolsStatus } from "../components/ToolsStatus";
-import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings } from "../lib/ipc";
+import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings, type Template } from "../lib/ipc";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { useProjectName } from "../lib/useProjectName";
 import { KINDS } from "../store/board";
 import { effortsFor } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
@@ -22,6 +23,7 @@ type Page = { id: PageId; icon: LucideIcon; soon?: boolean };
 const PAGES: Page[] = [
   { id: "agents", icon: Bot },
   { id: "accounts", icon: UserRound, soon: true },
+  { id: "templates", icon: FileText },
   { id: "saving", icon: MinusCircle },
   { id: "autofix", icon: Wrench },
   { id: "workers", icon: Clock },
@@ -35,7 +37,7 @@ const PAGES: Page[] = [
 
 const GROUPS: [keyof Copy["settings"]["groups"], PageId[]][] = [
   ["agents", ["agents", "accounts"]],
-  ["tasks", ["saving", "autofix", "workers", "worktrees", "editor"]],
+  ["tasks", ["templates", "saving", "autofix", "workers", "worktrees", "editor"]],
   ["app", ["language", "notifications", "shortcuts", "prices"]],
 ];
 
@@ -51,6 +53,9 @@ function indexOf(t: Copy): Row[] {
     row("claude-effort", "agents"),
     row("codex-model", "agents"),
     row("codex-effort", "agents"),
+    row("antigravity-model", "agents"),
+    row("antigravity-effort", "agents"),
+    row("templates", "templates"),
     row("saving-default", "saving"),
     row("saving-brief", "saving"),
     row("cheap-explore", "saving"),
@@ -58,8 +63,12 @@ function indexOf(t: Copy): Row[] {
     row("saving-claude-effort", "saving"),
     row("saving-codex-model", "saving"),
     row("saving-codex-effort", "saving"),
+    row("saving-antigravity-model", "saving"),
+    row("saving-antigravity-effort", "saving"),
     row("saving-messages", "saving"),
     row("saving-agents", "saving"),
+    row("compact-at", "saving"),
+    row("spend-warning", "saving"),
     row("autofix-default", "autofix"),
     row("autofix-minutes", "autofix"),
     row("workers-waiting", "workers"),
@@ -264,7 +273,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               ))}
             </Item>
           </Card>
-          {(["claude", "codex"] as const).map((kind) => (
+          {(["claude", "codex", "antigravity"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings} save={save} hit={hit} prefix="" />
           ))}
           <Group title={t.tools.title}>
@@ -275,11 +284,12 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
             </Card>
           </Group>
           <Soon title={s.moreAgents}>
-            <SoonRow title="Antigravity" desc={s.nextAgents} tag="roadmap 9" />
             <SoonRow title={s.ownAgent} desc={s.ownAgentDesc} tag="roadmap 9" />
           </Soon>
         </>
       );
+    case "templates":
+      return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":
       return (
         <>
@@ -314,13 +324,23 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               <Toggle label={s.cheapExplore} on={settings.cheap_explore} onClick={() => save({ cheap_explore: !settings.cheap_explore })} />
             </Item>
           </Card>
-          {(["claude", "codex"] as const).map((kind) => (
+          {(["claude", "codex", "antigravity"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings.saving} save={savingSave} hit={hit} prefix="saving-" note={s.whenSaving} />
           ))}
           <Group title={s.limits}>
             <Card>
               <Limit id="saving-messages" hit={hit} label={s.messagesPerChat} desc={s.messagesPerChatDesc} value={settings.saving.max_thread_messages} min={2} save={(n) => savingSave({ max_thread_messages: n })} />
               <Limit id="saving-agents" hit={hit} label={s.runningAgents} desc={s.runningAgentsDesc} value={settings.saving.max_live_agents} min={1} save={(n) => savingSave({ max_live_agents: n })} />
+            </Card>
+          </Group>
+          <Group title={s.contextAndSpend}>
+            <Card>
+              <Item id="compact-at" hit={hit} title={s.compactAt} desc={s.compactAtDesc}>
+                {[null, 70, 80, 90].map((v) => (
+                  <Option key={v ?? 0} on={(settings.compact_at ?? null) === v} onClick={() => save({ compact_at: v })}>{v === null ? s.off : `${v}%`}</Option>
+                ))}
+              </Item>
+              <SpendWarning hit={hit} value={settings.spend_warning ?? null} save={(n) => save({ spend_warning: n })} />
             </Card>
           </Group>
         </>
@@ -415,6 +435,71 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
 }
 
 const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+
+function Templates({ settings, save, hit }: Ctx) {
+  const t = useT();
+  const s = t.settings;
+  const projects = useApp((state) => state.projects);
+  const projectName = useProjectName();
+  const [removing, setRemoving] = useState<number>();
+  const templates = settings.templates ?? [];
+  // Read when the change is made: a field saves as it is left.
+  const current = () => useApp.getState().settings.templates ?? [];
+  const change = (at: number, next: Partial<Template>) => save({ templates: current().map((x, i) => (i === at ? { ...x, ...next } : x)) });
+  return (
+    <>
+      <Card>
+        <Item id="templates" hit={hit} title={s.templatesTitle} desc={templates.length ? s.templatesDesc : s.noTemplates} />
+        {templates.map((template, i) => (
+          <div key={JSON.stringify([i, template])} className="setitem">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                <input
+                  aria-label={t.newTask.templateName}
+                  className="field u-grow"
+                  defaultValue={template.name}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (!name) e.target.value = template.name;
+                    else if (name !== template.name) void change(i, { name });
+                  }}
+                />
+                <select aria-label={s.templateScope} className="field" value={template.project ?? ""} onChange={(e) => void change(i, { project: e.target.value || null })}>
+                  <option value="">{t.newTask.everyProject}</option>
+                  {[...new Set([...projects, ...(template.project ? [template.project] : [])])].map((p) => (
+                    <option key={p} value={p}>{projectName(p)}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn sm ghost" onClick={() => setRemoving(i)}>{t.common.delete}</button>
+              </div>
+              <textarea
+                aria-label={s.templateText(template.name)}
+                className="field"
+                rows={3}
+                style={{ height: "auto", padding: "8px 12px", resize: "vertical" }}
+                defaultValue={template.text}
+                onBlur={(e) => {
+                  const text = e.target.value;
+                  if (!text.trim()) e.target.value = template.text;
+                  else if (text !== template.text) void change(i, { text });
+                }}
+              />
+            </div>
+          </div>
+        ))}
+      </Card>
+      {removing !== undefined && templates[removing] && (
+        <ConfirmDialog
+          title={s.deleteTemplate(templates[removing].name)}
+          hint={t.agent.cantUndo}
+          action={t.common.delete}
+          onClose={() => setRemoving(undefined)}
+          onConfirm={() => (setRemoving(undefined), void save({ templates: current().filter((_, i) => i !== removing) }))}
+        />
+      )}
+    </>
+  );
+}
 
 function EditorPage({ settings, save, hit }: Ctx) {
   const t = useT();
@@ -583,10 +668,10 @@ function SoonRow({ title, desc, tag }: { title: string; desc?: string; tag: stri
   );
 }
 
-function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex"; settings: Pick<Settings, "claude" | "codex">; save: Save; hit: string | null; prefix: string; note?: string }) {
+function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex" | "antigravity"; settings: Partial<Pick<Settings, "claude" | "codex" | "antigravity">>; save: Save; hit: string | null; prefix: string; note?: string }) {
   const t = useT();
-  const current = settings[kind];
-  const name = kind === "claude" ? "Claude Code" : "Codex";
+  const current = settings[kind] ?? { model: null, effort: null };
+  const name = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" }[kind];
   const catalog = useCatalog(kind);
   const levels = effortsFor(catalog, kind, current.model ?? "");
   // A saved level stays in sight even if the model doesn't list it.
@@ -628,6 +713,24 @@ function Limit({ id, hit, label, desc, value, min, save }: { id: string; hit: st
   return (
     <Item id={id} hit={hit} title={label} desc={desc}>
       <input aria-label={label} className="field mono" style={{ width: 92 }} type="number" min={min} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+    </Item>
+  );
+}
+
+/** An amount in dollars; empty or zero turns the warning off. */
+function SpendWarning({ hit, value, save }: { hit: string | null; value: number | null; save: (n: number | null) => Promise<unknown> }) {
+  const s = useT().settings;
+  const shown = value === null ? "" : String(value);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
+  const commit = () => {
+    const n = Number(text);
+    if (!Number.isFinite(n) || n < 0) return setText(shown);
+    if ((n || null) !== value) void save(n || null);
+  };
+  return (
+    <Item id="spend-warning" hit={hit} title={s.spendWarning} desc={s.spendWarningDesc}>
+      <input aria-label={s.spendWarning} className="field mono" style={{ width: 92 }} type="number" min={0} step="any" placeholder={s.off} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
     </Item>
   );
 }
@@ -763,7 +866,7 @@ function Shortcut({ action, label, custom, save, hit }: { action: Action; label:
         onBlur={() => (setRecording(false), setProblem(""))}
         onKeyDown={record}
       >
-        {recording ? t.settings.pressKeys : combos[action]}
+        {recording ? t.settings.pressKeys : combos[action] || "—"}
       </button>
     </Item>
   );

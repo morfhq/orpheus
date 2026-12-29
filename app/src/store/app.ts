@@ -1,14 +1,16 @@
 import { create } from "zustand";
 import { setLanguage, t } from "../i18n";
-import { api, type Bot, type Catalog, type HubEvent, type ProjectTerminal, type Settings } from "../lib/ipc";
-import { type Comment, type Data, longestWaiting, reduce, sameLine } from "./board";
+import { api, type Bot, type Catalog, type ExternalSession, type HubEvent, type ProjectTerminal, type Settings } from "../lib/ipc";
+import { type Comment, type Data, reduce, sameLine } from "./board";
+import { goNext } from "./queueState";
 import type { MenuItem } from "../lib/menu";
 import { type ChatBox, EMPTY_BOX } from "./chat";
 import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
 
-export type View = { name: "board" } | { name: "agent"; id: string; tab?: "diff" } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" };
+export type View = { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" } | { name: "sessions" } | { name: "session"; session: ExternalSession };
+type Tab = "diff" | "pr";
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
@@ -23,11 +25,21 @@ interface AppState extends Data {
   reviews: Record<string, Comment[]>;
   /** Writes, replaces or (with blank text) removes the comment of a line. */
   comment: (id: string, comment: Comment) => void;
+  /** Files marked as viewed in each agent's diff, with the patch text seen. */
+  viewed: Record<string, Record<string, string>>;
+  setViewed: (id: string, files: Record<string, string>) => void;
   /** What is being written and not yet seen in each agent's chat. */
   chats: Record<string, ChatBox>;
   editChat: (id: string, change: (box: ChatBox) => Partial<ChatBox>) => void;
+  /** Which agents have an open pull request, as far as the app has seen. */
+  prs: Record<string, boolean>;
+  notePr: (id: string, open: boolean) => void;
+  /** The agent whose pull request is being written from the board. */
+  proposing: string | null;
   view: View;
   modal: Modal;
+  /** The bot New task opens with to coordinate, when asked from the bot. */
+  newTaskBot: string | null;
   /** The context menu being shown, and where. */
   menu: { x: number; y: number; items: MenuItem[] } | null;
   /** A question to confirm before something that can't be undone. */
@@ -55,16 +67,19 @@ const DEFAULT_SETTINGS: Settings = {
   default_agent: "claude",
   claude: { model: null, effort: null },
   codex: { model: null, effort: null },
+  opencode: { model: null, effort: null },
+  antigravity: { model: null, effort: null },
   notifications: { needs_you: true, done: false },
   shortcuts: {},
   worktrees_dir: null,
   editor: { open_command: null, server_path: null },
   cheap_explore: true,
   project_names: {},
+  templates: [],
   prices: {},
   auto_fix: { enabled: false, minutes: 3 },
   workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
-  saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: "gpt-6-luna", effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
+  saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: "gpt-6-luna", effort: "low" }, opencode: { model: null, effort: null }, antigravity: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
 };
 
 /** The screen of a terminal that is gone gives way to the board. */
@@ -79,6 +94,7 @@ export const useApp = create<AppState>((set, get) => ({
   messages: [],
   usage: [],
   terminals: [],
+  sessions: [],
   loaded: false,
   projects: [],
   bots: [],
@@ -102,14 +118,20 @@ export const useApp = create<AppState>((set, get) => ({
       const others = (s.reviews[id] ?? []).filter((c) => !sameLine(c, comment));
       return { reviews: { ...s.reviews, [id]: comment.text.trim() ? [...others, comment] : others } };
     }),
+  viewed: {},
+  setViewed: (id, files) => set((s) => ({ viewed: { ...s.viewed, [id]: files } })),
   chats: {},
   editChat: (id, change) =>
     set((s) => {
       const box = s.chats[id] ?? EMPTY_BOX;
       return { chats: { ...s.chats, [id]: { ...box, ...change(box) } } };
     }),
+  prs: {},
+  notePr: (id, open) => set((s) => (s.prs[id] === open ? s : { prs: { ...s.prs, [id]: open } })),
+  proposing: null,
   view: { name: "board" },
   modal: null,
+  newTaskBot: null,
   menu: null,
   ask: null,
   renaming: null,
@@ -125,12 +147,12 @@ export const useApp = create<AppState>((set, get) => ({
     // Leaving a finished agent counts as "seen".
     const left = agentLeft(get().view, view);
     if (left) void api.markSeen(left);
-    set({ view, modal: null, menu: null });
+    set({ view, modal: null, menu: null, proposing: null });
   },
   jumpOldest: () => {
-    const next = longestWaiting(Object.values(get().agents));
-    if (next) get().open({ name: "agent", id: next.id });
-    else get().toast({ text: t().app.nobodyWaiting });
+    // Pressed again in the queue, it goes to the next item.
+    if (get().view.name === "queue") goNext();
+    else get().open({ name: "queue" });
   },
   openTerminal: (project) =>
     api
@@ -143,7 +165,7 @@ export const useApp = create<AppState>((set, get) => ({
       .catch((e) => get().fail(e, t().terminal.openFailed)),
   closeTerminal: (id) => api.closeTerminal(id).catch((e) => get().fail(e, t().terminal.closeFailed)),
   refresh: async () => {
-    const [agents, messages, projects, bots, settings, usage, terminals] = await Promise.all([
+    const [agents, messages, projects, bots, settings, usage, terminals, sessions] = await Promise.all([
       api.agents(),
       api.messages(),
       api.projects(),
@@ -152,6 +174,7 @@ export const useApp = create<AppState>((set, get) => ({
       // A daemon from before the update doesn't know these methods.
       api.usage().catch(() => []),
       api.terminals().catch(() => []),
+      api.sessions().catch(() => []),
     ]);
     set((s) => ({
       agents: Object.fromEntries(agents.map((a) => [a.id, a])),
@@ -161,6 +184,7 @@ export const useApp = create<AppState>((set, get) => ({
       settings,
       usage,
       terminals,
+      sessions,
       view: standing(s.view, terminals),
       loaded: true,
     }));

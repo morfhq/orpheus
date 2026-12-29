@@ -20,11 +20,14 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 
 ## Num relance
 
-- **Veja quem precisa de você:** Os cartões se dividem em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Responda pedidos de permissão e perguntas no próprio cartão, ou vá direto ao agente que espera há mais tempo.
+- **Veja quem precisa de você:** Os cartões se dividem em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Responda pedidos de permissão, perguntas e planos do Claude no próprio cartão, ou passe por tudo que espera por você, um item depois do outro, pelo teclado.
+- **Um quadro que continua legível:** Cartões curtos para o que está rodando ou parado, uma coluna Idle que se recolhe, e o próximo passo (revisar o diff, abrir ou ver o PR) nos cartões prontos.
 - **Um branch por tarefa:** Dê a cada tarefa a sua worktree do git, preparada pelo `.orpheus.toml` do projeto, e comece de um prompt ou de uma issue do GitHub.
+- **Conferido a cada turno:** Defina `check = "npm test"` no `.orpheus.toml`; a falha volta para o agente, até 3 vezes.
 - **Revise e entregue:** Comente no diff, abra um pull request, devolva ao agente os checks que falharam e os comentários da revisão, depois aprove e faça o merge.
-- **Chat ou terminal:** Leia uma tarefa do Claude como conversa ou como terminal, na mesma sessão; uma tarefa encerrada mantém o histórico.
-- **Agentes que trabalham juntos:** Crie bots com instruções e memória próprias, deixe um coordenador dividir a tarefa entre workers, ou ponha de 2 a 4 agentes para disputar a mesma tarefa.
+- **Chat ou terminal:** Leia uma tarefa do Claude Code, do OpenCode ou do Antigravity como conversa ou como terminal, na mesma sessão; uma tarefa encerrada mantém o histórico. Digite `/` para ver comandos e skills.
+- **Sessões de fora:** As sessões do Claude Code abertas em outros terminais aparecem, podem ser lidas e continuadas no Orpheus.
+- **Agentes que trabalham juntos:** Crie bots com instruções e memória próprias, deixe um coordenador dividir a tarefa entre workers ou uma equipe dos seus bots, ou ponha de 2 a 4 agentes para disputar a mesma tarefa.
 - **Rode sem ficar olhando:** Agende prompts como automações e deixe o Auto-fix CI mandar as falhas novas para o agente.
 - **Saiba quanto gasta:** Gasto estimado por tarefa, bot e projeto, os limites do seu plano do Claude e do Codex, e um modo que economiza tokens.
 

@@ -1,18 +1,19 @@
 //! Owns the state: live agents, terminals, delivery queues and projects.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::agent::{Agent, AgentKind, AgentState, IssueRef, Outcome, Report, Setup};
+use crate::agent::{Agent, AgentKind, AgentState, CheckState, IssueRef, Outcome, Report, Setup};
 use crate::ai_info::{self, AgentInfo, Homes};
 use crate::bots::{self, Bot, BotSpec};
 use crate::chat::{self, Chat, Cursor};
+use crate::external::Session;
 use crate::github::{self, Issue, Logged, Outcome as CheckOutcome, PrStatus};
 use crate::launch::{self, Launch, Programs, Worker};
 use crate::merge::{self, MergePlan, Method, PrDraft};
@@ -31,10 +32,14 @@ use crate::{git_diff, naming, now_ms, worktree};
 /// Guards against bots that keep replying to each other forever.
 mod auto_fix;
 mod automations;
+mod check;
+mod context;
+mod sessions;
 mod terminals;
 mod workers;
 
 pub use automations::Scheduled;
+use context::COMPACT;
 use terminals::OpenTerminal;
 pub use terminals::ProjectTerminal;
 pub use workers::WorkerRequest;
@@ -58,18 +63,38 @@ pub struct Config {
     /// Executable and arguments that implement the `orpheus` CLI.
     pub cli_command: Vec<String>,
     pub programs: Programs,
+    /// Where Claude Code keeps its sessions.
+    pub claude_home: PathBuf,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HubEvent {
-    Agent { agent: Box<Agent> },
-    Removed { id: String },
-    Message { message: Box<Message> },
-    Settings { settings: Box<Settings> },
-    Usage { usage: Vec<Usage> },
-    TerminalOpened { terminal: ProjectTerminal },
-    TerminalClosed { id: String },
+    Agent {
+        agent: Box<Agent>,
+    },
+    Removed {
+        id: String,
+    },
+    Message {
+        message: Box<Message>,
+    },
+    Settings {
+        settings: Box<Settings>,
+    },
+    Usage {
+        usage: Vec<Usage>,
+    },
+    TerminalOpened {
+        terminal: ProjectTerminal,
+    },
+    TerminalClosed {
+        id: String,
+    },
+    /// The Claude Code sessions open outside Orpheus.
+    Sessions {
+        sessions: Vec<Session>,
+    },
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -106,6 +131,11 @@ pub struct CreateAgent {
     /// Splits the task between workers.
     #[serde(default)]
     pub coordinator: bool,
+    /// The bots a coordinator may use; see [`Agent`].
+    #[serde(default)]
+    pub team: Vec<String>,
+    #[serde(default)]
+    pub no_bots: bool,
     /// Set for workers only.
     #[serde(skip)]
     pub parent: Option<String>,
@@ -227,6 +257,10 @@ struct Inner {
     live: HashMap<String, Live>,
     queues: HashMap<String, VecDeque<Message>>,
     pending: HashMap<String, Vec<Pending>>,
+    /// Checks under way, by agent: set to stop one.
+    checks: HashMap<String, check::Pending>,
+    /// Agents that are compacting: the end of that is not the end of a turn.
+    compacting: HashSet<String>,
 }
 
 /// A hook on hold, waiting for the user's decision.
@@ -254,6 +288,9 @@ pub struct Hub {
     models: Mutex<HashMap<AgentKind, Catalog>>,
     listener: OnceLock<Listener>,
     server_url: OnceLock<String>,
+    sessions: Mutex<sessions::Sessions>,
+    /// One session is brought in at a time, so none is brought in twice.
+    adopting: Mutex<()>,
     /// One automation starts at a time.
     automating: Mutex<()>,
     /// One round of auto-fix at a time.
@@ -264,6 +301,10 @@ pub struct Hub {
     activity: Mutex<HashMap<PathBuf, (u64, u32, u64)>>,
     /// Set on shutdown: agents that exit then are not reported.
     closing: AtomicBool,
+    /// One check at a time in each folder.
+    checking: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// Milliseconds a check may take.
+    check_limit: AtomicU64,
 }
 
 impl Hub {
@@ -276,6 +317,15 @@ impl Hub {
 
         let mut inner = Inner::default();
         for mut agent in store.agents()? {
+            // A check that was under way ended with the daemon.
+            if agent
+                .check
+                .as_ref()
+                .is_some_and(|c| c.state == CheckState::Running)
+            {
+                agent.check = None;
+                store.save_agent(&agent)?;
+            }
             // The processes died along with the previous app.
             if agent.state != AgentState::Exited {
                 agent.state = AgentState::Exited;
@@ -289,6 +339,7 @@ impl Hub {
         }
 
         let settings = Settings::load(&config.data_dir);
+        let config_home = config.claude_home.clone();
         let hub = Arc::new(Hub {
             settings: Mutex::new(settings),
             limits: Mutex::new(Limits::load(&config.data_dir)),
@@ -301,14 +352,19 @@ impl Hub {
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
+            sessions: Mutex::new(sessions::Sessions::new(config_home)),
+            adopting: Mutex::default(),
             automating: Mutex::default(),
             fixing: Mutex::default(),
             scanning: Mutex::default(),
             activity: Mutex::default(),
             closing: AtomicBool::new(false),
+            checking: Mutex::default(),
+            check_limit: AtomicU64::new(check::LIMIT.as_millis() as u64),
         });
         let url = crate::hooks_server::serve(&hub)?;
         hub.server_url.set(url).expect("server started once");
+        hub.release_all_reports();
 
         let weak_usage = Arc::downgrade(&hub);
         std::thread::spawn(move || {
@@ -338,6 +394,7 @@ impl Hub {
                 hub.quiet_shells();
                 if tick.is_multiple_of(5) {
                     hub.refresh_diffs();
+                    hub.refresh_sessions();
                 }
                 if tick.is_multiple_of(hub.settings().auto_fix.seconds()) {
                     let hub = hub.clone();
@@ -522,7 +579,7 @@ impl Hub {
                 Some(_) => (0, true),
                 None => (0, false),
             };
-            let (entries, offset) = chat::read_opencode(&session, offset).unwrap_or_default();
+            let (entries, offset) = chat::read_opencode(&session, offset)?;
             return Ok(Chat {
                 cursor: Some(Cursor { file, offset }),
                 reset,
@@ -568,9 +625,23 @@ impl Hub {
         let Some(main) = a.transcript_path.map(PathBuf::from) else {
             return Ok(nothing);
         };
+        self.transcript_chat(&main, after, subagent)
+    }
+
+    /// The same for a Claude transcript, whoever's session it is.
+    fn transcript_chat(
+        &self,
+        main: &Path,
+        after: Option<Cursor>,
+        subagent: Option<&str>,
+    ) -> Result<Chat> {
+        let nothing = Chat {
+            reset: after.is_some(),
+            ..Chat::default()
+        };
         let path = match subagent {
-            Some(agent) => chat::subagent_transcript(&main, agent)?,
-            None => main.clone(),
+            Some(agent) => chat::subagent_transcript(main, agent)?,
+            None => main.to_path_buf(),
         };
         // A new session has not written its file yet.
         let length = match std::fs::metadata(&path) {
@@ -586,10 +657,10 @@ impl Hub {
             None => (0, false),
         };
         let (entries, offset) = chat::read(&path, offset)?;
-        let mut subagents = chat::subagents(&main);
+        let mut subagents = chat::subagents(main);
         let mut activity = self.activity.lock().unwrap();
         for sub in &mut subagents {
-            let Ok(path) = chat::subagent_transcript(&main, &sub.agent) else {
+            let Ok(path) = chat::subagent_transcript(main, &sub.agent) else {
                 continue;
             };
             let length = std::fs::metadata(&path).map_or(0, |m| m.len());
@@ -684,6 +755,8 @@ impl Hub {
             .map_or_else(|| self.config.worktrees_dir.clone(), PathBuf::from);
 
         let id = uuid::Uuid::new_v4().to_string();
+        // Only a coordinator and its workers have a team to keep to.
+        let teamed = req.coordinator || req.parent.is_some();
         let mut title = status::first_line(&req.prompt, 80);
         let mut cwd = req.cwd.clone().unwrap_or_else(|| project.clone());
         if title.is_empty() && kind == AgentKind::Shell {
@@ -771,6 +844,8 @@ impl Hub {
             race: req.race,
             parent: req.parent,
             coordinator: req.coordinator && kind != AgentKind::Shell,
+            team: if teamed { req.team } else { Vec::new() },
+            no_bots: teamed && req.no_bots,
             report: None,
             silent_stops: 0,
             context_percent: None,
@@ -784,6 +859,10 @@ impl Hub {
             auto_rounds: 0,
             auto_pr: None,
             stuck_warned: false,
+            check: None,
+            compacted: false,
+            over_spend: false,
+            spend_hold: false,
         };
         if setup.is_some() {
             agent.setup = Some(Setup::Running);
@@ -797,6 +876,7 @@ impl Hub {
             &req.prompt,
             system.as_deref(),
             None,
+            false,
             setup.as_deref(),
         )?;
         Ok(agent)
@@ -971,7 +1051,14 @@ impl Hub {
         agent.question = None;
         agent.last_message.clear();
         agent.setup = None;
-        self.spawn_process(&agent, prompt, system.as_deref(), session.as_deref(), None)?;
+        self.spawn_process(
+            &agent,
+            prompt,
+            system.as_deref(),
+            session.as_deref(),
+            false,
+            None,
+        )?;
         Ok(agent)
     }
 
@@ -982,10 +1069,16 @@ impl Hub {
         prompt: &str,
         system_prompt: Option<&str>,
         resume: Option<&str>,
+        fork: bool,
         setup: Option<&str>,
     ) -> Result<()> {
         let id = agent.id.clone();
         let kind = agent.kind;
+        // Read at every launch, so a role edited since is current.
+        let roster = agent
+            .coordinator
+            .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
+            .flatten();
         let launch = Launch {
             kind,
             agent_id: &id,
@@ -994,6 +1087,7 @@ impl Hub {
             brief: agent.saving && self.settings().saving.brief,
             cheap_explore: self.settings().cheap_explore,
             coordinator: agent.coordinator,
+            roster: roster.as_deref(),
             worker: agent.parent.as_deref().map(|coordinator| Worker {
                 coordinator,
                 own_branch: agent.worktree.is_some(),
@@ -1001,6 +1095,7 @@ impl Hub {
             model: agent.model.as_deref(),
             effort: agent.effort.as_deref(),
             resume,
+            fork,
             cli: &self.cli,
             cwd: Path::new(&agent.cwd),
             data_dir: &self.config.data_dir,
@@ -1209,6 +1304,7 @@ impl Hub {
             self.hush(&worker.id);
             self.kill_agent(&worker.id);
         }
+        self.stop_check(id);
         let (pty, setting_up) = {
             let inner = self.inner.lock().unwrap();
             (
@@ -1253,6 +1349,17 @@ impl Hub {
         if !stopped {
             stop();
         }
+        self.stop_check(id);
+        // Nothing sends it once the card is gone.
+        self.release_report(id);
+        self.update(id, |a| {
+            if a.check
+                .as_ref()
+                .is_some_and(|c| c.state == CheckState::Running)
+            {
+                a.check = None;
+            }
+        });
         {
             let mut inner = self.inner.lock().unwrap();
             inner.agents.remove(id);
@@ -1333,6 +1440,7 @@ impl Hub {
 
     pub fn shutdown(&self) {
         self.closing.store(true, Ordering::Relaxed);
+        self.stop_all_checks();
         self.end_terminals();
         let ptys: Vec<_> = {
             let inner = self.inner.lock().unwrap();
@@ -1398,13 +1506,21 @@ impl Hub {
             return Ok(());
         }
         let kind = agent.kind;
+        if data.ends_with('\r') {
+            self.user_message(id);
+        }
         // Esc or Ctrl+C interrupt the turn without firing Stop.
         if (data == "\x1b" || data == "\x03") && kind != AgentKind::Shell {
+            let mut interrupted = false;
             self.update(id, |a| {
                 if matches!(a.state, AgentState::Working | AgentState::NeedsYou) {
                     a.state = AgentState::Idle;
+                    interrupted = true;
                 }
             });
+            if interrupted {
+                self.release_report(id);
+            }
         } else if data.ends_with('\r') && kind == AgentKind::Codex && !self.hooked(id) {
             // Without trusted hooks Codex only reports the end of a turn.
             self.update(id, |a| {
@@ -1482,6 +1598,8 @@ impl Hub {
             a.waiting_on = None;
         });
         self.drop_pending(id);
+        self.stop_check(id);
+        self.release_report(id);
         // The buffer stays available for rereading; only the queue stops making sense.
         self.inner.lock().unwrap().queues.remove(id);
         self.refresh_spend(id);
@@ -1541,6 +1659,7 @@ impl Hub {
                 a.spend = used;
                 a.total = total;
             });
+            self.watch_spend(id);
             return Ok(());
         }
         let Some(transcript) = &agent.transcript_path else {
@@ -1556,6 +1675,7 @@ impl Hub {
             a.spend = used;
             a.total = total;
         });
+        self.watch_spend(id);
         self.store.lock().unwrap().save_scan(id, &scan)
     }
 
@@ -1685,12 +1805,13 @@ impl Hub {
     }
 
     /// The `context_window` an agent's status line was given.
-    pub(crate) fn report_context(self: &Arc<Self>, id: &str, context_window: &serde_json::Value) {
+    pub fn report_context(self: &Arc<Self>, id: &str, context_window: &serde_json::Value) {
         let percent = context_window["used_percentage"]
             .as_f64()
             .map(|p| p.round().clamp(0.0, 100.0) as u8);
         if percent.is_some() {
             self.update(id, |a| a.context_percent = percent);
+            self.maybe_compact(id);
         }
     }
 
@@ -1742,7 +1863,21 @@ impl Hub {
             }
             _ => {}
         }
-        self.update(id, |a| status::apply(a, event));
+        let turn_ended = matches!(
+            event.hook_event_name.as_str(),
+            "Stop" | "agent-turn-complete"
+        );
+        // The end of a compaction is not the end of a turn.
+        let compacted = self.follow_compaction(id, event);
+        let check = if turn_ended && !compacted {
+            self.end_turn(id, event)
+        } else {
+            self.update(id, |a| status::apply(a, event));
+            None
+        };
+        if event.hook_event_name == "Interrupt" {
+            self.release_report(id);
+        }
         self.show_question(id);
         if event.hook_event_name == "Stop" {
             self.refresh_spend(id);
@@ -1752,11 +1887,11 @@ impl Hub {
                 self.refresh_diff(id, &a.cwd, base);
             }
         }
-        if matches!(
-            event.hook_event_name.as_str(),
-            "Stop" | "agent-turn-complete"
-        ) {
-            self.after_turn(id);
+        if turn_ended && !compacted {
+            match check {
+                Some(run) => self.spawn_check(id, run),
+                None => self.turn_over(id),
+            }
         }
     }
 
@@ -1857,9 +1992,19 @@ impl Hub {
         Ok(())
     }
 
-    /// Free text for an agent, as if the user typed it in the terminal. An
+    /// Free text from the user for an agent, as if typed in the terminal. An
     /// exited Claude is resumed with it.
     pub fn instruct(self: &Arc<Self>, id: &str, text: &str) -> Result<()> {
+        // Compacting from the card or the chat asks the agent for no work.
+        if text.trim() == COMPACT {
+            return self.compact(id);
+        }
+        self.deliver_text(id, text)?;
+        self.user_message(id);
+        Ok(())
+    }
+
+    fn deliver_text(self: &Arc<Self>, id: &str, text: &str) -> Result<()> {
         let text = sanitize(text.trim());
         if text.is_empty() {
             bail!("write the instruction");
@@ -1876,7 +2021,7 @@ impl Hub {
         }
         // With a dialog open the text becomes the answer: pasting it would confirm the selected option.
         if let Some(q) = agent.question {
-            let allow = (q.kind == QuestionKind::Permission).then_some(false);
+            let allow = (q.kind != QuestionKind::Choice).then_some(false);
             return self.answer(
                 id,
                 Answer {
@@ -1895,6 +2040,7 @@ impl Hub {
             bail!("there is an open dialog: answer it in the terminal");
         }
         let pty = self.pty(id)?;
+        self.inner.lock().unwrap().compacting.remove(id);
         if agent.kind != AgentKind::Shell {
             self.update(id, |a| a.state = AgentState::Working);
         }
@@ -1979,6 +2125,12 @@ impl Hub {
     /// Sends the picked checks and comments as one instruction, resuming an
     /// agent that has exited.
     pub fn send_pr_feedback(self: &Arc<Self>, id: &str, keys: &[String]) -> Result<()> {
+        self.feed_back(id, keys)?;
+        self.user_message(id);
+        Ok(())
+    }
+
+    fn feed_back(self: &Arc<Self>, id: &str, keys: &[String]) -> Result<()> {
         let agent = self.agent(id)?;
         if agent.kind == AgentKind::Shell {
             bail!("a terminal takes no instructions");
@@ -2021,7 +2173,7 @@ impl Hub {
         if agent.state == AgentState::Exited {
             self.resume_with(id, &sanitize(&text))?;
         } else {
-            self.instruct(id, &text)?;
+            self.deliver_text(id, &text)?;
         }
         let sent: Vec<String> = failed
             .iter()
@@ -2076,7 +2228,11 @@ impl Hub {
             if serde_json::to_value(&*agent).ok() == before {
                 return;
             }
-            (agent.clone(), agent.state != was && is_free(agent.state))
+            let (state, moved) = (agent.state, agent.state != was);
+            if moved && !is_free(state) {
+                inner.cancel_check(id);
+            }
+            (inner.agents[id].clone(), moved && is_free(state))
         };
         self.persist(&agent);
         if became_free {
@@ -2110,6 +2266,8 @@ impl Hub {
                 texts.extend(reports.iter().map(Message::delivery_text));
             }
             let text = texts.join("\n\n");
+            inner.compacting.remove(id);
+            inner.cancel_check(id);
             // Mark it busy right away, so a second message doesn't get in too.
             if let Some(a) = inner.agents.get_mut(id) {
                 a.state = AgentState::Working;

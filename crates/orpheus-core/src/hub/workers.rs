@@ -67,6 +67,22 @@ pub enum WorkerRequest {
     },
 }
 
+/// The user's choice of bots holds; common agents are always allowed.
+fn check_team(lead: &Agent, bot: &str) -> Result<()> {
+    const COMMON: &str = "a common agent (claude, codex, opencode, antigravity)";
+    if lead.no_bots {
+        bail!("the user chose no bots for this task; use {COMMON}");
+    }
+    if !lead.team.is_empty() && !lead.team.iter().any(|name| name == bot) {
+        let team: Vec<String> = lead.team.iter().map(|n| format!("bot:{n}")).collect();
+        bail!(
+            "bot:{bot} is not in your team; use one of: {}, or {COMMON}",
+            team.join(", ")
+        );
+    }
+    Ok(())
+}
+
 impl Hub {
     pub fn worker(self: &Arc<Self>, caller: &str, request: WorkerRequest) -> Result<String> {
         match request {
@@ -173,10 +189,7 @@ impl Hub {
         if mine.len() >= MAX_WORKERS {
             bail!("limit of {MAX_WORKERS} workers per coordinator reached");
         }
-        let at_work = mine
-            .iter()
-            .filter(|w| w.report.is_none() && w.state != AgentState::Exited)
-            .count();
+        let at_work = mine.iter().filter(|w| at_work(w)).count();
         if at_work >= max_live {
             bail!(
                 "{max_live} workers are still at work; end your turn and start more when they report"
@@ -189,7 +202,10 @@ impl Hub {
             "opencode" => req.kind = Some(AgentKind::OpenCode),
             "antigravity" => req.kind = Some(AgentKind::Antigravity),
             other => match other.strip_prefix("bot:") {
-                Some(name) => req.bot = Some(name.to_string()),
+                Some(name) => {
+                    check_team(&lead, name)?;
+                    req.bot = Some(name.to_string());
+                }
                 None => bail!("--agent takes claude, codex, opencode, antigravity or bot:<name>"),
             },
         }
@@ -206,6 +222,8 @@ impl Hub {
         req.project = lead.project.clone();
         req.saving = Some(lead.saving);
         req.parent = Some(lead.id.clone());
+        req.team = lead.team.clone();
+        req.no_bots = lead.no_bots;
         // A full app makes room by closing a worker that already reported.
         if self.running() >= self.max_live_agents() {
             self.release_finished(&mine);
@@ -216,7 +234,7 @@ impl Hub {
     fn release_finished(self: &Arc<Self>, workers: &[Agent]) {
         let Some(done) = workers
             .iter()
-            .find(|w| w.report.is_some() && is_free(w.state))
+            .find(|w| w.report.as_ref().is_some_and(|r| !r.held) && is_free(w.state))
         else {
             return;
         };
@@ -233,25 +251,45 @@ impl Hub {
         if body.trim().is_empty() {
             bail!("sum up what you did");
         }
+        // With a check to run first, the report waits for its result.
+        let held = self.holds_report(&worker);
         self.update(id, |a| {
             a.report = Some(Report {
                 outcome,
                 summary: body.trim().to_string(),
                 at: now_ms(),
+                held,
             });
             a.waiting_on = None;
         });
+        if held {
+            return Ok(());
+        }
+        self.send_report(&self.agent(id)?, &lead, None)
+    }
+
+    /// Hands a report to the coordinator, with a line on the check if there was one.
+    pub(super) fn send_report(
+        self: &Arc<Self>,
+        worker: &Agent,
+        lead: &str,
+        check: Option<String>,
+    ) -> Result<()> {
+        let Some(report) = &worker.report else {
+            return Ok(());
+        };
         let branch = worker
             .branch
             .as_ref()
             .filter(|_| worker.worktree.is_some())
             .map_or(String::new(), |b| format!("\nBranch: {b}"));
-        let text = format!("{}\n\nworker:{id}{branch}", body.trim());
+        let check = check.map_or(String::new(), |line| format!("\n{line}"));
+        let text = format!("{}\n\nworker:{}{branch}{check}", report.summary, worker.id);
         self.post(
-            &worker,
-            &lead,
+            worker,
+            lead,
             MessageKind::WorkerDone,
-            outcome.as_str().into(),
+            report.outcome.as_str().into(),
             text,
         )
     }
@@ -304,6 +342,8 @@ impl Hub {
         if worker.state == AgentState::Exited {
             self.resume_agent(&worker.id)?;
         }
+        // Never lost: the earlier one goes before it is replaced.
+        self.release_report(&worker.id);
         self.update(&worker.id, |a| {
             a.report = None;
             a.silent_stops = 0;
@@ -326,8 +366,9 @@ impl Hub {
             .map(|w| {
                 let state = format!("{:?}", w.state).to_lowercase();
                 let outcome = w.report.as_ref().map_or("-", |r| r.outcome.as_str());
+                let check = check_name(w).map_or(String::new(), |c| format!("  check: {c}"));
                 format!(
-                    "worker:{}  {state:<9} {outcome:<9} +{} -{}  {}",
+                    "worker:{}  {state:<9} {outcome:<9} +{} -{}  {}{check}",
                     w.id, w.added, w.removed, w.title
                 )
             })
@@ -424,7 +465,8 @@ impl Hub {
             inner
                 .agents
                 .values()
-                .filter(|a| a.parent.is_some() && a.report.is_none() && !a.stuck_warned)
+                .filter(|a| a.parent.is_some() && !a.stuck_warned)
+                .filter(|a| a.report.as_ref().is_none_or(|r| r.held))
                 .filter_map(|a| {
                     let output = inner.live.get(&a.id)?.last_output;
                     let why = stuck(a.state, a.state_since, output, now, &limits)?;
@@ -455,10 +497,7 @@ impl Hub {
         let Ok(worker) = self.agent(id) else {
             return;
         };
-        let waiting_for_workers = self
-            .workers_of(id)
-            .iter()
-            .any(|w| w.report.is_none() && w.state != AgentState::Exited);
+        let waiting_for_workers = self.workers_of(id).iter().any(at_work);
         if worker.parent.is_none()
             || worker.report.is_some()
             || worker.waiting_on.is_some()
@@ -479,6 +518,21 @@ impl Hub {
         });
         paste(pty, REMINDER.into(), true);
     }
+}
+
+/// Alive, with its report not yet in the coordinator's hands.
+pub(super) fn at_work(worker: &Agent) -> bool {
+    worker.state != AgentState::Exited && worker.report.as_ref().is_none_or(|r| r.held)
+}
+
+fn check_name(worker: &Agent) -> Option<&'static str> {
+    Some(match worker.check.as_ref()?.state {
+        CheckState::Running => "running",
+        CheckState::Passed => "passed",
+        CheckState::Failed => "failed",
+        CheckState::TimedOut => "timed out",
+        CheckState::Untrusted => "needs approval",
+    })
 }
 
 /// Why a worker counts as stuck, if it does.

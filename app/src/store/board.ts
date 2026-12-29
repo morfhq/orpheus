@@ -1,6 +1,6 @@
 // Board rules without React, so they can be tested.
 import { locale, t } from "../i18n";
-import type { Agent, AgentKind, AgentState, HubEvent, LimitWindow, Message, ProjectTerminal, Sum, Tokens, Usage } from "../lib/ipc";
+import type { Agent, AgentKind, AgentState, ExternalSession, HubEvent, LimitWindow, Message, ProjectTerminal, Sum, Tokens, Usage } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
@@ -89,9 +89,72 @@ export function longestWaiting(agents: Agent[]): Agent | undefined {
   return groupByColumn(agents).turn[0];
 }
 
+export interface QueueItem {
+  /** The agent's id, or the race's. */
+  id: string;
+  kind: "needs" | "done" | "race";
+  /** What is waiting: a new question or a new turn is a new key. */
+  key: string;
+  agent: Agent;
+  /** The agents the item stands for. */
+  ids: string[];
+}
+
+/**
+ * Everything that waits for the user: first who asks, the longest waiting first,
+ * then finished changes to review, the oldest first. A worker's changes belong to
+ * its coordinator, and the finished runners of a race are reviewed together.
+ */
+export function queueOf(agents: Agent[]): QueueItem[] {
+  const ids = new Set(agents.map((a) => a.id));
+  const oldest = [...agents].sort((a, b) => a.state_since - b.state_since);
+  const needs = oldest
+    .filter((a) => columnOf(a.state) === "turn")
+    .map((a): QueueItem => ({ id: a.id, kind: "needs", key: `${a.id}:${a.question?.id ?? a.state_since}`, agent: a, ids: [a.id] }));
+  const done = oldest.filter((a) => a.state === "done" && (a.added > 0 || a.removed > 0) && !(a.parent && ids.has(a.parent)));
+  const review: QueueItem[] = [];
+  for (const a of done) {
+    // Once a winner is picked there is nothing left to compare.
+    const race = a.race && agents.filter((b) => b.race === a.race).length > 1 ? a.race : null;
+    if (!race) review.push({ id: a.id, kind: "done", key: `${a.id}:done:${a.state_since}`, agent: a, ids: [a.id] });
+    else if (!review.some((i) => i.id === race)) {
+      const runners = done.filter((b) => b.race === race);
+      const key = `${race}:race:${runners.map((b) => `${b.id}@${b.state_since}`).join()}`;
+      review.push({ id: race, kind: "race", key, agent: a, ids: runners.map((b) => b.id) });
+    }
+  }
+  return [...needs, ...review];
+}
+
 /** A project's sessions, newest first. The order ignores state so rows don't jump around. */
 export function sessionsOf(agents: Agent[], project: string): Agent[] {
   return agents.filter((a) => a.project === project).sort((a, b) => b.created_at - a.created_at);
+}
+
+/** The most tasks a project shows before "N more". */
+export const SIDEBAR_TASKS = 6;
+
+/**
+ * Which of a project's tasks the sidebar shows when it has too many: who waits for
+ * the user and the open one always, then working, done and the newest. It only
+ * picks: the rows keep their order. A worker never shows without its coordinator.
+ */
+export function pickSessions(agents: Agent[], open?: string, limit = SIDEBAR_TASKS): Agent[] {
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  const picked = new Set<string>();
+  const missing = (agent: Agent) => {
+    const chain: string[] = [];
+    for (let a: Agent | undefined = agent; a && !picked.has(a.id) && !chain.includes(a.id); a = a.parent ? byId.get(a.parent) : undefined) chain.push(a.id);
+    return chain;
+  };
+  const forced = (a: Agent) => a.id === open || columnOf(a.state) === "turn";
+  for (const a of agents.filter(forced)) for (const id of missing(a)) picked.add(id);
+  const rank = (a: Agent) => ["working", "done", "idle"].indexOf(columnOf(a.state));
+  for (const a of agents.filter((a) => !forced(a)).sort((a, b) => rank(a) - rank(b) || b.created_at - a.created_at)) {
+    const chain = missing(a);
+    if (picked.size + chain.length <= limit) for (const id of chain) picked.add(id);
+  }
+  return agents.filter((a) => picked.has(a.id));
 }
 
 /** A project's terminals, by number. */
@@ -105,11 +168,24 @@ export const FULL_CONTEXT = 70;
 
 export const contextIsFull = (a: Agent) => (a.context_percent ?? 0) >= FULL_CONTEXT;
 
+export const checkFailed = (a: Agent) => a.check?.state === "failed" || a.check?.state === "timed_out";
+
+/** Whether `/compact` can be sent now. */
+export const canCompact = (a: Agent) => a.kind === "claude" && (a.state === "done" || a.state === "idle") && !a.question && !a.waiting_on && contextIsFull(a);
+
 export const canResume = (a: Agent) => a.state === "exited" && (a.kind === "shell" || !!a.session_id);
 
-export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["shell", "Terminal"]];
+export const KINDS: [AgentKind, string][] = [["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode"], ["antigravity", "Antigravity"], ["shell", "Terminal"]];
 
-export const EFFORTS = { claude: ["low", "medium", "high", "xhigh", "max"], codex: ["low", "medium", "high", "xhigh"] };
+export const EFFORTS = {
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  codex: ["low", "medium", "high", "xhigh"],
+  opencode: [],
+  antigravity: ["none", "low", "medium", "high", "xhigh", "max"],
+} satisfies Record<Exclude<AgentKind, "shell">, string[]>;
+
+/** OpenCode picks its model from its own config, and a terminal has none. */
+export const takesModel = (kind: AgentKind) => kind !== "opencode" && kind !== "shell";
 
 export function search(agents: Agent[], query: string): Agent[] {
   const q = query.trim().toLowerCase();
@@ -199,8 +275,8 @@ export function clock(at: number, now: number): string {
  * not stopped by the limit, and a terminal has no plan.
  */
 export function limitNote(agent: Agent, usage: Usage[], now: number): string | null {
-  // OpenCode and the terminal have no plan limits to report.
-  if (agent.kind === "shell" || agent.kind === "opencode" || agent.state === "done") return null;
+  // Only Claude and Codex report plan limits.
+  if ((agent.kind !== "claude" && agent.kind !== "codex") || agent.state === "done") return null;
   const windows = usage.find((u) => u.provider === agent.kind)?.windows ?? [];
   const reached = windows.filter((w) => limitState(w, now) === "reached");
   if (!reached.length) return null;
@@ -308,6 +384,7 @@ export interface Data {
   messages: Message[];
   usage: Usage[];
   terminals: ProjectTerminal[];
+  sessions: ExternalSession[];
 }
 
 export function reduce(data: Data, event: HubEvent): Data {
@@ -321,6 +398,8 @@ export function reduce(data: Data, event: HubEvent): Data {
     }
     case "settings":
       return data;
+    case "sessions":
+      return { ...data, sessions: event.sessions };
     case "usage":
       return { ...data, usage: event.usage };
     case "terminal_opened":
