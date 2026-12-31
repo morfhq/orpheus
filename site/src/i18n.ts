@@ -6,7 +6,7 @@ const en = {
   description: "Free, open-source desktop workspace for AI coding agents. Run Claude Code, Codex and others side by side on Linux, macOS and Windows and see which one needs you.",
   nav: { menu: "Menu", board: "Board", review: "Review", teams: "Teams", faq: "FAQ", install: "Download", lang: "Language" },
   hero: {
-    alt: "Pixel art: Filo, a small bird, singing beside a giant lyre under the moon, its middle string lit amber",
+    alt: "Greek gods in dithered dots around a marble lyre, its middle string lit amber. Filo, a small bird, sings on top of it, under the logos of Claude Code, Codex, OpenCode and Gemini",
     badge: "NEW",
     news: "One queue for everything that waits for you",
     line1: "Let your agents play.",
@@ -143,7 +143,7 @@ const pt: Copy = {
   description: "Ambiente gratuito e de código aberto para agentes de IA. Rode Claude Code, Codex e outros lado a lado no Linux, macOS e Windows e veja qual precisa de você.",
   nav: { menu: "Menu", board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", install: "Baixar", lang: "Idioma" },
   hero: {
-    alt: "Pixel art: Filo, um passarinho, cantando ao lado de uma lira gigante sob a lua, com a corda do meio acesa em âmbar",
+    alt: "Deuses gregos em pontos, em volta de uma lira de mármore com a corda do meio acesa em âmbar. Filo, um passarinho, canta em cima dela, sob os logos do Claude Code, Codex, OpenCode e Gemini",
     badge: "NOVO",
     news: "Uma fila só para tudo que espera por você",
     line1: "Deixe os agentes tocarem.",

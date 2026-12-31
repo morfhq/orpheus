@@ -41,28 +41,34 @@
   }
 }
 
-/* Hero: every layer covers the whole scene and animates on its own. */
-.hx {
+/* Hero: every layer has its place in dots, always a whole number of pixels wide. */
+.hero {
+  --dot: 1px;
+  position: relative;
+  height: calc(300 * var(--dot));
+  overflow: hidden;
+}
+@media (width >= 64rem) {
+  .hero { --dot: 2px; }
+}
+.hero img {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: calc(var(--y) * var(--dot));
+  /* Rounded, so that an odd width doesn't blur the dots. */
+  left: calc(round(down, 50%, 1px) + var(--x) * var(--dot));
+  width: calc(var(--w) * var(--dot));
+  height: calc(var(--h) * var(--dot));
+  max-width: none;
   image-rendering: pixelated;
 }
-.hn {
-  position: absolute;
-  width: 0.695%;
-  height: auto;
-  image-rendering: pixelated;
-  opacity: 0;
-  animation: hnote 4.8s steps(24) infinite;
-}
-.hfilo { position: absolute; inset: 0; animation: hbob 1.2s steps(1) infinite; }
+.hlit { animation: hlit 0.9s steps(1); mask-size: calc(4 * var(--dot)) calc(4 * var(--dot)); mask-position: calc(50% + 2px) 0; }
+.hn { opacity: 0; animation: hnote 4.8s steps(24) infinite; }
+.hfilo { animation: hbob 1.2s steps(1) infinite; }
+.hcoin { border-radius: 50%; background: var(--color-bg); animation: hcoin 3.6s steps(1) infinite; }
 .hsing { animation: hsing 4.8s steps(1) infinite; }
 .hshut { opacity: 0; animation: hshut 4.8s steps(1) infinite; }
 .hstr { animation: hstr-a 2.4s steps(1) infinite; }
 .hbend { opacity: 0; animation: hstr-b 2.4s steps(1) infinite; }
-.hring { opacity: 0.35; animation: hring 2.4s ease-out infinite; }
 .htw { animation: htw 3.2s steps(4) infinite; }
 
 @keyframes hnote {
@@ -73,13 +79,20 @@
 }
 @keyframes hbob {
   0% { transform: translateY(0); }
-  50% { transform: translateY(-0.64%); }
+  50% { transform: translateY(calc(-1 * var(--dot))); }
+}
+@keyframes hcoin { 25%, 75% { transform: translateY(calc(-1 * var(--dot))); } 50% { transform: translateY(calc(-2 * var(--dot))); } }
+/* The dots of the scene light up in the order of design/dither.py. */
+@keyframes hlit {
+  0% { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1h-1zM2 2h1v1h-1z'/%3E%3C/svg%3E"); }
+  25% { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1h-1zM2 0h1v1h-1zM1 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1z'/%3E%3C/svg%3E"); }
+  50% { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1h-1zM2 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1z'/%3E%3C/svg%3E"); }
+  75% { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1z'/%3E%3C/svg%3E"); }
 }
 @keyframes hsing { 0% { opacity: 1; } 75% { opacity: 0; } }
 @keyframes hshut { 0% { opacity: 0; } 75% { opacity: 1; } }
 @keyframes hstr-a { 0% { opacity: 1; } 5% { opacity: 0; } 10% { opacity: 1; } 15% { opacity: 0; } 20% { opacity: 1; } }
 @keyframes hstr-b { 0% { opacity: 0; } 5% { opacity: 1; } 10% { opacity: 0; } 15% { opacity: 1; } 20% { opacity: 0; } }
-@keyframes hring { 0% { opacity: 0.25; } 15% { opacity: 1; } 60% { opacity: 0.25; } }
 @keyframes htw { 50% { opacity: 0.15; } }
 
 /* Statues: one image pixel is one dot, always a whole number of pixels wide. */
@@ -137,5 +150,5 @@ details[open] > p { animation: rise 0.3s ease-out; }
   .rise, .slide, .asking, .spinner, .fill, .drop, .hop, .breathe, .zzz, .cursor, details[open] > p { animation: none; }
   .asking { box-shadow: 0 0 0 3px #ff8a3d1f; }
   html { scroll-behavior: auto; }
-  .hn, .hfilo, .hsing, .hshut, .hstr, .hbend, .hring, .htw { animation: none; }
+  .hn, .hfilo, .hsing, .hshut, .hstr, .hbend, .htw, .hcoin, .hlit { animation: none; }
 }
