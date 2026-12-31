@@ -9,7 +9,8 @@ const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quo
 export function head(lang: Lang) {
   const { title, description, faq, features, hero } = copies[lang];
   const url = SITE + paths[lang];
-  const image = `${SITE}/og.png`;
+  // Apps keep the preview of an address: a new picture needs a new name.
+  const image = `${SITE}/share-${lang}.png`;
   const data = {
     "@context": "https://schema.org",
     "@graph": [
