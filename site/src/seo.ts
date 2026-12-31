@@ -26,7 +26,7 @@ export function head(lang: Lang) {
         license: `${REPO}/blob/main/LICENSE`,
         isAccessibleForFree: true,
         offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
-        author: { "@type": "Person", name: "Nathan Ferreira" },
+        author: { "@type": "Organization", name: "Morf", url: "https://github.com/morfhq" },
         sameAs: [REPO],
       },
       { "@type": "WebSite", name: "Orpheus", url: `${SITE}/` },

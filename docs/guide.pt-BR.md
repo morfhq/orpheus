@@ -215,4 +215,4 @@ Encontrou um bug ou tem uma ideia? [Abra uma issue](https://github.com/morfhq/or
 
 ## Licença
 
-Copyright © 2026 Nathan Ferreira. Licenciado sob a [Licença MIT](../LICENSE).
+Copyright © 2026 Morf. Licenciado sob a [Licença MIT](../LICENSE).

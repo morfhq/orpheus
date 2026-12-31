@@ -87,4 +87,4 @@ Encontrou um bug ou tem uma ideia? [Abra uma issue](https://github.com/morfhq/or
 
 ## Licença
 
-Copyright © 2026 Nathan Ferreira. Licenciado sob a [Licença MIT](LICENSE). Os ícones dos agentes vêm do [Lobe Icons](https://github.com/lobehub/lobe-icons), também MIT ([aviso](app/src/assets/agents/LICENSE)); as marcas pertencem aos seus donos.
+Copyright © 2026 Morf. Licenciado sob a [Licença MIT](LICENSE). Os ícones dos agentes vêm do [Lobe Icons](https://github.com/lobehub/lobe-icons), também MIT ([aviso](app/src/assets/agents/LICENSE)); as marcas pertencem aos seus donos.

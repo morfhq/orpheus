@@ -213,4 +213,4 @@ Found a bug or have an idea? [Open an issue](https://github.com/morfhq/orpheus/i
 
 ## License
 
-Copyright © 2026 Nathan Ferreira. Licensed under the [MIT License](../LICENSE).
+Copyright © 2026 Morf. Licensed under the [MIT License](../LICENSE).

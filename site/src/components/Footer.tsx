@@ -10,7 +10,7 @@ export function Footer({ t, lang }: { t: Copy; lang: Lang }) {
       <div className={`${WRAP} flex flex-wrap items-end gap-x-8 gap-y-6 py-10 text-[14px] text-faint`}>
         <img src={sleeping} alt={t.footer.mascot} className="h-[63px] w-[69px] [image-rendering:pixelated]" />
         <p className="min-w-60 flex-1 leading-relaxed">
-          © 2026 Nathan Ferreira. {t.footer.license}.
+          © 2026 Morf. {t.footer.license}.
           <br />
           {t.footer.brands}
         </p>

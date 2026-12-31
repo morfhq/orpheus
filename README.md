@@ -85,4 +85,4 @@ Found a bug or have an idea? [Open an issue](https://github.com/morfhq/orpheus/i
 
 ## License
 
-Copyright © 2026 Nathan Ferreira. Licensed under the [MIT License](LICENSE). The agent icons come from [Lobe Icons](https://github.com/lobehub/lobe-icons), also MIT ([notice](app/src/assets/agents/LICENSE)); the brands are trademarks of their owners.
+Copyright © 2026 Morf. Licensed under the [MIT License](LICENSE). The agent icons come from [Lobe Icons](https://github.com/lobehub/lobe-icons), also MIT ([notice](app/src/assets/agents/LICENSE)); the brands are trademarks of their owners.
