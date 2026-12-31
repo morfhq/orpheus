@@ -1,17 +1,32 @@
+import gsap from "gsap";
+import { pictures } from "../assets/features";
 import type { Copy } from "../i18n";
-import { Reveal } from "./Reveal";
-import { Card, Section } from "./ui";
+import { useScroll } from "../motion";
+import { Title, WRAP } from "./ui";
 
 export function Features({ t }: { t: Copy }) {
+  const ref = useScroll<HTMLUListElement>((root) => {
+    // Each line is drawn as it comes up.
+    for (const line of root.querySelectorAll(".rule"))
+      gsap.fromTo(line, { scaleX: 0 }, { scaleX: 1, ease: "none", scrollTrigger: { trigger: line, start: "top 95%", end: "top 60%", scrub: true } });
+  });
   return (
-    <Section id="more" eyebrow={t.features.eyebrow} title={t.features.title}>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-4">
-        {t.features.cards.map(([tag, title, text], i) => (
-          <Reveal key={i} delay={(i % 3) * 110}>
-            <Card tag={tag} title={title} text={text} />
-          </Reveal>
-        ))}
+    <section id="more" className={`${WRAP} flex flex-col gap-10 pt-32 md:flex-row md:gap-16`}>
+      <div className="md:sticky md:top-28 md:w-64 md:flex-none md:self-start">
+        <Title>{t.features.title}</Title>
       </div>
-    </Section>
+      <ul ref={ref} className="grow">
+        {t.features.items.map(([name, text], i) => (
+          <li key={name} className="relative grid grid-cols-[60px_1fr] items-center gap-x-6 py-6 lg:grid-cols-[80px_1fr] lg:gap-x-8">
+            <span aria-hidden="true" className="rule absolute inset-x-0 top-0 h-px origin-left bg-line2" />
+            <img src={pictures[i]} alt="" width={40} height={40} loading="lazy" className="size-15 [image-rendering:pixelated] lg:size-20" />
+            <div>
+              <h3 className="text-[17px] font-semibold">{name}</h3>
+              <p className="mt-1 leading-relaxed text-muted">{text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

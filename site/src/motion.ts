@@ -1,33 +1,38 @@
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useEffect, useRef, useState } from "react";
 
-const QUERY = "(prefers-reduced-motion: reduce)";
+const MOTION = "(prefers-reduced-motion: no-preference)";
+/** Room for a section that stays on screen while its content goes by. */
+const ROOMY = "(min-width: 64rem) and (min-height: 43rem)";
 
-export function useReducedMotion() {
-  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && matchMedia(QUERY).matches);
-  useEffect(() => {
-    const media = matchMedia(QUERY);
-    const change = () => setReduced(media.matches);
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
-  }, []);
-  return reduced;
+if (typeof window !== "undefined") {
+  gsap.registerPlugin(ScrollTrigger);
+  // Fonts, the language and the open answers change the height of the page.
+  let height = 0;
+  new ResizeObserver(() => {
+    if (document.body.scrollHeight === height) return;
+    ScrollTrigger.refresh();
+    height = document.body.scrollHeight;
+  }).observe(document.body);
 }
 
-/** True from the first time the element is on screen. */
-export function useSeen<T extends Element>() {
+/**
+ * Runs `animate` with GSAP on the element of the returned ref, and undoes it when the element goes.
+ * `animate` may return what else there is to undo.
+ * With reduced motion it doesn't run: the page has to be whole without it.
+ */
+export function useScroll<T extends HTMLElement>(animate: (root: T, roomy: boolean) => void | (() => void)) {
   const ref = useRef<T>(null);
-  const [seen, setSeen] = useState(false);
+  const latest = useRef(animate);
   useEffect(() => {
-    const element = ref.current;
-    if (!element || seen) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => entry.isIntersecting && setSeen(true),
-      { rootMargin: "0px 0px -10% 0px" },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [seen]);
-  return [ref, seen] as const;
+    const media = gsap.matchMedia(ref.current!);
+    media.add({ motion: MOTION, roomy: ROOMY }, ({ conditions }) => {
+      return conditions!.motion ? latest.current(ref.current!, conditions!.roomy) : undefined;
+    });
+    return () => media.revert();
+  }, []);
+  return ref;
 }
 
 /** A counter that goes up every `ms` while `active`. */

@@ -1,15 +1,11 @@
-import { useEffect, useState } from "react";
-import cat from "../assets/avatars/cat.svg";
-import fox from "../assets/avatars/fox.svg";
-import frog from "../assets/avatars/frog.svg";
-import owl from "../assets/avatars/owl.svg";
+import { useEffect, useRef, useState } from "react";
 import type { Copy } from "../i18n";
-import { useReducedMotion, useSeen, useTick } from "../motion";
+import { useTick } from "../motion";
+import { type Agent, AgentLogo } from "./AgentLogo";
 import { Filo } from "./Filo";
-import { Reveal } from "./Reveal";
 import { WRAP } from "./ui";
 
-// Where the fox's card goes after each answer.
+// Where Claude's card goes after each answer.
 type Phase = "ask" | "run" | "done" | "deny";
 type Column = keyof Copy["board"]["columns"];
 
@@ -22,8 +18,7 @@ const COLUMNS: { id: Column; dot: string; label: string }[] = [
 ];
 
 interface Task {
-  who: string;
-  img: string;
+  who: Agent;
   project: string;
   title: string;
   note: string;
@@ -40,44 +35,54 @@ export function BoardDemo({ t }: { t: Copy }) {
     return () => clearTimeout(timer);
   }, [phase]);
 
-  const [ref, seen] = useSeen<HTMLDivElement>();
-  const reduced = useReducedMotion();
-  const seconds = useTick(1000, seen && !reduced);
+  const seconds = useTick(1000, true);
+
+  // On phones there is one column at a time: follow the card.
+  const columns = useRef<HTMLDivElement>(null);
+  const shown = useRef(phase);
+  useEffect(() => {
+    if (shown.current === phase) return;
+    shown.current = phase;
+    const board = columns.current!;
+    const column = board.children[COLUMNS.findIndex(({ id }) => id === COLUMN_OF[phase])] as HTMLElement;
+    board.scrollTo({ left: column.offsetLeft - board.offsetLeft - 16 });
+  }, [phase]);
 
   const b = t.board;
   const tasks: Record<Column, Task[]> = {
     turn: [],
-    work: [{ who: "reviewer", img: owl, project: "weather-cli", branch: "cache-forecast", ...b.owl }],
-    done: [{ who: "claude", img: frog, project: "recipe-box", branch: "issue-12-print-layout", ...b.frog }],
-    idle: [{ who: "codex", img: cat, project: "weather-cli", branch: "document-flags", ...b.cat }],
+    work: [{ who: "codex", project: "weather-cli", branch: "cache-forecast", ...b.codex }],
+    done: [{ who: "opencode", project: "recipe-box", branch: "issue-12-print-layout", ...b.opencode }],
+    idle: [{ who: "antigravity", project: "weather-cli", branch: "document-flags", ...b.antigravity }],
   };
   tasks[COLUMN_OF[phase]].unshift({
-    who: "dev",
-    img: fox,
+    who: "claude",
     project: "recipe-box",
     branch: "add-recipe-search",
-    title: b.fox.title,
-    note: b.fox[phase],
+    title: b.claude.title,
+    note: b.claude[phase],
     asking: phase === "ask",
   });
 
   return (
-    <section id="board" className={`${WRAP} flex flex-col gap-4 pt-24`}>
+    <section id="board" className={`${WRAP} flex flex-col gap-4 pt-28`}>
       <Filo name={b.mascot} text={b.says[phase]}>
-      <Reveal>
-      <div ref={ref} className="overflow-hidden rounded-2xl border border-line bg-s1">
+      <div className="overflow-hidden rounded-md border border-line bg-s1">
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
           <span className="text-lg font-semibold">{b.name}</span>
-          <span aria-live="polite" className="font-mono text-xs text-faint">
+          <span aria-live="polite" className="font-mono text-xs text-faint max-md:order-last max-md:w-full">
             {b.summary(tasks.turn.length)}
           </span>
-          <button type="button" onClick={() => setPhase("ask")} className="ml-auto min-h-11 rounded-lg border border-line bg-s2 px-3.5 text-[13px] text-muted hover:text-text">
+          <button type="button" onClick={() => setPhase("ask")} className="ml-auto min-h-11 rounded-md border border-line bg-s2 px-3.5 text-[13px] text-muted hover:text-text">
             {b.restart}
           </button>
         </div>
-        <div className="grid min-h-[380px] grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] content-start gap-3 p-4">
+        <div
+          ref={columns}
+          className="grid content-start gap-3 p-4 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-4 max-md:auto-cols-[84%] max-md:grid-flow-col max-md:overflow-x-auto max-md:scroll-smooth motion-reduce:scroll-auto md:min-h-[380px] md:grid-cols-2 lg:grid-cols-4"
+        >
           {COLUMNS.map((column) => (
-            <div key={column.id} className="flex flex-col gap-2.5">
+            <div key={column.id} className="flex snap-start flex-col gap-2.5">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <span className={`size-2 flex-none rounded-full ${column.dot}`} />
                 <span className={column.label}>{b.columns[column.id]}</span>
@@ -86,10 +91,10 @@ export function BoardDemo({ t }: { t: Copy }) {
               {tasks[column.id].map((task) => (
                 <div
                   key={task.branch}
-                  className={`slide flex flex-col gap-2.5 rounded-xl border bg-s2 p-3.5 ${task.asking ? "asking border-turn" : "border-line"}`}
+                  className={`slide flex flex-col gap-2.5 rounded-md border bg-s2 p-3.5 ${task.asking ? "border-turn" : "border-line"}`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <img src={task.img} alt="" className="size-8 [image-rendering:pixelated]" />
+                    <AgentLogo agent={task.who} />
                     <div className="flex flex-col font-mono text-xs">
                       <span>{task.who}</span>
                       <span className="text-faint">{task.project}</span>
@@ -105,10 +110,10 @@ export function BoardDemo({ t }: { t: Copy }) {
                     <>
                       <code className="block rounded-md border border-line bg-sunken px-2.5 py-2 font-mono text-xs text-code">npm install minisearch</code>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setPhase("run")} className="min-h-11 flex-1 rounded-lg bg-turn font-semibold text-turn-ink">
+                        <button type="button" onClick={() => setPhase("run")} className="min-h-11 flex-1 rounded-md bg-turn font-semibold text-turn-ink">
                           {b.allow}
                         </button>
-                        <button type="button" onClick={() => setPhase("deny")} className="min-h-11 flex-1 rounded-lg border border-line2 bg-s3">
+                        <button type="button" onClick={() => setPhase("deny")} className="min-h-11 flex-1 rounded-md border border-line2 bg-s3">
                           {b.deny}
                         </button>
                       </div>
@@ -121,9 +126,8 @@ export function BoardDemo({ t }: { t: Copy }) {
           ))}
         </div>
       </div>
-      </Reveal>
       </Filo>
-      <p className="text-center font-mono text-xs text-faint">{b.note}</p>
+      <p className="text-[13px] text-faint">{b.note}</p>
     </section>
   );
 }

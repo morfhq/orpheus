@@ -2,7 +2,7 @@
 
 # Orpheus
 
-[![Licença: MIT](https://img.shields.io/github/license/nahtanpng/orpheus)](LICENSE) [![Plataforma: Linux | macOS | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-informational)](#instalação)
+[![Licença: MIT](https://img.shields.io/github/license/morfhq/orpheus)](LICENSE) [![Plataforma: Linux | macOS | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-informational)](#instalação)
 
 _Entre em cena quando for a sua vez._
 
@@ -12,7 +12,7 @@ O Orpheus é um ambiente de trabalho gratuito e de código aberto para agentes d
 
 [English](README.md) · **Português**
 
-[Baixar](https://github.com/nahtanpng/orpheus/releases/latest) · [Guia do usuário](docs/guide.pt-BR.md) · [Roadmap (em inglês)](ROADMAP.md)
+[Baixar](https://github.com/morfhq/orpheus/releases/latest) · [Guia do usuário](docs/guide.pt-BR.md) · [Roadmap (em inglês)](ROADMAP.md)
 
 ![O quadro do Orpheus com tarefas fictícias nas colunas Your turn, Working, Done e Idle](docs/images/board.png)
 
@@ -33,7 +33,7 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 
 ## Instalação
 
-Baixe o Orpheus do [último release](https://github.com/nahtanpng/orpheus/releases/latest):
+Baixe o Orpheus do [último release](https://github.com/morfhq/orpheus/releases/latest):
 
 | Sistema | Arquivo |
 |---|---|
@@ -58,7 +58,7 @@ Você precisa das [dependências de sistema do Tauri](https://tauri.app/start/pr
 No Windows você também precisa do [Git for Windows](https://gitforwindows.org/): o Orpheus roda os comandos do projeto (`.orpheus.toml`) no Git Bash dele, e o Claude Code também precisa dele. O executável fica em `..\target\release\orpheus-app.exe`, e os comandos `npm` acima funcionam no PowerShell.
 
 ```sh
-git clone https://github.com/nahtanpng/orpheus.git
+git clone https://github.com/morfhq/orpheus.git
 cd orpheus/app
 npm install
 npm run tauri build -- --no-bundle
@@ -83,8 +83,8 @@ Quer ajudar a desenvolver o Orpheus? O [guia de contribuição](CONTRIBUTING.pt-
 
 ## Suporte
 
-Encontrou um bug ou tem uma ideia? [Abra uma issue](https://github.com/nahtanpng/orpheus/issues/new).
+Encontrou um bug ou tem uma ideia? [Abra uma issue](https://github.com/morfhq/orpheus/issues/new).
 
 ## Licença
 
-Copyright © 2026 Nathan Ferreira. Licenciado sob a [Licença MIT](LICENSE). Os ícones dos agentes vêm do [Lobe Icons](https://github.com/lobehub/lobe-icons), também MIT ([aviso](app/src/assets/agents/LICENSE)); as marcas pertencem aos seus donos.
+Copyright © 2026 Morf. Licenciado sob a [Licença MIT](LICENSE). Os ícones dos agentes vêm do [Lobe Icons](https://github.com/lobehub/lobe-icons), também MIT ([aviso](app/src/assets/agents/LICENSE)); as marcas pertencem aos seus donos.
