@@ -1,5 +1,5 @@
 import type { Copy, Lang } from "../i18n";
-import { GUIDE } from "../links";
+import { GUIDE_PAGES, guidePath } from "../guide/pages";
 import { downloadUrl, type Os, OS_NAMES, PACKAGES, usePlatform } from "../release";
 import type { Download } from "../useDownload";
 import { OsIcon } from "./OsIcon";
@@ -19,7 +19,7 @@ export function Install({ t, lang, download: { os: mine, release } }: { t: Copy;
           <p aria-live="polite" className={TEXT}>
             {release && `${install.latest} ${release.version}. `}
             {install.updates}{" "}
-            <a href={GUIDE[lang]} target="_blank" rel="noreferrer" className="text-text underline underline-offset-4">
+            <a href={guidePath(lang, GUIDE_PAGES[0])} className="text-text underline underline-offset-4">
               {install.guide}
             </a>
             .

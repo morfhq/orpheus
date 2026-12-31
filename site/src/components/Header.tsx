@@ -1,40 +1,13 @@
 import { useEffect, useState } from "react";
 import logo from "../../../design/sprites/logo-lit.svg";
-import { type Copy, type Lang, paths, tags } from "../i18n";
+import { guidePath } from "../guide/pages";
+import { type Copy, type Lang, paths } from "../i18n";
 import { REPO } from "../links";
+import { LangSwitch } from "./LangSwitch";
 import { OsIcon } from "./OsIcon";
 import { usePlatform } from "../release";
 import type { Download } from "../useDownload";
 import { Button } from "./ui";
-
-const LANGS: [Lang, string][] = [
-  ["en", "EN"],
-  ["pt", "PT"],
-];
-
-function LangSwitch({ label, lang, setLang, className }: { label: string; lang: Lang; setLang: (lang: Lang) => void; className: string }) {
-  return (
-    <div role="group" aria-label={label} className={`flex rounded-md border border-line p-0.5 text-[13px] ${className}`}>
-      {LANGS.map(([id, name]) => (
-        // A link, so that search engines find the other page. A plain click changes the language in place.
-        <a
-          key={id}
-          href={paths[id]}
-          hrefLang={tags[id]}
-          aria-current={lang === id ? "true" : undefined}
-          onClick={(event) => {
-            if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-            event.preventDefault();
-            setLang(id);
-          }}
-          className="flex min-h-10 min-w-10 items-center justify-center rounded text-faint aria-current:bg-s3 aria-current:text-text"
-        >
-          {name}
-        </a>
-      ))}
-    </div>
-  );
-}
 
 export function Header({ t, lang, setLang, download }: { t: Copy; lang: Lang; setLang: (lang: Lang) => void; download: Download }) {
   const platform = usePlatform();
@@ -96,12 +69,16 @@ export function Header({ t, lang, setLang, download }: { t: Copy; lang: Lang; se
               {label}
             </a>
           ))}
+          {/* From 48 to 64rem there is no room for it: the footer has it too. */}
+          <a href={guidePath(lang)} className="flex min-h-11 items-center border-t border-line text-muted hover:text-text md:border-0 md:max-lg:hidden">
+            {t.nav.guide}
+          </a>
           <a href={REPO} target="_blank" rel="noreferrer" className="flex min-h-11 items-center border-t border-line text-muted sm:hidden">
             GitHub
           </a>
-          <LangSwitch label={t.nav.lang} lang={lang} setLang={setLang} className="self-start sm:hidden" />
+          <LangSwitch label={t.nav.lang} lang={lang} hrefs={paths} setLang={setLang} className="self-start sm:hidden" />
         </nav>
-        <LangSwitch label={t.nav.lang} lang={lang} setLang={setLang} className="max-sm:hidden" />
+        <LangSwitch label={t.nav.lang} lang={lang} hrefs={paths} setLang={setLang} className="max-sm:hidden" />
         <Button href={REPO} variant="secondary" className="max-sm:hidden">
           GitHub
         </Button>

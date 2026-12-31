@@ -2,14 +2,14 @@
 
 [English](guide.md) · **Português** · [Voltar ao README](../README.pt-BR.md)
 
-A interface do app é em inglês; por isso, os nomes de botões e telas aparecem aqui como estão nela.
+O app está em inglês e em português. Aqui, os nomes de botões e telas aparecem como estão na versão em inglês.
 
 ## Recursos
 
 - **Quadro:** Cartões em Your turn (sua vez), Working (trabalhando), Done (pronto) e Idle (parado). Um coordenador e seus workers dividem um cartão, assim como os agentes de uma disputa.
 - **Sua vez:** Uma fila com tudo que espera por você: primeiro os agentes que perguntam algo, o que espera há mais tempo na frente, depois as mudanças prontas para revisar. Responda, comente ou faça o merge e ela passa ao próximo item; pular não marca nada como visto.
 - **Orquestração:** Um canvas com cada agente principal ligado aos que ele iniciou, e o chat deles ao lado.
-- **Agentes:** Claude Code, Codex e um terminal comum, cada um na pasta do projeto ou numa worktree do git própria.
+- **Agentes:** Claude Code, Codex, OpenCode, Antigravity e um terminal comum, cada um na pasta do projeto ou numa worktree do git própria.
 - **Terminais de projeto:** Shells na raiz de um projeto, separados das tarefas dele.
 - **Revisão:** Um diff com comentários por linha, pull requests, checks e comentários de revisão, e merge.
 - **Bots:** Agentes que você define, com instruções e memória próprias, que trocam mensagens.
@@ -82,7 +82,7 @@ Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segu
 
 ### Terminais de projeto
 
-- O ícone de terminal num projeto da barra lateral, “New terminal” no menu do botão direito dele, ou “New terminal in <projeto>” na busca (`Ctrl K`) abre um shell na raiz do projeto. Um projeto pode ter vários; eles são listados abaixo dele, depois das tarefas.
+- O ícone de terminal num projeto da barra lateral, “New terminal” no menu do botão direito dele, ou “New terminal in \<projeto\>” na busca (`Ctrl K`) abre um shell na raiz do projeto. Um projeto pode ter vários; eles são listados abaixo dele, depois das tarefas.
 - Eles não são tarefas: não têm cartão, não contam no limite de agentes e nunca notificam você. Para um terminal numa worktree ou com cartão próprio, crie uma tarefa com o agente Terminal.
 - “Close” na tela dele, ou o X na barra lateral, encerra na hora o shell e o que roda nele, sem perguntar. Um shell que termina sai da lista sozinho. Os terminais continuam abertos quando você fecha a janela, mas não quando o daemon para.
 
@@ -199,7 +199,7 @@ O Codex só roda os hooks em que você confiou. Confie nos hooks do Orpheus quan
 
 ## Limitações
 
-- Linux (x86-64) e macOS têm instaladores. No Windows ele roda a partir de uma compilação do código, ainda sem instalador nem atualização automática.
+- Os instaladores são para Linux (x86-64), macOS (Apple silicon e Intel) e Windows (x64). O do Windows ainda não é assinado, então o SmartScreen pode bloquear na primeira vez: escolha **Mais informações → Executar assim mesmo**.
 - No Windows o [Git for Windows](https://gitforwindows.org/) é obrigatório: os comandos do projeto rodam no Git Bash dele (use `ORPHEUS_SHELL` para apontar outro `bash.exe`). Ative `git config --global core.longpaths true` se os caminhos das worktrees ficarem longos. Uma pasta compartilhada (`shared` no `.orpheus.toml`) vira um symlink, ou uma junction quando o Windows não permite symlinks, e um arquivo compartilhado vira um symlink ou, se não der, uma cópia.
 - Arquivar uma tarefa com worktree para o agente antes no Windows, porque o Windows não apaga uma pasta em que um processo está trabalhando.
 - O app de macOS não é assinado pela Apple, então precisa ser liberado à mão na primeira vez.

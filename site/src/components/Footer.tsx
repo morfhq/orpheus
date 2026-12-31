@@ -3,8 +3,9 @@ import type { CSSProperties } from "react";
 import sleeping from "../../../design/sprites/filo-sleeping.svg";
 import name from "../assets/footer/name.png";
 import small from "../assets/footer/name-small.png";
+import { guidePath } from "../guide/pages";
 import type { Copy, Lang } from "../i18n";
-import { CONTRIBUTING, GUIDE, REPO } from "../links";
+import { CONTRIBUTING, REPO } from "../links";
 import { useScroll } from "../motion";
 import { RELEASES } from "../release";
 import { Dots } from "./Dots";
@@ -28,23 +29,24 @@ function Name({ src, width, height, unit, mascot, className }: { src: string; wi
   );
 }
 
-export function Footer({ t, lang }: { t: Copy; lang: Lang }) {
+/** `home` is the address of the landing page, on the other pages. */
+export function Footer({ t, lang, home = "" }: { t: Copy; lang: Lang; home?: string }) {
   const { footer, nav } = t;
   const columns: [title: string, links: [name: string, href: string][]][] = [
     [
       footer.product,
       [
-        [nav.board, "#board"],
-        [nav.review, "#review"],
-        [nav.teams, "#teams"],
-        [nav.install, "#install"],
+        [nav.board, `${home}#board`],
+        [nav.review, `${home}#review`],
+        [nav.teams, `${home}#teams`],
+        [nav.install, `${home}#install`],
       ],
     ],
     [
       footer.resources,
       [
-        [footer.guide, GUIDE[lang]],
-        [t.faq.title, "#faq"],
+        [footer.guide, guidePath(lang)],
+        [t.faq.title, `${home}#faq`],
         [footer.news, RELEASES],
         ["Roadmap", `${REPO}/blob/main/ROADMAP.md`],
       ],
@@ -69,7 +71,7 @@ export function Footer({ t, lang }: { t: Copy; lang: Lang }) {
               <ul>
                 {links.map(([label, href]) => (
                   <li key={label}>
-                    <a href={href} {...(href.startsWith("#") ? {} : { target: "_blank", rel: "noreferrer" })} className="inline-block py-1.5 font-medium hover:underline hover:underline-offset-4">
+                    <a href={href} {...(href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})} className="inline-block py-1.5 font-medium hover:underline hover:underline-offset-4">
                       {label}
                     </a>
                   </li>

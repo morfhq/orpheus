@@ -9,8 +9,9 @@ npm run dev       # development server
 npm run build     # static files in site/dist/
 ```
 
-- The build prerenders one page per language (`/` and `/pt/`). The `<head>` tags are in `src/seo.ts`; `public/` has `robots.txt`, `sitemap.xml`, the link preview images `share-en.png` and `share-pt.png` and the icons, copies of `design/sprites/icon-rest.svg` whose address never changes, as search engines ask. React takes over the prerendered page, so the first render has to match it: what depends on the visitor (`useLang`, `usePlatform`) comes right after.
+- The build prerenders the landing page in each language (`/` and `/pt/`) and the user guide. The `<head>` tags are in `src/seo.ts`; `sitemap.xml` is made by the build. `public/` has `robots.txt`, the link preview images `share-en.png` and `share-pt.png` and the icons, copies of `design/sprites/icon-rest.svg` whose address never changes, as search engines ask. React takes over the prerendered page, so the first render has to match it: what depends on the visitor (`useLang`, `usePlatform`) comes right after.
 - `vercel.json` has the cache of the assets and sends `/pt` to `/pt/`.
+- The user guide of the site (`/guide/` and `/pt/guia/`) is made from `docs/guide.md` and `docs/guide.pt-BR.md`, which have to keep the same headings in the same order. `src/guide/pages.ts` says which headings go on each page, and the build stops when one is missing. No script runs on these pages, and `npm run dev` doesn't have them: use `npm run build` and `npm run preview`.
 - The text, in English and Portuguese, is in `src/i18n.ts`.
 - Colors follow [`design/README.md`](../design/README.md): amber only means "your turn".
 - The hero art in `src/assets/hero/` is generated. Change [`design/hero/generate.py`](../design/hero/generate.py) and run `python3 design/hero/generate.py` from the repository root (needs Pillow) instead of editing the images. The link previews in `public/` are 1200×630 captures of it with the title over it. When you change them, change their names too: apps keep the old picture of a name.

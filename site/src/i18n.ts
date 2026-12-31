@@ -5,7 +5,7 @@ const en = {
   // What a search shows: it says what Orpheus is, in the words people search for.
   title: "Orpheus: run Claude Code and Codex side by side",
   description: "Free, open-source desktop app to run AI coding agents in parallel, each in its own git worktree, and see which one needs you. For Linux, macOS and Windows.",
-  nav: { menu: "Menu", board: "Board", review: "Review", teams: "Teams", faq: "FAQ", install: "Download", lang: "Language" },
+  nav: { menu: "Menu", board: "Board", review: "Review", teams: "Teams", faq: "FAQ", guide: "Guide", install: "Download", lang: "Language" },
   hero: {
     alt: "Greek gods in dithered dots around a marble lyre, its middle string lit amber. Filo, a small bird, sings on top of it, under the logos of Claude Code, Codex, OpenCode and Antigravity",
     line1: "Let your agents play.",
@@ -128,6 +128,15 @@ const en = {
     title: "Why it's called Orpheus",
     text: "In the Greek myth, animals, trees and even stones gathered around Orpheus to hear him. Here the agents play, and they stop when it's *your turn.*",
   },
+  guide: {
+    pages: "Pages of the guide",
+    intro: "How to install Orpheus, start agents, answer them, review what they did and merge it.",
+    features: "What Orpheus has",
+    more: "More of the guide",
+    previous: "Previous",
+    next: "Next",
+    edit: "Edit this page on GitHub",
+  },
   footer: {
     mascot: "Filo asleep",
     product: "Product",
@@ -149,7 +158,7 @@ export type Copy = typeof en;
 const pt: Copy = {
   title: "Orpheus: rode Claude Code e Codex lado a lado",
   description: "App gratuito e de código aberto para rodar agentes de IA em paralelo, cada um na sua worktree do git, e ver qual precisa de você. Para Linux, macOS e Windows.",
-  nav: { menu: "Menu", board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", install: "Baixar", lang: "Idioma" },
+  nav: { menu: "Menu", board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", guide: "Guia", install: "Baixar", lang: "Idioma" },
   hero: {
     alt: "Deuses gregos em pontos, em volta de uma lira de mármore com a corda do meio acesa em âmbar. Filo, um passarinho, canta em cima dela, sob os logos do Claude Code, Codex, OpenCode e Antigravity",
     line1: "Deixe os agentes tocarem.",
@@ -271,6 +280,15 @@ const pt: Copy = {
   myth: {
     title: "Por que se chama Orpheus",
     text: "No mito grego, animais, árvores e até pedras se juntavam em volta de Orfeu para ouvi-lo. Aqui quem toca são os agentes, e eles param quando é a *sua vez.*",
+  },
+  guide: {
+    pages: "Páginas do guia",
+    intro: "Como instalar o Orpheus, iniciar agentes, responder a eles, revisar o que fizeram e fazer o merge. Os nomes de botões e telas aparecem como estão na versão em inglês do app.",
+    features: "O que o Orpheus tem",
+    more: "Mais do guia",
+    previous: "Anterior",
+    next: "Próxima",
+    edit: "Editar esta página no GitHub",
   },
   footer: {
     mascot: "Filo dormindo",
