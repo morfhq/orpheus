@@ -25,10 +25,10 @@ const en = {
   board: {
     mascot: "Filo, the Orpheus mascot",
     says: {
-      ask: "I'm Filo. Athena is waiting for your answer: click **Allow** or **Deny**.",
-      run: "She is running the command now.",
+      ask: "I'm Filo. Claude is waiting for your answer: click **Allow** or **Deny**.",
+      run: "It is running the command now.",
       done: "Finished. The card moved to Done by itself.",
-      deny: "Denied. Athena stops and waits for another instruction.",
+      deny: "Denied. Claude stops and waits for another instruction.",
     },
     name: "Board",
     summary: (waiting: number) => `4 agents · ${waiting} waiting for you`,
@@ -37,16 +37,16 @@ const en = {
     allow: "Allow",
     deny: "Deny",
     columns: { turn: "Your turn", work: "Working", done: "Done", idle: "Idle" },
-    athena: {
+    claude: {
       title: "Add full-text search to the recipe list",
       ask: "Wants to run a command",
       run: "Installing minisearch…",
       done: "Search works. 12 tests pass.",
       deny: "Waiting for another way to do it.",
     },
-    poseidon: { title: "Cache the forecast for ten minutes", note: "Running cargo test" },
-    artemis: { title: "Fix the print layout", note: "Ready for review." },
-    hades: { title: "Document the command line flags", note: "Waiting for the next instruction." },
+    codex: { title: "Cache the forecast for ten minutes", note: "Running cargo test" },
+    opencode: { title: "Fix the print layout", note: "Ready for review." },
+    antigravity: { title: "Document the command line flags", note: "Waiting for the next instruction." },
   },
   steps: {
     title: "From prompt to merge",
@@ -162,10 +162,10 @@ const pt: Copy = {
   board: {
     mascot: "Filo, o mascote do Orpheus",
     says: {
-      ask: "Eu sou o Filo. Atena espera a sua resposta: clique em **Allow** ou **Deny**.",
-      run: "Ela está rodando o comando.",
+      ask: "Eu sou o Filo. O Claude espera a sua resposta: clique em **Allow** ou **Deny**.",
+      run: "Ele está rodando o comando.",
       done: "Terminou. O cartão foi sozinho para Pronto.",
-      deny: "Negado. Atena para e espera outra instrução.",
+      deny: "Negado. O Claude para e espera outra instrução.",
     },
     name: "Quadro",
     summary: (waiting) => `4 agentes · ${waiting} esperando por você`,
@@ -174,16 +174,16 @@ const pt: Copy = {
     allow: "Allow",
     deny: "Deny",
     columns: { turn: "Sua vez", work: "Trabalhando", done: "Pronto", idle: "Parado" },
-    athena: {
+    claude: {
       title: "Adicionar busca por texto à lista de receitas",
       ask: "Quer rodar um comando",
       run: "Instalando o minisearch…",
       done: "A busca funciona. 12 testes passam.",
       deny: "Esperando outro jeito de fazer.",
     },
-    poseidon: { title: "Guardar a previsão em cache por dez minutos", note: "Rodando cargo test" },
-    artemis: { title: "Corrigir o layout de impressão", note: "Pronto para revisão." },
-    hades: { title: "Documentar as opções da linha de comando", note: "Esperando a próxima instrução." },
+    codex: { title: "Guardar a previsão em cache por dez minutos", note: "Rodando cargo test" },
+    opencode: { title: "Corrigir o layout de impressão", note: "Pronto para revisão." },
+    antigravity: { title: "Documentar as opções da linha de comando", note: "Esperando a próxima instrução." },
   },
   steps: {
     title: "Do prompt ao merge",

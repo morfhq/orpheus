@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import artemis from "../../../design/sprites/avatars/artemis.svg";
-import athena from "../../../design/sprites/avatars/athena.svg";
-import hades from "../../../design/sprites/avatars/hades.svg";
-import poseidon from "../../../design/sprites/avatars/poseidon.svg";
 import type { Copy } from "../i18n";
 import { useTick } from "../motion";
+import { type Agent, AgentLogo } from "./AgentLogo";
 import { Filo } from "./Filo";
 import { WRAP } from "./ui";
 
-// Where Athena's card goes after each answer.
+// Where Claude's card goes after each answer.
 type Phase = "ask" | "run" | "done" | "deny";
 type Column = keyof Copy["board"]["columns"];
 
@@ -21,8 +18,7 @@ const COLUMNS: { id: Column; dot: string; label: string }[] = [
 ];
 
 interface Task {
-  who: string;
-  img: string;
+  who: Agent;
   project: string;
   title: string;
   note: string;
@@ -55,17 +51,16 @@ export function BoardDemo({ t }: { t: Copy }) {
   const b = t.board;
   const tasks: Record<Column, Task[]> = {
     turn: [],
-    work: [{ who: "poseidon", img: poseidon, project: "weather-cli", branch: "cache-forecast", ...b.poseidon }],
-    done: [{ who: "artemis", img: artemis, project: "recipe-box", branch: "issue-12-print-layout", ...b.artemis }],
-    idle: [{ who: "hades", img: hades, project: "weather-cli", branch: "document-flags", ...b.hades }],
+    work: [{ who: "codex", project: "weather-cli", branch: "cache-forecast", ...b.codex }],
+    done: [{ who: "opencode", project: "recipe-box", branch: "issue-12-print-layout", ...b.opencode }],
+    idle: [{ who: "antigravity", project: "weather-cli", branch: "document-flags", ...b.antigravity }],
   };
   tasks[COLUMN_OF[phase]].unshift({
-    who: "athena",
-    img: athena,
+    who: "claude",
     project: "recipe-box",
     branch: "add-recipe-search",
-    title: b.athena.title,
-    note: b.athena[phase],
+    title: b.claude.title,
+    note: b.claude[phase],
     asking: phase === "ask",
   });
 
@@ -99,7 +94,7 @@ export function BoardDemo({ t }: { t: Copy }) {
                   className={`slide flex flex-col gap-2.5 rounded-md border bg-s2 p-3.5 ${task.asking ? "border-turn" : "border-line"}`}
                 >
                   <div className="flex items-center gap-2.5">
-                    <img src={task.img} alt="" className="size-8 [image-rendering:pixelated]" />
+                    <AgentLogo agent={task.who} />
                     <div className="flex flex-col font-mono text-xs">
                       <span>{task.who}</span>
                       <span className="text-faint">{task.project}</span>

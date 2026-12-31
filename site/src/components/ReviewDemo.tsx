@@ -1,8 +1,8 @@
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useState } from "react";
-import artemis from "../../../design/sprites/avatars/artemis.svg";
 import type { Copy } from "../i18n";
 import { useScroll } from "../motion";
+import { AgentLogo } from "./AgentLogo";
 
 // The scroll plays it, step by step: from which one each thing happens.
 const WRITE = 4;
@@ -60,10 +60,10 @@ export function ReviewDemo({ t }: { t: Copy }) {
     <div ref={ref} className="relative">
       <div role="img" aria-label={alt} className="overflow-hidden rounded-md border border-line bg-s1">
         <div className="flex h-16 items-center gap-3 border-b border-line px-4">
-          <img src={artemis} alt="" className="size-8 flex-none [image-rendering:pixelated]" />
+          <AgentLogo agent="opencode" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{t.board.artemis.title}</p>
-            <p className="truncate font-mono text-xs text-faint">artemis · recipe-box · {BRANCH}</p>
+            <p className="truncate font-semibold">{t.board.opencode.title}</p>
+            <p className="truncate font-mono text-xs text-faint">opencode · recipe-box · {BRANCH}</p>
           </div>
           <span className={`flex items-center gap-2 text-[13px] ${working ? "text-text" : "text-done"}`}>
             {working ? <span className="spinner" /> : <span className="size-2 rounded-full bg-done" />}
@@ -72,7 +72,7 @@ export function ReviewDemo({ t }: { t: Copy }) {
         </div>
         <div className="flex flex-col-reverse md:grid md:h-[440px] md:grid-cols-[2fr_3fr]">
           <div className="flex h-52 flex-col justify-end gap-2.5 overflow-hidden border-line bg-sunken p-4 font-mono text-xs leading-relaxed text-code max-md:border-t md:h-auto md:justify-start md:border-r">
-            <p>&gt; {t.board.artemis.title}</p>
+            <p>&gt; {t.board.opencode.title}</p>
             <p className="text-faint">Edit {FILE}</p>
             <p className="text-done">12 tests passed</p>
             <p>{demo.first}</p>
