@@ -2,6 +2,7 @@
 from PIL import Image, ImageChops, ImageFilter
 
 DOT = (0xed, 0xed, 0xed)
+DARK = (0x0a, 0x0a, 0x0a)
 B = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
 
 
@@ -33,9 +34,13 @@ def dots(gray):
     return ImageChops.subtract(gray, limits).point(lambda v: 1 if v else 0)
 
 
-def save(lit, path):
-    """A PNG of one bit per dot, with a transparent background."""
+def save(lit, path, solid=None):
+    """A PNG with one color for the dots, on a transparent background.
+
+    solid: where the image hides what is behind it.
+    """
     image = Image.new('P', lit.size)
-    image.putpalette((0, 0, 0) + DOT)
-    image.paste(lit)
-    image.save(path, bits=1, transparency=0, optimize=True)
+    image.putpalette((0, 0, 0) + DOT + DARK)
+    if solid: image.paste(2, (0, 0), solid)
+    image.paste(1, (0, 0), lit.point(lambda v: 255 if v else 0))
+    image.save(path, bits=2 if solid else 1, transparency=0, optimize=True)

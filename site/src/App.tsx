@@ -33,9 +33,10 @@ export function App({ initial }: { initial?: Lang }) {
         <Features t={t} />
         <Install t={t} lang={lang} download={download} />
         <Faq t={t} />
-        <Myth t={t} />
+        {/* By language, so that the animation gets the new words. */}
+        <Myth key={lang} t={t} />
       </main>
-      <Footer t={t} download={download} />
+      <Footer t={t} lang={lang} />
     </>
   );
 }

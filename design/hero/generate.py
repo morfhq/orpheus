@@ -41,15 +41,32 @@ def edges(x):
     return min(1, x / 200, (W - x) / 200)
 
 
-# The sky.
-scene = clouds(lambda x, y: .2 * edges(x) * min(1, y / 50) * max(0, 1 - y / 200))
+def sink(gray, top):
+    """Fades a layer that starts at row `top` into the clouds below."""
+    fade = Image.new('L', (1, gray.height))
+    fade.putdata([round(255 * max(0, min(1, (H - 14 - top - y) / 60))) for y in range(gray.height)])
+    return ImageChops.multiply(gray, fade.resize(gray.size))
 
-# Figures, back to front: middle and top of each one, in dots from the middle of the scene.
+
+OUT.mkdir(parents=True, exist_ok=True)
+layers = {}
+
+
+def layer(name, x, y, gray, solid=None):
+    """Saves a layer whose corner is at (x, y), in dots from the middle and the top of the scene."""
+    save(dots(gray), OUT / f'{name}.png', solid)
+    layers[name] = x, y, *gray.size
+
+
+sky = clouds(lambda x, y: .2 * edges(x) * min(1, y / 50) * max(0, 1 - y / 200))
+layer('sky', -MID, 0, sky)
+
+# Back to front: corner of each figure, in fours so that all the dots share a grid.
 GODS = [
-    ('athena', -300, 70, dict(width=172, black=45, white=225, gamma=1.6, shade=(.35, 1.1))),
-    ('goddess', 306, 92, dict(width=190, black=45, white=235, gamma=1.6, shade=(1.15, .55))),
-    ('zeus', -168, 66, dict(width=184, black=45, white=225, gamma=1.6, shade=(.4, 1.15))),
-    ('hermes', 172, 72, dict(width=186, black=40, white=205, gamma=1.6, shade=(1.15, .4))),
+    ('athena', -388, 68, dict(width=172, black=45, white=225, gamma=1.6, shade=(.35, 1.1))),
+    ('goddess', 212, 92, dict(width=190, black=45, white=235, gamma=1.6, shade=(1.15, .55))),
+    ('zeus', -260, 64, dict(width=184, black=45, white=225, gamma=1.6, shade=(.4, 1.15))),
+    ('hermes', 80, 72, dict(width=186, black=40, white=205, gamma=1.6, shade=(1.15, .4))),
 ]
 for name, x, y, options in GODS:
     path = HERE / 'sources' / f'{name}.jpg'
@@ -60,8 +77,11 @@ for name, x, y, options in GODS:
     framed.paste(around, (1, 1))
     ImageDraw.floodfill(framed, (0, 0), 128)
     mask = framed.point(lambda v: 0 if v == 128 else 255).crop((1, 1, gray.width + 1, gray.height + 1))
-    scene.paste(gray, (MID + x - gray.width // 2, y), mask)
+    size = (gray.width, min(gray.height, H - y))
+    layer(name, x, y, sink(ImageChops.multiply(gray, mask), y).crop((0, 0, *size)), mask.crop((0, 0, *size)))
 
+scene = Image.new('L', (W, H))
+solid = Image.new('L', (W, H))
 # The lyre, lit from the upper left.
 S = 1.95
 TOP = 62
@@ -84,6 +104,7 @@ def put(x, y, v):
     # Veins, so that it looks like the marble of the others.
     vein = 1 - .3 * noise(x * 1.3, y * .8, 5)
     scene.putpixel((x, y), round(255 * min(1, (.05 + v * 1.1) * vein)))
+    solid.putpixel((x, y), 255)
 
 
 def tube(points, widths):
@@ -118,19 +139,12 @@ for x in (-26, -13, 13, 26):
         if y < BOX: scene.putpixel((MID + x, y), 255)
 ImageDraw.Draw(scene).rectangle((MID - 32, BOX + 11, MID + 32, BOX + 14), fill=20)
 
-# Everything sinks into the clouds below.
-fade = Image.new('L', (1, H))
-fade.putdata([round(255 * max(0, min(1, (H - 14 - y) / 60))) for y in range(H)])
-scene = ImageChops.multiply(scene, fade.resize((W, H)))
-mist = clouds(lambda x, y: .5 * edges(x) * max(0, min(1, (y - 225) / 40)) * max(0, min(1, (H - y) / 30)))
-scene = ImageChops.lighter(scene, mist)
+frame = (MID - 100, 0, MID + 100, H)
+layer('lyre', -100, 0, sink(scene, 0).crop(frame), solid.crop(frame))
+layer('mist', -MID, 0, clouds(lambda x, y: .5 * edges(x) * max(0, min(1, (y - 225) / 40)) * max(0, min(1, (H - y) / 30))))
 
-OUT.mkdir(parents=True, exist_ok=True)
-lit = dots(scene)
-save(lit, OUT / 'scene.png')
-
-# Stars, where there is nothing else. Two layers, so that they twinkle in turns.
-busy = scene.filter(ImageFilter.MaxFilter(5))
+# Stars, away from the clouds. Two layers, so that they twinkle in turns.
+busy = sky.filter(ImageFilter.MaxFilter(5))
 for name in ('stars1', 'stars2'):
     stars = Image.new('L', (W, H))
     for _ in range(170):
@@ -174,3 +188,11 @@ for name in ('claude', 'codex', 'gemini', 'opencode'):
 note = Image.new('L', (5, 6))
 note.putdata([int(c == '#') for row in ('..##.', '..#.#', '..#..', '..#..', '###..', '###..') for c in row])
 save(note, OUT / 'note.png')
+
+(OUT / 'layers.ts').write_text(
+    '// Written by design/hero/generate.py. x and y are in dots, from the middle and the top of the scene.\n'
+    + ''.join(f'import {name} from "./{name}.png";\n' for name in layers)
+    + '\nexport const layers = {\n'
+    + ''.join(f'  {name}: {{ src: {name}, x: {x}, y: {y}, w: {w}, h: {h} }},\n' for name, (x, y, w, h) in layers.items())
+    + '};\n'
+)

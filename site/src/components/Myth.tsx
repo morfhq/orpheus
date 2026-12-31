@@ -1,19 +1,29 @@
+import gsap from "gsap";
 import type { Copy } from "../i18n";
-import { Reveal } from "./Reveal";
+import { useScroll } from "../motion";
 import { Statue } from "./Statue";
-import { Title, WRAP } from "./ui";
+import { Rich, WRAP } from "./ui";
 
 /** Where the name comes from. Orpheus stands on the line of the footer. */
 export function Myth({ t }: { t: Copy }) {
-  const { myth } = t;
+  const ref = useScroll<HTMLParagraphElement>((root) => {
+    // Ends with the section: below it there is only the footer, so the page may not scroll much further.
+    gsap.fromTo(root.children, { opacity: 0.2 }, { opacity: 1, ease: "none", stagger: 0.5, scrollTrigger: { trigger: root, start: "top 85%", endTrigger: "#myth", end: "bottom bottom", scrub: true } });
+  });
   return (
-    <section id="myth" className={`${WRAP} flex flex-col-reverse items-center gap-10 pt-28 md:flex-row md:gap-16`}>
+    <section id="myth" className={`${WRAP} flex flex-col-reverse items-center gap-10 pt-32 md:flex-row md:gap-16`}>
       <Statue name="orpheus" className="md:self-end" />
-      <Reveal className="flex w-full min-w-0 flex-col gap-4 md:pb-10">
-        <p className="font-mono text-xs tracking-[0.16em] text-faint uppercase">{myth.eyebrow}</p>
-        <Title lines={myth.title} />
-        <p className="max-w-[34em] text-[17px] leading-relaxed text-muted">{myth.text}</p>
-      </Reveal>
+      <div className="flex w-full min-w-0 flex-col gap-4 md:pb-10">
+        <h2 className="text-[17px] font-semibold text-muted">{t.myth.title}</h2>
+        <p ref={ref} className="text-[clamp(22px,2.4vw,28px)] leading-[1.35] font-medium tracking-[-0.015em]">
+          {/* The marks of <Rich> stay whole; the rest goes word by word. */}
+          {t.myth.text.split(/(\*[^*]+\*\S*|\s+)/).filter(Boolean).map((word, i) => (
+            <span key={i}>
+              <Rich>{word}</Rich>
+            </span>
+          ))}
+        </p>
+      </div>
     </section>
   );
 }

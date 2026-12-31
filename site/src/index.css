@@ -61,7 +61,13 @@
   max-width: none;
   image-rendering: pixelated;
 }
-.hlit { animation: hlit 0.9s steps(1); mask-size: calc(4 * var(--dot)) calc(4 * var(--dot)); mask-position: calc(50% + 2px) 0; }
+/* GSAP moves --dx and --dy, in dots. Rounded, so that everything stays on the grid. */
+.hero img, .statue img {
+  --dx: 0;
+  --dy: 0;
+  translate: calc(round(var(--dx), 1) * var(--dot)) calc(round(var(--dy), 1) * var(--dot));
+}
+.hlit { animation: hlit 0.9s steps(1); mask-size: calc(4 * var(--dot)) calc(4 * var(--dot)); }
 .hn { opacity: 0; animation: hnote 4.8s steps(24) infinite; }
 .hfilo { animation: hbob 1.2s steps(1) infinite; }
 .hcoin { border-radius: 50%; background: var(--color-bg); animation: hcoin 3.6s steps(1) infinite; }
@@ -118,37 +124,19 @@
   .statue { --dot: 2px; }
 }
 
-/* Page motion. */
-.reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.6s ease-out, transform 0.6s ease-out; transition-delay: var(--delay); }
-.reveal[data-seen] { opacity: 1; transform: none; }
-.rise { animation: rise 0.7s ease-out backwards; }
-.slide { animation: rise 0.45s ease-out backwards; }
-.asking { animation: rise 0.45s ease-out backwards, asking 1.8s ease-in-out 0.45s infinite; }
+/* Page motion. What follows the scroll is in the components, with GSAP. */
+.slide { animation: rise 0.3s ease-out backwards; }
 .spinner { width: 10px; height: 10px; flex: none; border: 1.5px solid var(--color-line2); border-top-color: var(--color-text); border-radius: 50%; animation: spin 0.8s linear infinite; }
-.fill { animation: fill 2s linear forwards; transform-origin: left; }
 .drop { position: absolute; left: -2.5px; width: 6px; height: 6px; background: var(--color-text); animation: drop 0.9s steps(8) forwards; }
 .hop { animation: hop 2.4s steps(1) infinite; }
-.breathe { animation: breathe 3.2s ease-in-out infinite; transform-origin: bottom; }
-.zzz { position: absolute; top: 18px; right: -6px; opacity: 0; font-family: var(--font-mono); font-size: 14px; color: var(--color-muted); animation: zzz 3s linear infinite; }
-.line { opacity: 0; transform: translateX(-8px); transition: opacity 0.3s, transform 0.3s; }
-.line[data-seen] { opacity: 1; transform: none; }
-.cursor { display: inline-block; width: 0.6em; height: 1.1em; margin-left: 0.4em; vertical-align: text-bottom; background: var(--color-code); animation: blink 1s steps(1) infinite; }
-details[open] > p { animation: rise 0.3s ease-out; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(16px); } }
-@keyframes asking { 0%, 100% { box-shadow: 0 0 0 3px #ff8a3d1f; } 50% { box-shadow: 0 0 0 7px #ff8a3d30; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes fill { from { transform: scaleX(0); } }
 @keyframes drop { from { top: 0; } to { top: calc(100% - 6px); } }
 @keyframes hop { 0%, 100% { transform: translateY(0); } 8% { transform: translateY(-6px); } 16% { transform: translateY(0); } }
-@keyframes breathe { 50% { transform: scaleY(0.96); } }
-@keyframes zzz { 0% { opacity: 0; transform: translate(0, 0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(18px, -40px); } }
-@keyframes blink { 50% { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .line { opacity: 1; transform: none; transition: none; }
-  .rise, .slide, .asking, .spinner, .fill, .drop, .hop, .breathe, .zzz, .cursor, details[open] > p { animation: none; }
-  .asking { box-shadow: 0 0 0 3px #ff8a3d1f; }
+  .slide, .spinner, .drop, .hop { animation: none; }
   html { scroll-behavior: auto; }
   .hn, .hfilo, .hsing, .hshut, .hstr, .hbend, .htw, .hcoin, .hlit { animation: none; }
 }

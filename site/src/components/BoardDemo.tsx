@@ -4,9 +4,8 @@ import fox from "../assets/avatars/fox.svg";
 import frog from "../assets/avatars/frog.svg";
 import owl from "../assets/avatars/owl.svg";
 import type { Copy } from "../i18n";
-import { useReducedMotion, useSeen, useTick } from "../motion";
+import { useTick } from "../motion";
 import { Filo } from "./Filo";
-import { Reveal } from "./Reveal";
 import { WRAP } from "./ui";
 
 // Where the fox's card goes after each answer.
@@ -40,9 +39,7 @@ export function BoardDemo({ t }: { t: Copy }) {
     return () => clearTimeout(timer);
   }, [phase]);
 
-  const [ref, seen] = useSeen<HTMLDivElement>();
-  const reduced = useReducedMotion();
-  const seconds = useTick(1000, seen && !reduced);
+  const seconds = useTick(1000, true);
 
   const b = t.board;
   const tasks: Record<Column, Task[]> = {
@@ -62,16 +59,15 @@ export function BoardDemo({ t }: { t: Copy }) {
   });
 
   return (
-    <section id="board" className={`${WRAP} flex flex-col gap-4 pt-24`}>
+    <section id="board" className={`${WRAP} flex flex-col gap-4 pt-28`}>
       <Filo name={b.mascot} text={b.says[phase]}>
-      <Reveal>
-      <div ref={ref} className="overflow-hidden rounded-2xl border border-line bg-s1">
+      <div className="overflow-hidden rounded-md border border-line bg-s1">
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
           <span className="text-lg font-semibold">{b.name}</span>
           <span aria-live="polite" className="font-mono text-xs text-faint">
             {b.summary(tasks.turn.length)}
           </span>
-          <button type="button" onClick={() => setPhase("ask")} className="ml-auto min-h-11 rounded-lg border border-line bg-s2 px-3.5 text-[13px] text-muted hover:text-text">
+          <button type="button" onClick={() => setPhase("ask")} className="ml-auto min-h-11 rounded-md border border-line bg-s2 px-3.5 text-[13px] text-muted hover:text-text">
             {b.restart}
           </button>
         </div>
@@ -86,7 +82,7 @@ export function BoardDemo({ t }: { t: Copy }) {
               {tasks[column.id].map((task) => (
                 <div
                   key={task.branch}
-                  className={`slide flex flex-col gap-2.5 rounded-xl border bg-s2 p-3.5 ${task.asking ? "asking border-turn" : "border-line"}`}
+                  className={`slide flex flex-col gap-2.5 rounded-md border bg-s2 p-3.5 ${task.asking ? "border-turn" : "border-line"}`}
                 >
                   <div className="flex items-center gap-2.5">
                     <img src={task.img} alt="" className="size-8 [image-rendering:pixelated]" />
@@ -105,10 +101,10 @@ export function BoardDemo({ t }: { t: Copy }) {
                     <>
                       <code className="block rounded-md border border-line bg-sunken px-2.5 py-2 font-mono text-xs text-code">npm install minisearch</code>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => setPhase("run")} className="min-h-11 flex-1 rounded-lg bg-turn font-semibold text-turn-ink">
+                        <button type="button" onClick={() => setPhase("run")} className="min-h-11 flex-1 rounded-md bg-turn font-semibold text-turn-ink">
                           {b.allow}
                         </button>
-                        <button type="button" onClick={() => setPhase("deny")} className="min-h-11 flex-1 rounded-lg border border-line2 bg-s3">
+                        <button type="button" onClick={() => setPhase("deny")} className="min-h-11 flex-1 rounded-md border border-line2 bg-s3">
                           {b.deny}
                         </button>
                       </div>
@@ -121,9 +117,8 @@ export function BoardDemo({ t }: { t: Copy }) {
           ))}
         </div>
       </div>
-      </Reveal>
       </Filo>
-      <p className="text-center font-mono text-xs text-faint">{b.note}</p>
+      <p className="text-[13px] text-faint">{b.note}</p>
     </section>
   );
 }

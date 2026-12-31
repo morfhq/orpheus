@@ -14,9 +14,9 @@ const LANGS: [Lang, string][] = [
 
 function LangSwitch({ label, lang, setLang, className }: { label: string; lang: Lang; setLang: (lang: Lang) => void; className: string }) {
   return (
-    <div role="group" aria-label={label} className={`flex rounded-xl border border-line p-0.5 font-mono text-xs ${className}`}>
+    <div role="group" aria-label={label} className={`flex rounded-md border border-line p-0.5 text-[13px] ${className}`}>
       {LANGS.map(([id, name]) => (
-        <button key={id} type="button" aria-pressed={lang === id} onClick={() => setLang(id)} className="min-h-10 min-w-10 rounded-[10px] text-faint aria-pressed:bg-s3 aria-pressed:text-text">
+        <button key={id} type="button" aria-pressed={lang === id} onClick={() => setLang(id)} className="min-h-10 min-w-10 rounded text-faint aria-pressed:bg-s3 aria-pressed:text-text">
           {name}
         </button>
       ))}
@@ -62,17 +62,15 @@ export function Header({ t, lang, setLang, download }: { t: Copy; lang: Lang; se
     ["#faq", t.nav.faq],
   ];
   return (
-    <header className="sticky top-0 z-50 px-3 pt-2">
-      <div
-        className={`mx-auto flex w-full max-w-[1096px] flex-wrap items-center gap-x-2 rounded-2xl border px-3 py-2 transition-colors duration-300 ${open ? "border-line2 bg-s1 shadow-[0_12px_32px_#000000a0]" : scrolled ? "border-line2 bg-s1/85 shadow-[0_12px_32px_#000000a0] backdrop-blur-md" : "border-transparent"}`}
-      >
+    <header className={`sticky top-0 z-50 border-b transition-colors duration-200 ${open || scrolled ? "border-line bg-bg" : "border-transparent"}`}>
+      <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center gap-x-2 px-6 py-2.5">
         <a href="#top" onClick={() => setOpen(false)} className="mr-auto flex min-h-11 items-center gap-3">
           <img src={logo} alt="" className="h-8 w-[30px] [image-rendering:pixelated]" />
           <span className="text-[22px] font-bold tracking-[-0.03em] max-[23rem]:sr-only">orpheus</span>
         </a>
         <nav
           id="menu"
-          className={`order-last w-full flex-col pt-2 font-mono text-xs tracking-[0.08em] uppercase md:order-none md:mr-auto md:flex md:w-auto md:flex-row md:gap-6 md:pt-0 ${open ? "flex" : "hidden"}`}
+          className={`order-last w-full flex-col pt-2 text-[15px] md:order-none md:mr-auto md:flex md:w-auto md:flex-row md:gap-6 md:pt-0 ${open ? "flex" : "hidden"}`}
         >
           {links.map(([href, label]) => (
             <a
@@ -88,7 +86,7 @@ export function Header({ t, lang, setLang, download }: { t: Copy; lang: Lang; se
           <a href={REPO} target="_blank" rel="noreferrer" className="flex min-h-11 items-center border-t border-line text-muted sm:hidden">
             GitHub
           </a>
-          <LangSwitch label={t.nav.lang} lang={lang} setLang={setLang} className="self-start normal-case sm:hidden" />
+          <LangSwitch label={t.nav.lang} lang={lang} setLang={setLang} className="self-start sm:hidden" />
         </nav>
         <LangSwitch label={t.nav.lang} lang={lang} setLang={setLang} className="max-sm:hidden" />
         <Button href={REPO} variant="secondary" className="max-sm:hidden">
@@ -104,7 +102,7 @@ export function Header({ t, lang, setLang, download }: { t: Copy; lang: Lang; se
           aria-expanded={open}
           aria-controls="menu"
           onClick={() => setOpen(!open)}
-          className="flex size-11 items-center justify-center rounded-xl border border-line md:hidden"
+          className="flex size-11 items-center justify-center rounded-md border border-line md:hidden"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2 [stroke-linecap:round]">
             <path d={open ? "M6 6l12 12M18 6 6 18" : "M4 7h16M4 12h16M4 17h16"} />

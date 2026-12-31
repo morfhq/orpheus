@@ -8,7 +8,7 @@ import { Button } from "./ui";
 export function DownloadButton({ t, download: { os, copied, copy, href } }: { t: Copy; download: Download }) {
   if (platform.mobile)
     return (
-      <button type="button" onClick={copy} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-text px-5 text-[15px] font-semibold text-bg">
+      <button type="button" onClick={copy} className="inline-flex min-h-12 items-center justify-center rounded-md bg-text px-5 text-[15px] font-semibold text-bg">
         <span aria-live="polite">{copied ? t.hero.copied : t.hero.send}</span>
       </button>
     );

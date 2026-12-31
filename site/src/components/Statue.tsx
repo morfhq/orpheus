@@ -1,8 +1,10 @@
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { CSSProperties } from "react";
 import { statues } from "../assets/statues";
-import { useScrollStep } from "../motion";
+import { useScroll } from "../motion";
 
-// The order in which design/statues/generate.py lights the dots of each 4x4 block.
+// The order in which design/dither.py lights the dots of each 4x4 block.
 const ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const STEPS = 8;
 
@@ -15,13 +17,31 @@ const MASKS = Array.from({ length: STEPS }, (_, step) => {
 
 export type StatueName = keyof typeof statues;
 
-/** A dithered statue whose dots light up as it is scrolled into view. `peek` cuts it to that many rows, except on phones. */
-export function Statue({ name, peek, className = "" }: { name: StatueName; peek?: number; className?: string }) {
+/** Lights up a part of the dots, from 0 to 1, of the statue inside `root`. */
+export function light(root: HTMLElement, part: number) {
+  const image = root.querySelector<HTMLElement>(".statue img")!;
+  const mask = MASKS[Math.round(part * STEPS)] ?? "";
+  if (image.style.maskImage !== mask) image.style.maskImage = mask;
+}
+
+/**
+ * A dithered statue whose dots light up as it is scrolled into view.
+ * `peek` cuts it to that many rows, except on phones, and it rises from behind what follows.
+ * With `manual`, the section lights it.
+ */
+export function Statue({ name, peek, manual, className = "" }: { name: StatueName; peek?: number; manual?: boolean; className?: string }) {
   const { src, width, height } = statues[name];
-  const [ref, step] = useScrollStep<HTMLImageElement>(STEPS);
+  const ref = useScroll<HTMLDivElement>((root) => {
+    if (manual) return;
+    // Whole a little before all of it is on screen, so the last one also gets there.
+    const scrollTrigger = { trigger: root, start: "top bottom", end: () => `top+=${Math.min(root.offsetHeight, innerHeight) * 0.9} bottom` };
+    ScrollTrigger.create({ ...scrollTrigger, onUpdate: ({ progress }) => light(root.parentElement!, progress), onRefresh: ({ progress }) => light(root.parentElement!, progress) });
+    if (peek) gsap.fromTo(root.querySelector("img"), { "--dy": peek * 0.5 }, { "--dy": 0, ease: "none", scrollTrigger: { ...scrollTrigger, scrub: true } });
+    return () => light(root.parentElement!, 1);
+  });
   return (
-    <div className={`statue ${className}`} style={{ "--w": width, "--h": height, "--peek": peek ?? height } as CSSProperties}>
-      <img ref={ref} src={src} alt="" width={width} height={height} loading="lazy" style={{ maskImage: MASKS[step] }} />
+    <div ref={ref} className={`statue ${className}`} style={{ "--w": width, "--h": height, "--peek": peek ?? height } as CSSProperties}>
+      <img src={src} alt="" width={width} height={height} loading="lazy" />
     </div>
   );
 }
