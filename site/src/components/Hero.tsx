@@ -11,7 +11,7 @@ import stars1 from "../assets/hero/stars1.png";
 import stars2 from "../assets/hero/stars2.png";
 import { at } from "../dots";
 import type { Copy } from "../i18n";
-import { OS_NAMES, type Os, platform } from "../release";
+import { OS_NAMES, type Os, usePlatform } from "../release";
 import type { Download } from "../useDownload";
 import { REPO } from "../links";
 import { useScroll } from "../motion";
@@ -93,6 +93,7 @@ function Scene({ t }: { t: Copy }) {
 }
 
 export function Hero({ t, download }: { t: Copy; download: Download }) {
+  const platform = usePlatform();
   const others = (Object.keys(OS_NAMES) as Os[]).filter((os) => os !== download.os);
   return (
     <div id="top">

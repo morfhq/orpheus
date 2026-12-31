@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 // Marks understood by <Rich>: `code`, **bold**, *your turn* (amber).
 const en = {
-  title: "Orpheus: step in when it's your turn",
-  description: "Free, open-source desktop workspace for AI coding agents. Run Claude Code, Codex and others side by side on Linux, macOS and Windows and see which one needs you.",
+  // What a search shows: it says what Orpheus is, in the words people search for.
+  title: "Orpheus: run Claude Code and Codex side by side",
+  description: "Free, open-source desktop app to run AI coding agents in parallel, each in its own git worktree, and see which one needs you. For Linux, macOS and Windows.",
   nav: { menu: "Menu", board: "Board", review: "Review", teams: "Teams", faq: "FAQ", install: "Download", lang: "Language" },
   hero: {
     alt: "Greek gods in dithered dots around a marble lyre, its middle string lit amber. Filo, a small bird, sings on top of it, under the logos of Claude Code, Codex, OpenCode and Antigravity",
@@ -146,8 +147,8 @@ export type Copy = typeof en;
 
 // The app's interface is in English, so button names stay as they appear there.
 const pt: Copy = {
-  title: "Orpheus: entre em cena quando for a sua vez",
-  description: "Ambiente gratuito e de código aberto para agentes de IA. Rode Claude Code, Codex e outros lado a lado no Linux, macOS e Windows e veja qual precisa de você.",
+  title: "Orpheus: rode Claude Code e Codex lado a lado",
+  description: "App gratuito e de código aberto para rodar agentes de IA em paralelo, cada um na sua worktree do git, e ver qual precisa de você. Para Linux, macOS e Windows.",
   nav: { menu: "Menu", board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", install: "Baixar", lang: "Idioma" },
   hero: {
     alt: "Deuses gregos em pontos, em volta de uma lira de mármore com a corda do meio acesa em âmbar. Filo, um passarinho, canta em cima dela, sob os logos do Claude Code, Codex, OpenCode e Antigravity",
@@ -294,15 +295,19 @@ export const tags: Record<Lang, string> = { en: "en", pt: "pt-BR" };
 export const paths: Record<Lang, string> = { en: "/", pt: "/pt/" };
 const KEY = "orpheus-lang";
 
-function initialLang(): Lang {
-  if (location.pathname.startsWith("/pt")) return "pt";
+const pageLang = (): Lang => (location.pathname.startsWith(paths.pt.slice(0, -1)) ? "pt" : "en");
+
+function visitorLang(): Lang {
+  if (pageLang() === "pt") return "pt";
   const saved = localStorage.getItem(KEY);
   if (saved === "en" || saved === "pt") return saved;
   return navigator.language.toLowerCase().startsWith("pt") ? "pt" : "en";
 }
 
 export function useLang(initial?: Lang) {
-  const [lang, setLang] = useState<Lang>(() => initial ?? initialLang());
+  // First the language of the prerendered page, which React takes over as it is.
+  const [lang, setLang] = useState<Lang>(() => initial ?? pageLang());
+  useLayoutEffect(() => setLang(visitorLang()), []);
   useEffect(() => {
     document.documentElement.lang = tags[lang];
     document.title = copies[lang].title;

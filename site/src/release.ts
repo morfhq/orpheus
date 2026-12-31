@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { REPO } from "./links";
 
 export const RELEASES = `${REPO}/releases`;
@@ -35,8 +35,12 @@ export function detectPlatform(agent: string, touchPoints = 0): Platform {
   return { os: /Windows/.test(agent) ? "windows" : "linux", mobile: false };
 }
 
-// No navigator while the page is prerendered.
-export const platform: Platform = typeof window === "undefined" ? { os: "linux", mobile: false } : detectPlatform(navigator.userAgent, navigator.maxTouchPoints);
+const PRERENDERED: Platform = { os: "linux", mobile: false };
+const visitor = typeof window === "undefined" ? PRERENDERED : detectPlatform(navigator.userAgent, navigator.maxTouchPoints);
+const never = () => () => {};
+
+/** The visitor's system, once React has taken over the prerendered page, which is the one for Linux. */
+export const usePlatform = () => useSyncExternalStore(never, () => visitor, () => PRERENDERED);
 
 export interface Release {
   version: string;

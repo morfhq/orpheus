@@ -4,10 +4,12 @@
     <loc>https://www.theorpheus.dev/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://www.theorpheus.dev/" />
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://www.theorpheus.dev/pt/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.theorpheus.dev/" />
   </url>
   <url>
     <loc>https://www.theorpheus.dev/pt/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://www.theorpheus.dev/" />
     <xhtml:link rel="alternate" hreflang="pt-BR" href="https://www.theorpheus.dev/pt/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.theorpheus.dev/" />
   </url>
 </urlset>

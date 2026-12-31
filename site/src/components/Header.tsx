@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import logo from "../../../design/sprites/logo-lit.svg";
-import type { Copy, Lang } from "../i18n";
+import { type Copy, type Lang, paths, tags } from "../i18n";
 import { REPO } from "../links";
 import { OsIcon } from "./OsIcon";
-import { platform } from "../release";
+import { usePlatform } from "../release";
 import type { Download } from "../useDownload";
 import { Button } from "./ui";
 
@@ -16,15 +16,28 @@ function LangSwitch({ label, lang, setLang, className }: { label: string; lang: 
   return (
     <div role="group" aria-label={label} className={`flex rounded-md border border-line p-0.5 text-[13px] ${className}`}>
       {LANGS.map(([id, name]) => (
-        <button key={id} type="button" aria-pressed={lang === id} onClick={() => setLang(id)} className="min-h-10 min-w-10 rounded text-faint aria-pressed:bg-s3 aria-pressed:text-text">
+        // A link, so that search engines find the other page. A plain click changes the language in place.
+        <a
+          key={id}
+          href={paths[id]}
+          hrefLang={tags[id]}
+          aria-current={lang === id ? "true" : undefined}
+          onClick={(event) => {
+            if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            setLang(id);
+          }}
+          className="flex min-h-10 min-w-10 items-center justify-center rounded text-faint aria-current:bg-s3 aria-current:text-text"
+        >
           {name}
-        </button>
+        </a>
       ))}
     </div>
   );
 }
 
 export function Header({ t, lang, setLang, download }: { t: Copy; lang: Lang; setLang: (lang: Lang) => void; download: Download }) {
+  const platform = usePlatform();
   const [scrolled, setScrolled] = useState(false);
   const [current, setCurrent] = useState("");
   const [open, setOpen] = useState(false);

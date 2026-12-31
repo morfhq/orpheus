@@ -7,7 +7,7 @@ const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quo
 
 /** The tags of the <head> of one language's page. */
 export function head(lang: Lang) {
-  const { title, description, faq } = copies[lang];
+  const { title, description, faq, features, hero } = copies[lang];
   const url = SITE + paths[lang];
   const image = `${SITE}/og.png`;
   const data = {
@@ -15,6 +15,7 @@ export function head(lang: Lang) {
     "@graph": [
       {
         "@type": "SoftwareApplication",
+        "@id": `${SITE}/#app`,
         name: "Orpheus",
         description,
         url,
@@ -25,11 +26,14 @@ export function head(lang: Lang) {
         downloadUrl: `${REPO}/releases/latest`,
         license: `${REPO}/blob/main/LICENSE`,
         isAccessibleForFree: true,
+        featureList: features.items.map(([name]) => name),
         offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
-        author: { "@type": "Organization", name: "Morf", url: "https://github.com/morfhq" },
+        author: { "@id": `${SITE}/#morf` },
         sameAs: [REPO],
       },
-      { "@type": "WebSite", name: "Orpheus", url: `${SITE}/` },
+      { "@type": "Organization", "@id": `${SITE}/#morf`, name: "Morf", url: "https://github.com/morfhq" },
+      // The name over the address in the results; the domain is the one Google falls back to.
+      { "@type": "WebSite", name: "Orpheus", alternateName: "theorpheus.dev", url: `${SITE}/`, inLanguage: Object.values(tags), publisher: { "@id": `${SITE}/#morf` } },
       { "@type": "FAQPage", inLanguage: tags[lang], mainEntity: faq.items.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) },
     ],
   };
@@ -48,9 +52,11 @@ export function head(lang: Lang) {
     meta("property", "og:title", title),
     meta("property", "og:description", description),
     meta("property", "og:locale", tags[lang] === "en" ? "en_US" : "pt_BR"),
+    meta("property", "og:locale:alternate", tags[lang] === "en" ? "pt_BR" : "en_US"),
     meta("property", "og:image", image),
     meta("property", "og:image:width", "1200"),
     meta("property", "og:image:height", "630"),
+    meta("property", "og:image:alt", hero.alt),
     meta("name", "twitter:card", "summary_large_image"),
     // "<" escaped, so that no text can close the script early.
     `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`,

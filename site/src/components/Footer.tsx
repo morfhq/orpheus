@@ -65,7 +65,7 @@ export function Footer({ t, lang }: { t: Copy; lang: Lang }) {
         <div className="grid grid-cols-2 gap-x-6 gap-y-12 md:grid-cols-4">
           {columns.map(([title, links]) => (
             <nav key={title} aria-label={title}>
-              <h2 className="pb-2 text-faint">{title}</h2>
+              <p className="pb-2 text-faint">{title}</p>
               <ul>
                 {links.map(([label, href]) => (
                   <li key={label}>

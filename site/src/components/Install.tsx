@@ -1,11 +1,12 @@
 import type { Copy, Lang } from "../i18n";
 import { GUIDE } from "../links";
-import { downloadUrl, type Os, OS_NAMES, PACKAGES, platform } from "../release";
+import { downloadUrl, type Os, OS_NAMES, PACKAGES, usePlatform } from "../release";
 import type { Download } from "../useDownload";
 import { OsIcon } from "./OsIcon";
 import { Button, Rich, Section, TEXT } from "./ui";
 
 export function Install({ t, lang, download: { os: mine, release } }: { t: Copy; lang: Lang; download: Download }) {
+  const platform = usePlatform();
   const { install } = t;
 
   return (

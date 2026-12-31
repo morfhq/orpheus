@@ -19,7 +19,7 @@ export function Filo({ name, text, children }: { name: string; text: string; chi
     <div className="flex flex-col">
       <div className="flex items-end gap-4 pl-4">
         <span ref={bird} className="hop relative h-[63px] w-[69px] flex-none">
-          <img src={filo} alt={name} className="size-full [image-rendering:pixelated]" />
+          <img src={filo} alt={name} width={69} height={63} className="size-full [image-rendering:pixelated]" />
           {look !== "0 0" && (
             <svg viewBox="0 0 23 21" shapeRendering="crispEdges" aria-hidden="true" className="absolute inset-0 size-full">
               <path fill="#b8784a" d="M7 6h2v2H7zM14 6h2v2h-2z" />
