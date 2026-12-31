@@ -40,7 +40,7 @@ export function Statue({ name, peek, manual, className = "" }: { name: StatueNam
     return () => light(root.parentElement!, 1);
   });
   return (
-    <div ref={ref} className={`statue ${className}`} style={{ "--w": width, "--h": height, "--peek": peek ?? height } as CSSProperties}>
+    <div ref={ref} className={`statue max-md:self-center ${className}`} style={{ "--w": width, "--h": height, "--peek": peek ?? height } as CSSProperties}>
       <img src={src} alt="" width={width} height={height} loading="lazy" />
     </div>
   );

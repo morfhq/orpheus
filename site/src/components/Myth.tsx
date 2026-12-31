@@ -12,7 +12,7 @@ export function Myth({ t }: { t: Copy }) {
   });
   return (
     <section id="myth" className={`${WRAP} flex flex-col-reverse items-center gap-10 pt-32 md:flex-row md:gap-16`}>
-      <Statue name="orpheus" className="md:self-end" />
+      <Statue name="orpheus" className="wide md:self-end" />
       <div className="flex w-full min-w-0 flex-col gap-4 md:pb-10">
         <h2 className="text-[17px] font-semibold text-muted">{t.myth.title}</h2>
         <p ref={ref} className="text-[clamp(22px,2.4vw,28px)] leading-[1.35] font-medium tracking-[-0.015em]">

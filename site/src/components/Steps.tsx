@@ -21,7 +21,7 @@ export function Steps({ t }: { t: Copy }) {
     ScrollTrigger.create({
       trigger: root,
       start: "top bottom",
-      end: roomy ? "center center" : "center 60%",
+      end: roomy ? "center center" : () => `top+=${root.querySelector<HTMLElement>(".statue")!.offsetHeight * 0.9} bottom`,
       onUpdate: ({ progress }) => light(root, progress * (roomy ? 0.4 : 1)),
     });
     gsap.fromTo(

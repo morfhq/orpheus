@@ -117,6 +117,14 @@
   image-rendering: pixelated;
   mask-size: calc(4 * var(--dot)) calc(4 * var(--dot));
 }
+/* On phones they stand alone over the text, so they fill more of the width. A dot is still a
+   whole number of the screen's own pixels: 3 on 2x screens and 5 on 3x ones. */
+@media (22.5rem <= width < 48rem) and (resolution >= 2dppx) {
+  .statue:not(.wide) { --dot: 1.5px; }
+}
+@media (22.5rem <= width < 48rem) and (resolution >= 3dppx) {
+  .statue:not(.wide) { --dot: calc(5px / 3); }
+}
 @media (width >= 48rem) {
   .statue { --rows: var(--peek); }
 }
