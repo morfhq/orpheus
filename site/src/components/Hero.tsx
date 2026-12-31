@@ -1,9 +1,9 @@
 import gsap from "gsap";
 import filoShut from "../../../design/sprites/filo.svg";
 import filoSings from "../../../design/sprites/filo-singing.svg";
+import antigravity from "../assets/hero/antigravity.png";
 import claude from "../assets/hero/claude.png";
 import codex from "../assets/hero/codex.png";
-import gemini from "../assets/hero/gemini.png";
 import note from "../assets/hero/note.png";
 import opencode from "../assets/hero/opencode.png";
 import { layers } from "../assets/hero/layers";
@@ -23,7 +23,7 @@ const COINS = [
   { src: claude, x: -170, y: 14 },
   { src: codex, x: -84, y: 2 },
   { src: opencode, x: 36, y: 2 },
-  { src: gemini, x: 122, y: 14 },
+  { src: antigravity, x: 122, y: 14 },
 ];
 
 // Position, brightness and animation delay of each note.

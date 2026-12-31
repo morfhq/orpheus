@@ -9,4 +9,4 @@ The photos, cropped and cut out on black, are from The Metropolitan Museum of Ar
 - `hermes`: Marble statue of Hermes, [DP253647](https://commons.wikimedia.org/wiki/File:Marble_statue_of_Hermes_MET_DP253647.jpg)
 - `goddess`: Marble head of a goddess wearing a diadem, [DP326535](https://commons.wikimedia.org/wiki/File:Marble_head_of_a_goddess_wearing_a_diadem_MET_DP326535.jpg)
 
-The `logo-*.png` masks are made from the icons in [`app/src/assets/agents/`](../../app/src/assets/agents/LICENSE) (Lobe Icons, MIT). The brands remain trademarks of their owners.
+The `logo-*.png` masks are made from the icons in [`app/src/assets/agents/`](../../app/src/assets/agents/LICENSE) (Lobe Icons, MIT), and `logo-antigravity.png` from the [same collection](https://github.com/lobehub/lobe-icons). The brands remain trademarks of their owners.

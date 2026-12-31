@@ -175,7 +175,7 @@ for name, bend in (('cord', 0), ('cordBent', 3)):
 
 # The agents, as coins.
 R = 24
-for name in ('claude', 'codex', 'gemini', 'opencode'):
+for name in ('claude', 'codex', 'antigravity', 'opencode'):
     coin = Image.new('L', (R * 2, R * 2))
     for y in range(R * 2):
         for x in range(R * 2):

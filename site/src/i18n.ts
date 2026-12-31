@@ -6,7 +6,7 @@ const en = {
   description: "Free, open-source desktop workspace for AI coding agents. Run Claude Code, Codex and others side by side on Linux, macOS and Windows and see which one needs you.",
   nav: { menu: "Menu", board: "Board", review: "Review", teams: "Teams", faq: "FAQ", install: "Download", lang: "Language" },
   hero: {
-    alt: "Greek gods in dithered dots around a marble lyre, its middle string lit amber. Filo, a small bird, sings on top of it, under the logos of Claude Code, Codex, OpenCode and Gemini",
+    alt: "Greek gods in dithered dots around a marble lyre, its middle string lit amber. Filo, a small bird, sings on top of it, under the logos of Claude Code, Codex, OpenCode and Antigravity",
     line1: "Let your agents play.",
     line2: "Step in when it's *your turn.*",
     text: "Orpheus is a desktop workspace for AI coding agents. Run Claude Code, Codex, OpenCode and Antigravity side by side, each on its own branch, and see at a glance which one is waiting for you.",
@@ -143,7 +143,7 @@ const pt: Copy = {
   description: "Ambiente gratuito e de código aberto para agentes de IA. Rode Claude Code, Codex e outros lado a lado no Linux, macOS e Windows e veja qual precisa de você.",
   nav: { menu: "Menu", board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", install: "Baixar", lang: "Idioma" },
   hero: {
-    alt: "Deuses gregos em pontos, em volta de uma lira de mármore com a corda do meio acesa em âmbar. Filo, um passarinho, canta em cima dela, sob os logos do Claude Code, Codex, OpenCode e Gemini",
+    alt: "Deuses gregos em pontos, em volta de uma lira de mármore com a corda do meio acesa em âmbar. Filo, um passarinho, canta em cima dela, sob os logos do Claude Code, Codex, OpenCode e Antigravity",
     line1: "Deixe os agentes tocarem.",
     line2: "Entre em cena quando for a *sua vez.*",
     text: "O Orpheus é um ambiente de trabalho para agentes de IA que programam. Rode Claude Code, Codex, OpenCode e Antigravity lado a lado, cada um no seu branch, e veja num relance qual deles espera por você.",
