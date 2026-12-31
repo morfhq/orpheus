@@ -8,7 +8,7 @@ import { Rich, WRAP } from "./ui";
 export function Myth({ t }: { t: Copy }) {
   const ref = useScroll<HTMLParagraphElement>((root) => {
     // Ends with the section: below it there is only the footer, so the page may not scroll much further.
-    gsap.fromTo(root.children, { opacity: 0.2 }, { opacity: 1, ease: "none", stagger: 0.5, scrollTrigger: { trigger: root, start: "top 85%", endTrigger: "#myth", end: "bottom bottom", scrub: true } });
+    gsap.fromTo(root.children, { opacity: 0.2 }, { opacity: 1, ease: "none", stagger: 0.5, scrollTrigger: { trigger: root, start: "top 85%", endTrigger: root.closest("section"), end: "bottom bottom", scrub: true } });
   });
   return (
     <section id="myth" className={`${WRAP} flex flex-col-reverse items-center gap-10 pt-32 md:flex-row md:gap-16`}>

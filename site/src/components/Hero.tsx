@@ -1,5 +1,4 @@
 import gsap from "gsap";
-import type { CSSProperties } from "react";
 import filoShut from "../../../design/sprites/filo.svg";
 import filoSings from "../../../design/sprites/filo-singing.svg";
 import claude from "../assets/hero/claude.png";
@@ -10,18 +9,15 @@ import opencode from "../assets/hero/opencode.png";
 import { layers } from "../assets/hero/layers";
 import stars1 from "../assets/hero/stars1.png";
 import stars2 from "../assets/hero/stars2.png";
-import stringA from "../assets/hero/stringA.png";
-import stringB from "../assets/hero/stringB.png";
+import { at } from "../dots";
 import type { Copy } from "../i18n";
 import { OS_NAMES, type Os, platform } from "../release";
 import type { Download } from "../useDownload";
 import { REPO } from "../links";
 import { useScroll } from "../motion";
 import { DownloadButton } from "./DownloadButton";
+import { Strings } from "./Strings";
 import { Button, Rich, WRAP } from "./ui";
-
-// Every place is in dots: x from the middle of the scene, y from its top.
-const at = (x: number, y: number, w: number, h: number) => ({ "--x": x, "--y": y, "--w": w, "--h": h }) as CSSProperties;
 
 const COINS = [
   { src: claude, x: -170, y: 14 },
@@ -51,7 +47,7 @@ const DRIFT: Record<keyof typeof layers, [x: number, y: number]> = {
 };
 
 /** Gods around a lyre, under the agents. design/hero/generate.py draws it. */
-function Scene({ label }: { label: string }) {
+function Scene({ t }: { t: Copy }) {
   const ref = useScroll<HTMLDivElement>((root) => {
     const leave = gsap.timeline({ defaults: { ease: "none", duration: 1 }, scrollTrigger: { trigger: root, start: "top top+=68", end: "bottom top", scrub: true } });
     for (const [name, [x, y]] of Object.entries(DRIFT)) leave.fromTo(root.querySelectorAll(`[data-layer="${name}"]`), { "--dx": 0, "--dy": 0 }, { "--dx": x, "--dy": y }, 0);
@@ -60,7 +56,8 @@ function Scene({ label }: { label: string }) {
   const { sky, mist, lyre, ...gods } = layers;
   const place = ({ x, y, w, h }: (typeof layers)["sky"]) => at(x, y, w, h);
   return (
-    <div ref={ref} role="img" aria-label={label} className="hero w-full">
+    <div ref={ref} className="hero w-full">
+      <div role="img" aria-label={t.hero.alt} className="absolute inset-0">
       <img src={sky.src} alt="" data-layer="sky" className="hlit" style={place(sky)} />
       <img src={stars1} alt="" data-layer="sky" className="htw" style={place(sky)} />
       <img src={stars2} alt="" data-layer="sky" className="htw [animation-delay:-1.6s]" style={place(sky)} />
@@ -71,8 +68,6 @@ function Scene({ label }: { label: string }) {
         <img key={src} src={src} alt="" className="hcoin" style={{ ...at(x, y, 48, 48), animationDelay: `${i * -0.9}s` }} />
       ))}
       <img src={lyre.src} alt="" data-layer="lyre" className="hlit" style={place(lyre)} />
-      <img src={stringA} alt="" data-layer="lyre" className="hstr" style={at(-12, 115, 24, 111)} />
-      <img src={stringB} alt="" data-layer="lyre" className="hbend" style={at(-12, 115, 24, 111)} />
       <div className="hfilo">
         <img src={filoSings} alt="" data-layer="lyre" className="hsing" style={at(-23, 61, 46, 42)} />
         <img src={filoShut} alt="" data-layer="lyre" className="hshut" style={at(-23, 61, 46, 42)} />
@@ -83,6 +78,8 @@ function Scene({ label }: { label: string }) {
         </div>
       ))}
       <img src={mist.src} alt="" data-layer="mist" className="hlit" style={place(mist)} />
+      </div>
+      <Strings t={t} />
     </div>
   );
 }
@@ -91,7 +88,7 @@ export function Hero({ t, download }: { t: Copy; download: Download }) {
   const others = (Object.keys(OS_NAMES) as Os[]).filter((os) => os !== download.os);
   return (
     <div id="top">
-      <Scene label={t.hero.alt} />
+      <Scene t={t} />
       <div className={`${WRAP} grid gap-x-16 gap-y-6 pt-6 lg:grid-cols-[1.45fr_1fr]`}>
         <h1 className="text-[clamp(36px,5vw,62px)] leading-[1.02] font-bold tracking-[-0.04em] text-balance">
           <span className="block">{t.hero.line1}</span>

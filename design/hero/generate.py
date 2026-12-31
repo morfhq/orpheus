@@ -134,9 +134,6 @@ for y in range(BOX, BOX + 46):
         nx = (x - MID) / (half + 1)
         put(x, y, light(nx * .95, t * .75 - .2) if t > .09 else .95)
 STRINGS = range(YOKE + 6, BOX + 12)
-for x in (-26, -13, 13, 26):
-    for y in STRINGS:
-        if y < BOX: scene.putpixel((MID + x, y), 255)
 ImageDraw.Draw(scene).rectangle((MID - 32, BOX + 11, MID + 32, BOX + 14), fill=20)
 
 frame = (MID - 100, 0, MID + 100, H)
@@ -169,6 +166,12 @@ for name, bend in (('stringA', 0), ('stringB', 3)):
         for x in range(24):
             if around.getpixel((x, y)) and not string.getpixel((x, y))[3]: string.putpixel((x, y), (0x7a, 0x42, 0x20, 255))
     string.quantize(4).save(OUT / f'{name}.png', optimize=True)
+
+# The other strings, straight and plucked: the page plays them.
+for name, bend in (('cord', 0), ('cordBent', 3)):
+    cord = Image.new('L', (12, BOX - YOKE - 6))
+    for y in range(cord.height): cord.putpixel((5 + round(bend * math.sin(math.pi * y / cord.height)), y), 1)
+    save(cord, OUT / f'{name}.png')
 
 # The agents, as coins.
 R = 24

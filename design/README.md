@@ -7,4 +7,5 @@
 - `sprites/logo*.svg` 15×16 lyre (resting and lit); `sprites/filo*.svg` 23×21 mascot; `sprites/avatars/` 16×16 gallery of Greek gods (`agent.svg` is for agents without a bot); `sprites/icon-*.svg` app and tray icons.
 - The Office is an isometric Greek hall with no sprite files: `app/src/office/art/` draws its walls, furniture and the tunics under the bots' avatars at runtime. The floor plan is a square grid; only drawing goes through the projection in `app/src/office/iso.ts`.
 - `hero/generate.py` draws the animated hero of the landing page (`site/`): dithered gods around a lyre, whose lit string is the only amber. Sources in [`hero/README.md`](hero/README.md).
+- `features/generate.py` draws the small pictures of the features list of the landing page, in 40×40 dots.
 - `statues/generate.py` dithers photos of Greek sculptures for the landing page only, with `dither.py` as the hero does: `#ededed` dots, never amber, one dot always a whole number of pixels. Sources in [`statues/README.md`](statues/README.md).

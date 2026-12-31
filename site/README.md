@@ -15,4 +15,4 @@ npm run build     # static files in site/dist/
 - The hero art in `src/assets/hero/` is generated. Change [`design/hero/generate.py`](../design/hero/generate.py) and run `python3 design/hero/generate.py` from the repository root (needs Pillow) instead of editing the images. `public/og.png` is a 1200×630 capture of it with the title over it.
 - The statues in `src/assets/statues/` are generated too, by [`design/statues/generate.py`](../design/statues/generate.py) (needs Pillow). `src/components/Statue.tsx` lights their dots up with the scroll.
 - What follows the scroll uses [GSAP](https://gsap.com) and its ScrollTrigger, through `useScroll` in `src/motion.ts`. The page has to be whole without it: that is what reduced motion and a browser without JavaScript get.
-- Sprites come from `design/sprites/` (the animals of the demos are in `src/assets/avatars/`) and the screenshot from `docs/images/`.
+- Sprites come from `design/sprites/` and the drawings of the features from `design/features/`.

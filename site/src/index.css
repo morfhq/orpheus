@@ -16,6 +16,7 @@
   --color-turn: #ff8a3d;
   --color-turn-ink: #1a0d00;
   --color-done: #5fd38d;
+  --color-gone: #f87171;
 
   --font-sans: "Instrument Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -51,7 +52,7 @@
 @media (width >= 64rem) {
   .hero { --dot: 2px; }
 }
-.hero img {
+.hero img, .hplay {
   position: absolute;
   top: calc(var(--y) * var(--dot));
   /* Rounded, so that an odd width doesn't blur the dots. */
@@ -62,11 +63,13 @@
   image-rendering: pixelated;
 }
 /* GSAP moves --dx and --dy, in dots. Rounded, so that everything stays on the grid. */
-.hero img, .statue img {
+.hero img, .hplay, .statue img {
   --dx: 0;
   --dy: 0;
   translate: calc(round(var(--dx), 1) * var(--dot)) calc(round(var(--dy), 1) * var(--dot));
 }
+/* A finger that goes across plays; one that goes down still scrolls. */
+.hplay { cursor: pointer; touch-action: pan-y; }
 .hlit { animation: hlit 0.9s steps(1); mask-size: calc(4 * var(--dot)) calc(4 * var(--dot)); }
 .hn { opacity: 0; animation: hnote 4.8s steps(24) infinite; }
 .hfilo { animation: hbob 1.2s steps(1) infinite; }
@@ -117,12 +120,12 @@
   image-rendering: pixelated;
   mask-size: calc(4 * var(--dot)) calc(4 * var(--dot));
 }
-/* On phones they stand alone over the text, so they fill more of the width. A dot is still a
+/* Larger on phones, where they stand alone over the text, and on tablets. A dot is still a
    whole number of the screen's own pixels: 3 on 2x screens and 5 on 3x ones. */
-@media (22.5rem <= width < 48rem) and (resolution >= 2dppx) {
+@media (22.5rem <= width < 64rem) and (resolution >= 2dppx) {
   .statue:not(.wide) { --dot: 1.5px; }
 }
-@media (22.5rem <= width < 48rem) and (resolution >= 3dppx) {
+@media (22.5rem <= width < 64rem) and (resolution >= 3dppx) {
   .statue:not(.wide) { --dot: calc(5px / 3); }
 }
 @media (width >= 48rem) {

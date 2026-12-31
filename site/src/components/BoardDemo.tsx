@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
-import cat from "../assets/avatars/cat.svg";
-import fox from "../assets/avatars/fox.svg";
-import frog from "../assets/avatars/frog.svg";
-import owl from "../assets/avatars/owl.svg";
+import { useEffect, useRef, useState } from "react";
+import artemis from "../../../design/sprites/avatars/artemis.svg";
+import athena from "../../../design/sprites/avatars/athena.svg";
+import hades from "../../../design/sprites/avatars/hades.svg";
+import poseidon from "../../../design/sprites/avatars/poseidon.svg";
 import type { Copy } from "../i18n";
 import { useTick } from "../motion";
 import { Filo } from "./Filo";
 import { WRAP } from "./ui";
 
-// Where the fox's card goes after each answer.
+// Where Athena's card goes after each answer.
 type Phase = "ask" | "run" | "done" | "deny";
 type Column = keyof Copy["board"]["columns"];
 
@@ -41,20 +41,31 @@ export function BoardDemo({ t }: { t: Copy }) {
 
   const seconds = useTick(1000, true);
 
+  // On phones there is one column at a time: follow the card.
+  const columns = useRef<HTMLDivElement>(null);
+  const shown = useRef(phase);
+  useEffect(() => {
+    if (shown.current === phase) return;
+    shown.current = phase;
+    const board = columns.current!;
+    const column = board.children[COLUMNS.findIndex(({ id }) => id === COLUMN_OF[phase])] as HTMLElement;
+    board.scrollTo({ left: column.offsetLeft - board.offsetLeft - 16 });
+  }, [phase]);
+
   const b = t.board;
   const tasks: Record<Column, Task[]> = {
     turn: [],
-    work: [{ who: "reviewer", img: owl, project: "weather-cli", branch: "cache-forecast", ...b.owl }],
-    done: [{ who: "claude", img: frog, project: "recipe-box", branch: "issue-12-print-layout", ...b.frog }],
-    idle: [{ who: "codex", img: cat, project: "weather-cli", branch: "document-flags", ...b.cat }],
+    work: [{ who: "poseidon", img: poseidon, project: "weather-cli", branch: "cache-forecast", ...b.poseidon }],
+    done: [{ who: "artemis", img: artemis, project: "recipe-box", branch: "issue-12-print-layout", ...b.artemis }],
+    idle: [{ who: "hades", img: hades, project: "weather-cli", branch: "document-flags", ...b.hades }],
   };
   tasks[COLUMN_OF[phase]].unshift({
-    who: "dev",
-    img: fox,
+    who: "athena",
+    img: athena,
     project: "recipe-box",
     branch: "add-recipe-search",
-    title: b.fox.title,
-    note: b.fox[phase],
+    title: b.athena.title,
+    note: b.athena[phase],
     asking: phase === "ask",
   });
 
@@ -64,16 +75,19 @@ export function BoardDemo({ t }: { t: Copy }) {
       <div className="overflow-hidden rounded-md border border-line bg-s1">
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3.5">
           <span className="text-lg font-semibold">{b.name}</span>
-          <span aria-live="polite" className="font-mono text-xs text-faint">
+          <span aria-live="polite" className="font-mono text-xs text-faint max-md:order-last max-md:w-full">
             {b.summary(tasks.turn.length)}
           </span>
           <button type="button" onClick={() => setPhase("ask")} className="ml-auto min-h-11 rounded-md border border-line bg-s2 px-3.5 text-[13px] text-muted hover:text-text">
             {b.restart}
           </button>
         </div>
-        <div className="grid min-h-[380px] grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] content-start gap-3 p-4">
+        <div
+          ref={columns}
+          className="grid content-start gap-3 p-4 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-4 max-md:auto-cols-[84%] max-md:grid-flow-col max-md:overflow-x-auto max-md:scroll-smooth motion-reduce:scroll-auto md:min-h-[380px] md:grid-cols-2 lg:grid-cols-4"
+        >
           {COLUMNS.map((column) => (
-            <div key={column.id} className="flex flex-col gap-2.5">
+            <div key={column.id} className="flex snap-start flex-col gap-2.5">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <span className={`size-2 flex-none rounded-full ${column.dot}`} />
                 <span className={column.label}>{b.columns[column.id]}</span>

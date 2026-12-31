@@ -1,9 +1,9 @@
-import review from "../../../docs/images/review.png";
 import type { Copy } from "../i18n";
+import { ReviewDemo } from "./ReviewDemo";
 import { Section, TEXT } from "./ui";
 
 export function Review({ t }: { t: Copy }) {
-  const { title, text, alt } = t.review;
+  const { title, text } = t.review;
   return (
     <Section
       id="review"
@@ -17,7 +17,7 @@ export function Review({ t }: { t: Copy }) {
       side="right"
       peek={186}
     >
-      <img src={review} alt={alt} width={2560} height={1520} loading="lazy" className="relative h-auto w-full rounded-md border border-line" />
+      <ReviewDemo t={t} />
     </Section>
   );
 }

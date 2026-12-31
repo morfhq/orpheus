@@ -1,9 +1,9 @@
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useState } from "react";
-import cat from "../assets/avatars/cat.svg";
-import fox from "../assets/avatars/fox.svg";
-import frog from "../assets/avatars/frog.svg";
-import owl from "../assets/avatars/owl.svg";
+import apollo from "../../../design/sprites/avatars/apollo.svg";
+import ares from "../../../design/sprites/avatars/ares.svg";
+import artemis from "../../../design/sprites/avatars/artemis.svg";
+import zeus from "../../../design/sprites/avatars/zeus.svg";
 import type { Copy } from "../i18n";
 import { useScroll } from "../motion";
 import { Rich, Section, TEXT } from "./ui";
@@ -30,7 +30,7 @@ function Node({ img, name, text, state, label }: { img: string; name: string; te
   );
 }
 
-const WORKERS = [owl, frog, cat];
+const WORKERS = [ares, artemis, apollo];
 
 // The scroll plays it: the task goes down (0), everyone works (1, 2), they finish one by
 // one (3 to 5) and the coordinator wakes up (6, 7).
@@ -66,7 +66,7 @@ export function Teams({ t }: { t: Copy }) {
       peek={208}
     >
       <div ref={ref} className="relative flex flex-col items-center rounded-md border border-line bg-s1 px-5 py-8">
-        <Node img={fox} name={teams.coordinator[0]} text={teams.coordinator[1]} state={frame === 0 || frame >= 6 ? "working" : "waiting"} />
+        <Node img={zeus} name={teams.coordinator[0]} text={teams.coordinator[1]} state={frame === 0 || frame >= 6 ? "working" : "waiting"} />
         <div className="relative h-7 w-px bg-line2">{frame === 0 && <span className="drop" />}</div>
         <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-x-3 border-t border-line2">
           {teams.workers.map(([name, text], i) => {
