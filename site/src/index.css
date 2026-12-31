@@ -45,6 +45,8 @@
 /* Hero: every layer has its place in dots, always a whole number of pixels wide. */
 .hero {
   --dot: 1px;
+  --mx: 0;
+  --my: 0;
   position: relative;
   height: calc(300 * var(--dot));
   overflow: hidden;
@@ -52,7 +54,7 @@
 @media (width >= 64rem) {
   .hero { --dot: 2px; }
 }
-.hero img, .hplay {
+.hero img, .hero canvas, .hplay {
   position: absolute;
   top: calc(var(--y) * var(--dot));
   /* Rounded, so that an odd width doesn't blur the dots. */
@@ -63,11 +65,18 @@
   image-rendering: pixelated;
 }
 /* GSAP moves --dx and --dy, in dots. Rounded, so that everything stays on the grid. */
-.hero img, .hplay, .statue img {
+.hero img, .hero canvas, .hplay, .statue > * {
   --dx: 0;
   --dy: 0;
-  translate: calc(round(var(--dx), 1) * var(--dot)) calc(round(var(--dy), 1) * var(--dot));
+  translate: calc(round(var(--dx) + var(--mx, 0) * var(--near, 0), 1) * var(--dot)) calc(round(var(--dy) + var(--my, 0) * var(--near, 0) * 0.5, 1) * var(--dot));
 }
+/* How many dots each layer moves with the mouse. */
+[data-layer="sky"] { --near: -4; }
+[data-layer="athena"], [data-layer="goddess"] { --near: 4; }
+[data-layer="zeus"], [data-layer="hermes"] { --near: 9; }
+[data-layer="lyre"] { --near: 2; }
+[data-layer="mist"] { --near: 14; }
+.hcoin { --near: 6; }
 /* A finger that goes across plays; one that goes down still scrolls. */
 .hplay { cursor: pointer; touch-action: pan-y; }
 .hlit { animation: hlit 0.9s steps(1); mask-size: calc(4 * var(--dot)) calc(4 * var(--dot)); }
@@ -111,14 +120,25 @@
   flex: none;
   width: calc(var(--w) * var(--dot));
   height: calc(var(--rows) * var(--dot));
-  overflow: hidden;
+  display: grid;
+  align-content: start;
+  /* Only what goes below its feet is cut: the mouse pushes dots out of the other sides. */
+  clip-path: inset(calc(-8 * var(--dot)) calc(-8 * var(--dot)) 0);
 }
-.statue img {
-  width: 100%;
-  height: calc(var(--h) * var(--dot));
+.statue > * {
+  grid-area: 1 / 1;
   max-width: none;
   image-rendering: pixelated;
   mask-size: calc(4 * var(--dot)) calc(4 * var(--dot));
+}
+.statue img {
+  width: calc(var(--w) * var(--dot));
+  height: calc(var(--h) * var(--dot));
+}
+.statue canvas {
+  width: calc((var(--w) + 16) * var(--dot));
+  height: calc((var(--h) + 16) * var(--dot));
+  margin: calc(-8 * var(--dot));
 }
 /* Larger on phones, where they stand alone over the text, and on tablets. A dot is still a
    whole number of the screen's own pixels: 3 on 2x screens and 5 on 3x ones. */
@@ -133,6 +153,23 @@
 }
 @media (width >= 64rem) {
   .statue { --dot: 2px; }
+}
+
+/* The large name of the footer. Filo stands in the middle of the bar of the lyre, 3 pixels of the logo down. */
+.name { --dot: 1px; --bird: 1px; }
+.name .statue { --dot: inherit; }
+.sleeper {
+  position: absolute;
+  left: calc(7.5 * var(--unit) * var(--dot) - 11.5 * var(--bird));
+  top: calc(3 * var(--unit) * var(--dot) - 21 * var(--bird));
+  width: calc(23 * var(--bird));
+  max-width: none;
+}
+@media (width >= 48rem) {
+  .name { --dot: 2px; --bird: 2px; }
+}
+@media (width >= 64rem) {
+  .name { --bird: 3px; }
 }
 
 /* Page motion. What follows the scroll is in the components, with GSAP. */

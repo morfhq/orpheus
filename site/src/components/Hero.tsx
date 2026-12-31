@@ -15,6 +15,9 @@ import { OS_NAMES, type Os, platform } from "../release";
 import type { Download } from "../useDownload";
 import { REPO } from "../links";
 import { useScroll } from "../motion";
+import { usePointer } from "../pointer";
+import { PAD } from "../scatter";
+import { Dots } from "./Dots";
 import { DownloadButton } from "./DownloadButton";
 import { Strings } from "./Strings";
 import { Button, Rich, WRAP } from "./ui";
@@ -53,6 +56,11 @@ function Scene({ t }: { t: Copy }) {
     for (const [name, [x, y]] of Object.entries(DRIFT)) leave.fromTo(root.querySelectorAll(`[data-layer="${name}"]`), { "--dx": 0, "--dy": 0 }, { "--dx": x, "--dy": y }, 0);
     root.querySelectorAll(".hcoin").forEach((coin, i) => leave.fromTo(coin, { "--dx": 0, "--dy": 0 }, { "--dx": [-60, -20, 20, 60][i], "--dy": 70 }, 0));
   });
+  // The closer a layer is, the more it moves away from the mouse. How much is in index.css.
+  usePointer((x, y) => {
+    if (y + scrollY > ref.current!.offsetHeight * 1.5) return;
+    gsap.to(ref.current, { "--mx": 1 - (2 * x) / innerWidth, "--my": 1 - (2 * y) / innerHeight, duration: 0.9, ease: "power2.out", overwrite: "auto" });
+  });
   const { sky, mist, lyre, ...gods } = layers;
   const place = ({ x, y, w, h }: (typeof layers)["sky"]) => at(x, y, w, h);
   return (
@@ -62,7 +70,7 @@ function Scene({ t }: { t: Copy }) {
       <img src={stars1} alt="" data-layer="sky" className="htw" style={place(sky)} />
       <img src={stars2} alt="" data-layer="sky" className="htw [animation-delay:-1.6s]" style={place(sky)} />
       {Object.entries(gods).map(([name, god]) => (
-        <img key={name} src={god.src} alt="" data-layer={name} className="hlit" style={place(god)} />
+        <Dots key={name} src={god.src} width={god.w} height={god.h} layer={name} className="hlit" style={place(god)} padded={at(god.x - PAD, god.y - PAD, god.w + 2 * PAD, god.h + 2 * PAD)} />
       ))}
       {COINS.map(({ src, x, y }, i) => (
         <img key={src} src={src} alt="" className="hcoin" style={{ ...at(x, y, 48, 48), animationDelay: `${i * -0.9}s` }} />

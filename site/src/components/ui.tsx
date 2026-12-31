@@ -15,7 +15,7 @@ export function Rich({ children }: { children: string }) {
     if (part.startsWith("**")) return <b key={i}>{part.slice(2, -2)}</b>;
     if (part.startsWith("*"))
       return (
-        <span key={i} className="text-turn">
+        <span key={i} className="whitespace-nowrap text-turn">
           {part.slice(1, -1)}
         </span>
       );

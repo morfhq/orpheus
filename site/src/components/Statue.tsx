@@ -3,6 +3,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import type { CSSProperties } from "react";
 import { statues } from "../assets/statues";
 import { useScroll } from "../motion";
+import { Dots } from "./Dots";
 
 // The order in which design/dither.py lights the dots of each 4x4 block.
 const ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -19,9 +20,8 @@ export type StatueName = keyof typeof statues;
 
 /** Lights up a part of the dots, from 0 to 1, of the statue inside `root`. */
 export function light(root: HTMLElement, part: number) {
-  const image = root.querySelector<HTMLElement>(".statue img")!;
   const mask = MASKS[Math.round(part * STEPS)] ?? "";
-  if (image.style.maskImage !== mask) image.style.maskImage = mask;
+  for (const picture of root.querySelectorAll<HTMLElement>(".statue > *")) if (picture.style.maskImage !== mask) picture.style.maskImage = mask;
 }
 
 /**
@@ -36,12 +36,12 @@ export function Statue({ name, peek, manual, className = "" }: { name: StatueNam
     // Whole a little before all of it is on screen, so the last one also gets there.
     const scrollTrigger = { trigger: root, start: "top bottom", end: () => `top+=${Math.min(root.offsetHeight, innerHeight) * 0.9} bottom` };
     ScrollTrigger.create({ ...scrollTrigger, onUpdate: ({ progress }) => light(root.parentElement!, progress), onRefresh: ({ progress }) => light(root.parentElement!, progress) });
-    if (peek) gsap.fromTo(root.querySelector("img"), { "--dy": peek * 0.5 }, { "--dy": 0, ease: "none", scrollTrigger: { ...scrollTrigger, scrub: true } });
+    if (peek) gsap.fromTo(root.children, { "--dy": peek * 0.5 }, { "--dy": 0, ease: "none", scrollTrigger: { ...scrollTrigger, scrub: true } });
     return () => light(root.parentElement!, 1);
   });
   return (
     <div ref={ref} className={`statue max-md:self-center ${className}`} style={{ "--w": width, "--h": height, "--peek": peek ?? height } as CSSProperties}>
-      <img src={src} alt="" width={width} height={height} loading="lazy" />
+      <Dots src={src} width={width} height={height} lazy />
     </div>
   );
 }

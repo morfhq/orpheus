@@ -93,7 +93,7 @@ export function Header({ t, lang, setLang, download }: { t: Copy; lang: Lang; se
           GitHub
         </Button>
         <Button href={platform.mobile ? "#install" : download.href(download.os)} className="gap-2 max-[23rem]:px-3">
-          {!platform.mobile && <OsIcon os={download.os} className="size-[15px] max-sm:hidden" />}
+          {!platform.mobile && <OsIcon os={download.os} className="size-[17px] max-sm:hidden" />}
           {t.nav.install}
         </Button>
         <button

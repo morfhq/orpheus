@@ -32,8 +32,8 @@ export function Install({ t, lang, download: { os: mine, release } }: { t: Copy;
       <div className="grid border-t border-line2 md:grid-cols-3">
         {(Object.keys(OS_NAMES) as Os[]).map((os) => (
           <div key={os} className="flex flex-col gap-4 border-line py-8 max-md:border-b md:border-l md:px-7 md:first:border-l-0 md:first:pl-0 md:last:pr-0">
-            <h3 className="flex items-center gap-2.5 text-xl font-semibold [--belly:var(--color-bg)]">
-              <OsIcon os={os} className="size-5" />
+            <h3 className="flex items-center gap-2.5 text-xl font-semibold">
+              <OsIcon os={os} className="size-6" />
               {OS_NAMES[os]}
               {os === platform.os && !platform.mobile && <span className="ml-auto text-[13px] font-normal text-faint">{install.yours}</span>}
             </h3>
