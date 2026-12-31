@@ -21,7 +21,7 @@ A interface do app é em inglês; por isso, os nomes de botões e telas aparecem
 
 ## Instalação
 
-Baixe o pacote do seu sistema no [último release](https://github.com/nahtanpng/orpheus/releases/latest); veja [qual arquivo pegar](../README.pt-BR.md#instalação). Você também pode [compilar o Orpheus do código](../README.pt-BR.md#compilar-do-código).
+Baixe o pacote do seu sistema no [último release](https://github.com/morfhq/orpheus/releases/latest); veja [qual arquivo pegar](../README.pt-BR.md#instalação). Você também pode [compilar o Orpheus do código](../README.pt-BR.md#compilar-do-código).
 
 ### Primeira abertura
 
@@ -211,7 +211,7 @@ Veja o [roadmap](../ROADMAP.md) (em inglês).
 
 ## Contribuindo
 
-Encontrou um bug ou tem uma ideia? [Abra uma issue](https://github.com/nahtanpng/orpheus/issues/new). Para rodar o Orpheus em desenvolvimento, rodar os testes ou enviar um pull request, veja o [CONTRIBUTING.pt-BR.md](../CONTRIBUTING.pt-BR.md).
+Encontrou um bug ou tem uma ideia? [Abra uma issue](https://github.com/morfhq/orpheus/issues/new). Para rodar o Orpheus em desenvolvimento, rodar os testes ou enviar um pull request, veja o [CONTRIBUTING.pt-BR.md](../CONTRIBUTING.pt-BR.md).
 
 ## Licença
 

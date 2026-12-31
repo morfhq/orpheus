@@ -2,7 +2,7 @@
 
 # Orpheus
 
-[![License: MIT](https://img.shields.io/github/license/nahtanpng/orpheus)](LICENSE) [![Platform: Linux | macOS | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-informational)](#installation)
+[![License: MIT](https://img.shields.io/github/license/morfhq/orpheus)](LICENSE) [![Platform: Linux | macOS | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-informational)](#installation)
 
 _Step in when it's your turn._
 
@@ -12,7 +12,7 @@ Orpheus is a free, open-source desktop workspace for AI coding agents on Linux, 
 
 **English** · [Português](README.pt-BR.md)
 
-[Download](https://github.com/nahtanpng/orpheus/releases/latest) · [User guide](docs/guide.md) · [Roadmap](ROADMAP.md)
+[Download](https://github.com/morfhq/orpheus/releases/latest) · [User guide](docs/guide.md) · [Roadmap](ROADMAP.md)
 
 ![The Orpheus board with made-up tasks in the Your turn, Working, Done and Idle columns](docs/images/board.png)
 
@@ -31,7 +31,7 @@ Orpheus is a free, open-source desktop workspace for AI coding agents on Linux, 
 
 ## Installation
 
-Download Orpheus from the [latest release](https://github.com/nahtanpng/orpheus/releases/latest):
+Download Orpheus from the [latest release](https://github.com/morfhq/orpheus/releases/latest):
 
 | System | File |
 |---|---|
@@ -54,7 +54,7 @@ You also need `git`, plus [Claude Code](https://docs.claude.com/en/docs/claude-c
 You need the [Tauri system dependencies](https://tauri.app/start/prerequisites/), a recent stable Rust toolchain (edition 2024) and Node.js 22.12 or later.
 
 ```sh
-git clone https://github.com/nahtanpng/orpheus.git
+git clone https://github.com/morfhq/orpheus.git
 cd orpheus/app
 npm install
 npm run tauri build -- --no-bundle
@@ -81,7 +81,7 @@ Want to help build Orpheus? The [contributing guide](CONTRIBUTING.md) covers loc
 
 ## Support
 
-Found a bug or have an idea? [Open an issue](https://github.com/nahtanpng/orpheus/issues/new).
+Found a bug or have an idea? [Open an issue](https://github.com/morfhq/orpheus/issues/new).
 
 ## License
 

@@ -6,7 +6,7 @@
 
 Obrigado por ajudar o Orpheus. Este guia explica como rodar o Orpheus a partir do código, rodar os testes e enviar um pull request.
 
-Para reportar um bug ou sugerir um recurso, [abra uma issue](https://github.com/nahtanpng/orpheus/issues/new).
+Para reportar um bug ou sugerir um recurso, [abra uma issue](https://github.com/morfhq/orpheus/issues/new).
 
 ## Estrutura do projeto
 

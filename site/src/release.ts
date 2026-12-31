@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { REPO } from "./links";
 
 export const RELEASES = `${REPO}/releases`;
-const LATEST = "https://api.github.com/repos/nahtanpng/orpheus/releases/latest";
+const LATEST = "https://api.github.com/repos/morfhq/orpheus/releases/latest";
 
 export type Os = "linux" | "mac" | "windows";
 

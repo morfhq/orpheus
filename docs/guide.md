@@ -19,7 +19,7 @@
 
 ## Installation
 
-Download the package for your system from the [latest release](https://github.com/nahtanpng/orpheus/releases/latest); see [which file to take](../README.md#installation). You can also [build Orpheus from source](../README.md#build-from-source).
+Download the package for your system from the [latest release](https://github.com/morfhq/orpheus/releases/latest); see [which file to take](../README.md#installation). You can also [build Orpheus from source](../README.md#build-from-source).
 
 ### First launch
 
@@ -209,7 +209,7 @@ See the [roadmap](../ROADMAP.md).
 
 ## Contributing
 
-Found a bug or have an idea? [Open an issue](https://github.com/nahtanpng/orpheus/issues/new). To run Orpheus in development, run the tests, or send a pull request, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+Found a bug or have an idea? [Open an issue](https://github.com/morfhq/orpheus/issues/new). To run Orpheus in development, run the tests, or send a pull request, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## License
 

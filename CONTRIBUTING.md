@@ -6,7 +6,7 @@
 
 Thanks for helping out with Orpheus. This guide covers how to run Orpheus from source, run the tests, and send a pull request.
 
-To report a bug or suggest a feature, [open an issue](https://github.com/nahtanpng/orpheus/issues/new).
+To report a bug or suggest a feature, [open an issue](https://github.com/morfhq/orpheus/issues/new).
 
 ## Project layout
 
