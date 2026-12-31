@@ -38,7 +38,7 @@ export function App({ initial }: { initial?: Lang }) {
         {/* By language, so that the animation gets the new words. */}
         <Myth key={lang} t={t} />
       </main>
-      <Footer t={t} lang={lang} release={download.release} />
+      <Footer t={t} lang={lang} />
     </>
   );
 }

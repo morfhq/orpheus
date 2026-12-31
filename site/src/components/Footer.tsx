@@ -6,7 +6,7 @@ import small from "../assets/footer/name-small.png";
 import type { Copy, Lang } from "../i18n";
 import { CONTRIBUTING, GUIDE, REPO } from "../links";
 import { useScroll } from "../motion";
-import { RELEASES, type Release } from "../release";
+import { RELEASES } from "../release";
 import { Dots } from "./Dots";
 import { light } from "./Statue";
 import { WRAP } from "./ui";
@@ -28,7 +28,7 @@ function Name({ src, width, height, unit, mascot, className }: { src: string; wi
   );
 }
 
-export function Footer({ t, lang, release }: { t: Copy; lang: Lang; release: Release | null | undefined }) {
+export function Footer({ t, lang }: { t: Copy; lang: Lang }) {
   const { footer, nav } = t;
   const columns: [title: string, links: [name: string, href: string][]][] = [
     [
@@ -78,19 +78,9 @@ export function Footer({ t, lang, release }: { t: Copy; lang: Lang; release: Rel
             </nav>
           ))}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 pt-16 text-faint">
-          <p>
-            © 2026 Morf
-            <span aria-hidden="true" className="mx-2.5 inline-block h-3 w-px bg-line2" />
-            {footer.brands}
-          </p>
-          {release && (
-            <a href={RELEASES} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 text-done">
-              <span className="size-2 rounded-full bg-done ring-3 ring-done/20" />
-              {release.version} {footer.available}
-            </a>
-          )}
-        </div>
+        <p className="pt-16 text-faint">
+          © 2026 Morf. {footer.brands}
+        </p>
       </div>
       <Name src={name} width={536} height={112} unit={8} mascot={footer.mascot} className="mt-24 max-lg:hidden" />
       <Name src={small} width={312} height={70} unit={5} mascot={footer.mascot} className="mt-20 lg:hidden" />
