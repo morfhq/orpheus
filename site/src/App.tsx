@@ -6,6 +6,7 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
 import { Install } from "./components/Install";
+import { Myth } from "./components/Myth";
 import { Review } from "./components/Review";
 import { Steps } from "./components/Steps";
 import { Teams } from "./components/Teams";
@@ -32,6 +33,7 @@ export function App({ initial }: { initial?: Lang }) {
         <Features t={t} />
         <Install t={t} lang={lang} download={download} />
         <Faq t={t} />
+        <Myth t={t} />
       </main>
       <Footer t={t} download={download} />
     </>

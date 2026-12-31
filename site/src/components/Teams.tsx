@@ -4,7 +4,6 @@ import frog from "../assets/avatars/frog.svg";
 import owl from "../assets/avatars/owl.svg";
 import type { Copy } from "../i18n";
 import { useReducedMotion, useSeen, useTick } from "../motion";
-import { Filo } from "./Filo";
 import { Reveal } from "./Reveal";
 import { Card, Section } from "./ui";
 
@@ -47,8 +46,7 @@ export function Teams({ t }: { t: Copy }) {
   const flowing = seen && !reduced;
 
   return (
-    <Section id="teams" eyebrow={teams.eyebrow} title={teams.title} text={teams.text}>
-      <Filo name={t.board.mascot} text={teams.says}>
+    <Section id="teams" eyebrow={teams.eyebrow} title={teams.title} text={teams.text} says={{ name: t.board.mascot, text: teams.says }} statue="zeus" side="left" peek={208}>
       <Reveal>
         <div ref={ref} className="flex flex-col items-center rounded-2xl border border-line bg-s1 px-5 py-8">
           <Node img={fox} name={teams.coordinator[0]} text={teams.coordinator[1]} state={frame === 0 || frame >= 6 ? "working" : "waiting"} />
@@ -68,7 +66,6 @@ export function Teams({ t }: { t: Copy }) {
           </div>
         </div>
       </Reveal>
-      </Filo>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-4">
         {teams.cards.map(([tag, title, text], i) => (
           <Reveal key={tag} delay={i * 120}>

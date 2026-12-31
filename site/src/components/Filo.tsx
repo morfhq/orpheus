@@ -3,8 +3,8 @@ import filo from "../../../design/sprites/filo.svg";
 import { useReducedMotion, useSeen } from "../motion";
 import { Rich } from "./ui";
 
-/** The mascot, perched on `children`, typing what it has to say once on screen. */
-export function Filo({ name, text, children }: { name: string; text: string; children: ReactNode }) {
+/** The mascot, perched on what comes next, typing what it has to say once on screen. */
+export function Filo({ name, text, children }: { name: string; text: string; children?: ReactNode }) {
   const [ref, seen] = useSeen<HTMLDivElement>();
   const reduced = useReducedMotion();
   const [typed, setTyped] = useState({ text, count: 0 });

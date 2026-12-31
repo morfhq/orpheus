@@ -3,15 +3,15 @@ import { useEffect, useState } from "react";
 // Marks understood by <Rich>: `code`, **bold**, *your turn* (amber).
 const en = {
   title: "Orpheus: step in when it's your turn",
-  description: "Free, open-source desktop workspace for AI coding agents. Run Claude Code and Codex side by side on Linux, macOS and Windows and see which one is waiting for you.",
+  description: "Free, open-source desktop workspace for AI coding agents. Run Claude Code, Codex and others side by side on Linux, macOS and Windows and see which one needs you.",
   nav: { menu: "Menu", board: "Board", review: "Review", teams: "Teams", faq: "FAQ", install: "Download", lang: "Language" },
   hero: {
     alt: "Pixel art: Filo, a small bird, singing beside a giant lyre under the moon, its middle string lit amber",
     badge: "NEW",
-    news: "Read a Claude task as a chat or as its terminal",
+    news: "One queue for everything that waits for you",
     line1: "Let your agents play.",
     line2: "Step in when it's *your turn.*",
-    text: "Orpheus is a desktop workspace for AI coding agents. Run Claude Code and Codex side by side, each on its own branch, and see at a glance which one is waiting for you.",
+    text: "Orpheus is a desktop workspace for AI coding agents. Run Claude Code, Codex, OpenCode and Antigravity side by side, each on its own branch, and see at a glance which one is waiting for you.",
     download: "Download",
     downloadFor: "Download for",
     alsoFor: "Also for:",
@@ -53,7 +53,7 @@ const en = {
     items: [
       ["Describe it", "Write a prompt or start from a GitHub issue. Pick the agent, model, effort and base branch."],
       ["It gets a worktree", "Each task can have its own git worktree, prepared by your project's `.orpheus.toml`."],
-      ["It asks, you answer", "Permission requests and questions show up on the card. *Alt N* jumps to whoever has waited longest."],
+      ["It asks, you answer", "Permission requests and questions show up on the card. *Alt N* opens the queue, longest wait first."],
       ["Review and merge", "Comment on the diff, open the pull request, then approve and merge."],
     ],
   },
@@ -85,7 +85,10 @@ const en = {
     cards: [
       ["daemon", "Agents outlive the window", "Close Orpheus and they keep running. Finished conversations can be resumed."],
       ["cron", "Automations", "Schedule prompts hourly, daily, weekly or with cron, with an optional precheck."],
+      ["check", "Checked before you look", "Set your test command and it runs after each turn with changes. A failure goes back to the agent, up to 3 times."],
       ["gh", "Auto-fix CI", "New failed checks and collaborator comments go back to the agent, for up to 3 rounds."],
+      ["chat", "Chat or terminal", "Read a Claude Code, OpenCode or Antigravity task as a conversation or as its terminal. It is the same session."],
+      ["sessions", "Started somewhere else?", "Claude Code sessions from your other terminals show up too. Read them, or continue them here."],
       ["$", "Know what you spend", "Estimated spend per task, bot and project, plus your Claude and Codex plan limits."],
       ["save", "Save tokens", "A cheaper model and effort, shorter answers and fewer bot messages."],
       ["0 files", "Your config stays yours", "Hooks are passed in at launch. Your agent configuration is never touched."],
@@ -95,7 +98,7 @@ const en = {
     eyebrow: "Download",
     says: "That's the tour. Pick your system and we can start playing.",
     title: ["Download it once.", "It updates itself."],
-    text: "No account. You only need git, plus Claude Code and/or Codex, already installed.",
+    text: "No account. You only need git and one agent already installed: Claude Code, Codex, OpenCode or Antigravity.",
     yours: "your system",
     systems: {
       linux: "64-bit. Make the AppImage executable and run it, or install the package of your distribution.",
@@ -112,12 +115,17 @@ const en = {
     title: ["Before you install."],
     items: [
       ["Is Orpheus free?", "Yes. It is open source under the MIT license."],
-      ["Which agents are supported?", "Claude Code and Codex, plus a plain terminal."],
+      ["Which agents are supported?", "Claude Code, Codex, OpenCode and Antigravity, plus a plain terminal."],
       ["Does it run on macOS or Windows?", "Yes, on Linux, macOS and Windows. On Windows you need Git for Windows installed."],
       ["How do I update?", "You don't have to. Orpheus downloads new versions and installs them when you restart it. A .deb or .rpm install asks for your password."],
       ["What happens when I close the window?", "Agents run in a background daemon and keep working. They do not survive a reboot, but their conversations can be resumed."],
       ["Is there a mobile app?", "Not yet. It is on the roadmap."],
     ],
+  },
+  myth: {
+    eyebrow: "The name",
+    title: ["He played.", "Everything listened."],
+    text: "In the Greek myth, animals, trees and even stones gathered around Orpheus to hear him. Here your agents do the playing, and they wait for you when it's your turn.",
   },
   footer: {
     mascot: "Filo asleep",
@@ -132,15 +140,15 @@ export type Copy = typeof en;
 // The app's interface is in English, so button names stay as they appear there.
 const pt: Copy = {
   title: "Orpheus: entre em cena quando for a sua vez",
-  description: "Ambiente gratuito e de código aberto para agentes de IA. Rode o Claude Code e o Codex lado a lado no Linux, macOS e Windows e veja qual espera por você.",
+  description: "Ambiente gratuito e de código aberto para agentes de IA. Rode Claude Code, Codex e outros lado a lado no Linux, macOS e Windows e veja qual precisa de você.",
   nav: { menu: "Menu", board: "Quadro", review: "Revisão", teams: "Equipes", faq: "FAQ", install: "Baixar", lang: "Idioma" },
   hero: {
     alt: "Pixel art: Filo, um passarinho, cantando ao lado de uma lira gigante sob a lua, com a corda do meio acesa em âmbar",
     badge: "NOVO",
-    news: "Leia uma tarefa do Claude como chat ou como terminal",
+    news: "Uma fila só para tudo que espera por você",
     line1: "Deixe os agentes tocarem.",
     line2: "Entre em cena quando for a *sua vez.*",
-    text: "O Orpheus é um ambiente de trabalho para agentes de IA que programam. Rode o Claude Code e o Codex lado a lado, cada um no seu branch, e veja num relance qual deles espera por você.",
+    text: "O Orpheus é um ambiente de trabalho para agentes de IA que programam. Rode Claude Code, Codex, OpenCode e Antigravity lado a lado, cada um no seu branch, e veja num relance qual deles espera por você.",
     download: "Baixar",
     downloadFor: "Baixar para",
     alsoFor: "Também para:",
@@ -182,7 +190,7 @@ const pt: Copy = {
     items: [
       ["Descreva", "Escreva um prompt ou comece de uma issue do GitHub. Escolha o agente, o modelo, o esforço e o branch base."],
       ["Ela ganha uma worktree", "Cada tarefa pode ter a sua worktree do git, preparada pelo `.orpheus.toml` do projeto."],
-      ["Ele pergunta, você responde", "Pedidos de permissão e perguntas aparecem no cartão. *Alt N* leva a quem espera há mais tempo."],
+      ["Ele pergunta, você responde", "Pedidos de permissão e perguntas aparecem no cartão. *Alt N* abre a fila, com quem espera há mais tempo na frente."],
       ["Revise e faça o merge", "Comente no diff, abra o pull request, depois aprove e faça o merge."],
     ],
   },
@@ -214,7 +222,10 @@ const pt: Copy = {
     cards: [
       ["daemon", "Os agentes sobrevivem à janela", "Feche o Orpheus e eles continuam rodando. Conversas encerradas podem ser retomadas."],
       ["cron", "Automações", "Agende prompts de hora em hora, por dia, por semana ou com cron, com uma checagem prévia opcional."],
+      ["check", "Testado antes de você olhar", "Defina o comando de testes e ele roda após cada turno com mudanças. Se falhar, volta para o agente, até 3 vezes."],
       ["gh", "Auto-fix CI", "Checks que falharam e comentários de colaboradores voltam para o agente, por até 3 rodadas."],
+      ["chat", "Chat ou terminal", "Leia uma tarefa do Claude Code, OpenCode ou Antigravity como conversa ou como terminal. É a mesma sessão."],
+      ["sessions", "Começou em outro lugar?", "As sessões do Claude Code dos seus outros terminais também aparecem. Leia, ou continue por aqui."],
       ["$", "Saiba quanto gasta", "Gasto estimado por tarefa, bot e projeto, mais os limites do seu plano do Claude e do Codex."],
       ["save", "Economize tokens", "Modelo e esforço mais baratos, respostas curtas e menos mensagens entre bots."],
       ["0 arquivos", "Sua configuração continua sua", "Os hooks são passados na inicialização. A configuração do seu agente nunca é alterada."],
@@ -224,7 +235,7 @@ const pt: Copy = {
     eyebrow: "Download",
     says: "O passeio acabou. Escolha o seu sistema e a gente começa a tocar.",
     title: ["Baixe uma vez.", "Ele se atualiza."],
-    text: "Sem conta. Você só precisa do git e do Claude Code e/ou do Codex já instalados.",
+    text: "Sem conta. Você só precisa do git e de um agente já instalado: Claude Code, Codex, OpenCode ou Antigravity.",
     yours: "seu sistema",
     systems: {
       linux: "64 bits. Dê permissão de execução ao AppImage e rode, ou instale o pacote da sua distribuição.",
@@ -241,12 +252,17 @@ const pt: Copy = {
     title: ["Antes de instalar."],
     items: [
       ["O Orpheus é gratuito?", "Sim. É código aberto, sob a licença MIT."],
-      ["Quais agentes são suportados?", "Claude Code e Codex, além de um terminal comum."],
+      ["Quais agentes são suportados?", "Claude Code, Codex, OpenCode e Antigravity, além de um terminal comum."],
       ["Roda no macOS ou no Windows?", "Sim, no Linux, no macOS e no Windows. No Windows você precisa do Git for Windows instalado."],
       ["Como atualizo?", "Não precisa. O Orpheus baixa as versões novas e as instala quando você reinicia. Instalado por .deb ou .rpm, ele pede a sua senha."],
       ["O que acontece quando fecho a janela?", "Os agentes rodam num daemon em segundo plano e continuam trabalhando. Eles não sobrevivem a uma reinicialização do computador, mas as conversas podem ser retomadas."],
       ["Existe app para celular?", "Ainda não. Está no roadmap."],
     ],
+  },
+  myth: {
+    eyebrow: "O nome",
+    title: ["Ele tocava.", "Tudo parava para ouvir."],
+    text: "No mito grego, animais, árvores e até pedras se juntavam em volta de Orfeu para ouvi-lo. Aqui quem toca são os seus agentes, e eles esperam por você quando é a sua vez.",
   },
   footer: {
     mascot: "Filo dormindo",

@@ -7,7 +7,7 @@ import { Title } from "./ui";
 
 export function Footer({ t, download }: { t: Copy; download: Download }) {
   return (
-    <footer className="mt-32 flex flex-col items-center gap-5 border-t border-line px-6 pt-16 pb-10 text-center">
+    <footer className="flex flex-col items-center gap-5 border-t border-line px-6 pt-16 pb-10 text-center">
       <div className="relative">
         <img src={sleeping} alt={t.footer.mascot} className="breathe h-[105px] w-[115px] [image-rendering:pixelated]" />
         {[0, 1, 2].map((i) => (

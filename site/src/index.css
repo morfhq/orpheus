@@ -82,6 +82,29 @@
 @keyframes hring { 0% { opacity: 0.25; } 15% { opacity: 1; } 60% { opacity: 0.25; } }
 @keyframes htw { 50% { opacity: 0.15; } }
 
+/* Statues: one image pixel is one dot, always a whole number of pixels wide. */
+.statue {
+  --dot: 1px;
+  --rows: var(--h);
+  flex: none;
+  width: calc(var(--w) * var(--dot));
+  height: calc(var(--rows) * var(--dot));
+  overflow: hidden;
+}
+.statue img {
+  width: 100%;
+  height: calc(var(--h) * var(--dot));
+  max-width: none;
+  image-rendering: pixelated;
+  mask-size: calc(4 * var(--dot)) calc(4 * var(--dot));
+}
+@media (width >= 48rem) {
+  .statue { --rows: var(--peek); }
+}
+@media (width >= 64rem) {
+  .statue { --dot: 2px; }
+}
+
 /* Page motion. */
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity 0.6s ease-out, transform 0.6s ease-out; transition-delay: var(--delay); }
 .reveal[data-seen] { opacity: 1; transform: none; }

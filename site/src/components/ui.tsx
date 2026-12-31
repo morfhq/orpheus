@@ -1,5 +1,7 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Filo } from "./Filo";
 import { Reveal } from "./Reveal";
+import { Statue, type StatueName } from "./Statue";
 
 export const WRAP = "mx-auto w-full max-w-[1120px] px-6";
 
@@ -50,15 +52,51 @@ export function Title({ lines }: { lines: string[] }) {
   );
 }
 
-export function Section(props: { id: string; eyebrow: string; title: string[]; text?: string; children: ReactNode }) {
+interface SectionProps {
+  id: string;
+  eyebrow: string;
+  title: string[];
+  text?: string;
+  /** What Filo says, perched on the content. */
+  says?: { name: string; text: string };
+  statue?: StatueName;
+  side?: "left" | "right";
+  /** Rows of the statue that show behind the content. Without it, the statue stands beside the whole section. */
+  peek?: number;
+  children: ReactNode;
+}
+
+/** On phones the statue goes above the title. */
+export function Section({ id, eyebrow, title, text, says, statue, side = "right", peek, children }: SectionProps) {
+  const row = side === "left" ? "md:flex-row" : "md:flex-row-reverse";
+  const heading = (
+    <Reveal className="flex flex-col gap-4">
+      <p className="font-mono text-xs tracking-[0.16em] text-faint uppercase">{eyebrow}</p>
+      <Title lines={title} />
+      {text && <p className="max-w-[34em] text-[17px] leading-relaxed text-muted">{text}</p>}
+    </Reveal>
+  );
+  if (statue && !peek)
+    return (
+      <section id={id} className={`${WRAP} flex flex-col gap-8 pt-28 md:gap-16 ${row}`}>
+        <Statue name={statue} className="md:sticky md:top-28 md:self-start" />
+        <div className="flex min-w-0 grow flex-col gap-8">
+          {heading}
+          {children}
+        </div>
+      </section>
+    );
   return (
-    <section id={props.id} className={`${WRAP} flex flex-col gap-8 pt-28`}>
-      <Reveal className="flex flex-col gap-4">
-        <p className="font-mono text-xs tracking-[0.16em] text-faint uppercase">{props.eyebrow}</p>
-        <Title lines={props.title} />
-        {props.text && <p className="max-w-[34em] text-[17px] leading-relaxed text-muted">{props.text}</p>}
-      </Reveal>
-      {props.children}
+    <section id={id} className={`${WRAP} flex flex-col gap-8 pt-28`}>
+      {/* The margin undoes the gap: Filo and the statue touch the content. */}
+      <div className={`-mb-8 flex flex-col gap-8 md:items-end md:gap-12 ${row}`}>
+        {statue && <Statue name={statue} peek={peek} />}
+        <div className={`flex min-w-0 grow flex-col gap-8 ${says ? "" : "pb-8 md:self-center"}`}>
+          {heading}
+          {says && <Filo {...says} />}
+        </div>
+      </div>
+      {children}
     </section>
   );
 }

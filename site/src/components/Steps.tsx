@@ -10,7 +10,7 @@ export function Steps({ t }: { t: Copy }) {
   const active = reduced ? -1 : tick % t.steps.items.length;
 
   return (
-    <Section id="flow" eyebrow={t.steps.eyebrow} title={t.steps.title}>
+    <Section id="flow" eyebrow={t.steps.eyebrow} title={t.steps.title} statue="heracles" side="left">
       <div ref={ref} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,250px),1fr))] gap-4">
         {t.steps.items.map(([title, text], i) => (
           <Reveal key={i} delay={i * 110} className="flex flex-col gap-3">

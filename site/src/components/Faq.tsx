@@ -3,7 +3,7 @@ import { Section } from "./ui";
 
 export function Faq({ t }: { t: Copy }) {
   return (
-    <Section id="faq" eyebrow={t.faq.eyebrow} title={t.faq.title}>
+    <Section id="faq" eyebrow={t.faq.eyebrow} title={t.faq.title} statue="epicurus">
       <div className="border-t border-line">
         {t.faq.items.map(([question, answer], i) => (
           // Keyed by position so an open answer stays open when the language changes.

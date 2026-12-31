@@ -30,6 +30,32 @@ export function useSeen<T extends Element>() {
   return [ref, seen] as const;
 }
 
+/** How far the element has been scrolled into view, from 0 to `steps`. */
+export function useScrollStep<T extends Element>(steps: number) {
+  const ref = useRef<T>(null);
+  const reduced = useReducedMotion();
+  // Whole until the script runs, for the prerendered page.
+  const [step, setStep] = useState(steps);
+  useEffect(() => {
+    if (reduced) return setStep(steps);
+    const update = () => {
+      if (!ref.current) return;
+      const { top, height } = ref.current.getBoundingClientRect();
+      // Whole a little before all of it is on screen, so the last ones also get there.
+      const seen = (innerHeight - top) / (Math.min(height, innerHeight) * 0.9);
+      setStep(Math.round(Math.min(1, Math.max(0, seen)) * steps));
+    };
+    update();
+    addEventListener("scroll", update, { passive: true });
+    addEventListener("resize", update);
+    return () => {
+      removeEventListener("scroll", update);
+      removeEventListener("resize", update);
+    };
+  }, [steps, reduced]);
+  return [ref, step] as const;
+}
+
 /** A counter that goes up every `ms` while `active`. */
 export function useTick(ms: number, active: boolean) {
   const [tick, setTick] = useState(0);
