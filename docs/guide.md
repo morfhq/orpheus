@@ -7,7 +7,7 @@
 - **Board:** Cards in Your turn, Working, Done and Idle. A coordinator and its workers share a card, and so do the agents of a race.
 - **Your turn:** A queue of everything waiting for you: first the agents that ask something, the longest waiting first, then finished changes to review. Answer, comment or merge and it moves to the next item; skipping does not mark anything as seen.
 - **Orchestration:** A canvas with each main agent linked to the ones it started, and their chat beside it.
-- **Agents:** Claude Code, Codex and a plain terminal, each in the project folder or in a git worktree of its own.
+- **Agents:** Claude Code, Codex, OpenCode, Antigravity and a plain terminal, each in the project folder or in a git worktree of its own.
 - **Project terminals:** Shells at the root of a project, apart from its tasks.
 - **Review:** A diff with line comments, pull requests, checks and review comments, and merging.
 - **Bots:** Agents you define, with their own instructions and memory, that message each other.
@@ -19,7 +19,7 @@
 
 ## Installation
 
-Download the package for your system from the [latest release](https://github.com/nahtanpng/orpheus/releases/latest); see [which file to take](../README.md#installation). You can also [build Orpheus from source](../README.md#build-from-source).
+Download the package for your system from the [latest release](https://github.com/morfhq/orpheus/releases/latest); see [which file to take](../README.md#installation). You can also [build Orpheus from source](../README.md#build-from-source).
 
 ### First launch
 
@@ -80,7 +80,7 @@ A Claude Code session started in another terminal appears within about 5 seconds
 
 ### Project terminals
 
-- The terminal icon on a project in the sidebar, “New terminal” in its right-click menu, or “New terminal in <project>” in the search (`Ctrl K`) opens a shell at the root of the project. A project can have several; they are listed under it, after its tasks.
+- The terminal icon on a project in the sidebar, “New terminal” in its right-click menu, or “New terminal in \<project\>” in the search (`Ctrl K`) opens a shell at the root of the project. A project can have several; they are listed under it, after its tasks.
 - They are not tasks: they have no card, don't count towards the limit of agents and never notify you. For a terminal in a worktree or with a card of its own, create a task with the agent Terminal.
 - “Close” on its screen, or the X in the sidebar, ends the shell and what runs in it at once, without asking. A shell that exits leaves the list by itself. Terminals stay open when you close the window, but not when the daemon stops.
 
@@ -197,7 +197,7 @@ Codex runs only the hooks you have trusted. Trust the Orpheus hooks when Codex a
 
 ## Limitations
 
-- Linux (x86-64) and macOS have installers. Windows runs from a build from source, with no installer or automatic updates yet.
+- The installers are for Linux (x86-64), macOS (Apple silicon and Intel) and Windows (x64). The Windows one isn't signed yet, so SmartScreen may block it the first time: choose **More info → Run anyway**.
 - On Windows, [Git for Windows](https://gitforwindows.org/) is required: project commands run in its Git Bash (set `ORPHEUS_SHELL` to use another `bash.exe`). Turn on `git config --global core.longpaths true` if worktree paths get long. A shared folder (`shared` in `.orpheus.toml`) becomes a symlink, or a junction when Windows doesn't allow symlinks, and a shared file a symlink or, failing that, a copy.
 - Archiving a task that has a worktree stops its agent first on Windows, because Windows can't delete a folder a process is working in.
 - The macOS app isn't signed by Apple, so it has to be allowed by hand the first time.
@@ -209,8 +209,8 @@ See the [roadmap](../ROADMAP.md).
 
 ## Contributing
 
-Found a bug or have an idea? [Open an issue](https://github.com/nahtanpng/orpheus/issues/new). To run Orpheus in development, run the tests, or send a pull request, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+Found a bug or have an idea? [Open an issue](https://github.com/morfhq/orpheus/issues/new). To run Orpheus in development, run the tests, or send a pull request, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## License
 
-Copyright © 2026 Nathan Ferreira. Licensed under the [MIT License](../LICENSE).
+Copyright © 2026 Morf. Licensed under the [MIT License](../LICENSE).

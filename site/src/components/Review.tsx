@@ -1,14 +1,23 @@
-import review from "../../../docs/images/review.png";
 import type { Copy } from "../i18n";
-import { Reveal } from "./Reveal";
-import { Section } from "./ui";
+import { ReviewDemo } from "./ReviewDemo";
+import { Section, TEXT } from "./ui";
 
 export function Review({ t }: { t: Copy }) {
+  const { title, text } = t.review;
   return (
-    <Section id="review" eyebrow={t.review.eyebrow} title={t.review.title} text={t.review.text}>
-      <Reveal>
-        <img src={review} alt={t.review.alt} width={2560} height={1520} loading="lazy" className="h-auto w-full rounded-2xl border border-line" />
-      </Reveal>
+    <Section
+      id="review"
+      title={title}
+      intro={text.map((paragraph, i) => (
+        <p key={i} className={TEXT}>
+          {paragraph}
+        </p>
+      ))}
+      statue="athena"
+      side="right"
+      peek={186}
+    >
+      <ReviewDemo t={t} />
     </Section>
   );
 }

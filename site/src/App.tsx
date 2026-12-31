@@ -6,6 +6,8 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
 import { Install } from "./components/Install";
+import { Lantern } from "./components/Lantern";
+import { Myth } from "./components/Myth";
 import { Review } from "./components/Review";
 import { Steps } from "./components/Steps";
 import { Teams } from "./components/Teams";
@@ -22,6 +24,7 @@ export function App({ initial }: { initial?: Lang }) {
   }, []);
   return (
     <>
+      <Lantern />
       <Header t={t} lang={lang} setLang={setLang} download={download} />
       <main>
         <Hero t={t} download={download} />
@@ -32,8 +35,10 @@ export function App({ initial }: { initial?: Lang }) {
         <Features t={t} />
         <Install t={t} lang={lang} download={download} />
         <Faq t={t} />
+        {/* By language, so that the animation gets the new words. */}
+        <Myth key={lang} t={t} />
       </main>
-      <Footer t={t} download={download} />
+      <Footer t={t} lang={lang} />
     </>
   );
 }
