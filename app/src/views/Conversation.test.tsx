@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { type Agent, api } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { Items } from "./ChatView";
+import { Items, Scroll } from "./ChatView";
 import { TurnHistory } from "../components/TurnHistory";
 import { ThreadActions } from "../components/ThreadActions";
 
@@ -42,6 +42,32 @@ it("shows Portuguese message actions and explains which changes a restore would 
     el.remove();
     useApp.setState({ settings });
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the latest approval in view as the queue expands, unless reading earlier messages", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let resized!: () => void;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resized = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  try {
+    await act(() => root.render(<Scroll follow={[]}>Approve?</Scroll>));
+    const viewport = el.querySelector<HTMLElement>(".chat-scroll")!;
+    Object.defineProperties(viewport, { clientHeight: { value: 200 }, scrollHeight: { value: 800 } });
+    resized();
+    expect(viewport.scrollTop).toBe(800);
+    viewport.scrollTop = 100;
+    await act(() => { viewport.dispatchEvent(new Event("scroll")); });
+    resized();
+    expect(viewport.scrollTop).toBe(100);
+  } finally {
+    await act(() => root.unmount());
     vi.unstubAllGlobals();
   }
 });

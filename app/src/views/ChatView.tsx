@@ -415,6 +415,16 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
 export function Scroll({ follow, children }: { follow: unknown[]; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  // Expanding the queue or shell changes the viewport without adding a message.
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const viewport = box.current!;
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) viewport.scrollTop = viewport.scrollHeight;
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
   useLayoutEffect(() => {
     if (atEnd.current) box.current!.scrollTop = box.current!.scrollHeight;
   }, follow);
