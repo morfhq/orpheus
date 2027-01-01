@@ -3517,3 +3517,78 @@ fn a_chat_without_a_project_has_a_folder_that_can_become_one() {
     assert!(f.hub.adopt_scratch(&a.id).is_err());
     f.hub.shutdown();
 }
+
+#[test]
+fn pull_requests_are_listed_reviewed_and_worked_on_from_their_branch() {
+    use orpheus_core::pulls::{Draft, Verdict};
+    let f = fixture();
+    let git = |args: &[&str]| worktree::git(&f.repo, args).unwrap();
+    let origin = f.repo.parent().unwrap().join("origin.git");
+    git(&["clone", "-q", "--bare", ".", &origin.to_string_lossy()]);
+    git(&["remote", "add", "origin", &origin.to_string_lossy()]);
+    git(&["checkout", "-q", "-b", "fix-it"]);
+    std::fs::write(f.repo.join("a.txt"), "two\n").unwrap();
+    git(&["commit", "-q", "-am", "Two"]);
+    git(&["push", "-q", "origin", "fix-it"]);
+    git(&["checkout", "-q", "main"]);
+    git(&["branch", "-q", "-D", "fix-it"]);
+    let log = sh_path(&f.dir.path().join("gh.log"));
+    script(
+        &f.dir.path().join("gh"),
+        &format!(
+            r#"#!/bin/sh
+echo "$*" >> "{log}"
+case "$*" in
+  "pr list"*) echo '[{{"number":7,"title":"Fix it","author":{{"login":"ana"}},"state":"OPEN","headRefName":"fix-it","baseRefName":"main"}}]' ;;
+  *reviews*) cat >> "{log}"; echo '{{}}' ;;
+  "pr view"*) echo '{{"headRefName":"fix-it","baseRefName":"main","isCrossRepository":false,"title":"Fix it","url":"u","state":"OPEN"}}' ;;
+  *) exit 1 ;;
+esac
+"#
+        ),
+    );
+    let project = f.hub.add_project(&f.repo.to_string_lossy()).unwrap();
+    let list = f.hub.pulls(&project, "review", "login").unwrap();
+    assert_eq!((list[0].number, list[0].head.as_str()), (7, "fix-it"));
+    assert!(f.hub.pulls("/elsewhere", "open", "").is_err());
+    let review = |body: &str, drafts: &[Draft]| {
+        f.hub
+            .review_pull(&project, 7, "abc", Verdict::Comment, body, drafts)
+    };
+    assert!(review(" ", &[]).is_err());
+    review(
+        "",
+        &[Draft {
+            path: "a.txt".into(),
+            line: 1,
+            old: true,
+            body: "why $HOME?".into(),
+        }],
+    )
+    .unwrap();
+    let said = std::fs::read_to_string(&log).unwrap();
+    assert!(said.contains("review-requested:@me login"));
+    assert!(said.contains(r#""side":"LEFT""#) && said.contains("why $HOME?"));
+
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project,
+            bot: Some("dev".into()),
+            prompt: "Address the review".into(),
+            worktree: true,
+            pull: Some(7),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(a.branch.as_deref(), Some("fix-it"));
+    assert_eq!(a.base_branch.as_deref(), Some("main"));
+    // The diff is that of the pull request, and the branch pushes back to it.
+    assert_eq!(f.hub.diff_stats(&a.id).unwrap()[0].path, "a.txt");
+    let upstream = ["rev-parse", "--abbrev-ref", "@{upstream}"];
+    assert_eq!(
+        worktree::git(Path::new(&a.cwd), &upstream).unwrap().trim(),
+        "origin/fix-it"
+    );
+    f.hub.shutdown();
+}

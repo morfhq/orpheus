@@ -24,6 +24,7 @@ pub mod preview;
 pub mod prices;
 pub mod project_config;
 pub mod pty;
+pub mod pulls;
 pub mod question;
 pub mod reach;
 pub mod rpc;

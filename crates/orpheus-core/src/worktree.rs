@@ -35,6 +35,17 @@ pub fn head(dir: &Path) -> Option<String> {
         .map(|s| s.trim().to_string())
 }
 
+/// Where a branch left its base, as the remote has it or else as it is here.
+pub fn fork_point(dir: &Path, base: &str) -> Option<String> {
+    [
+        format!("refs/remotes/origin/{base}"),
+        format!("refs/heads/{base}"),
+    ]
+    .iter()
+    .find_map(|b| git(dir, &["merge-base", "HEAD", b]).ok())
+    .map(|s| s.trim().to_string())
+}
+
 pub fn current_branch(dir: &Path) -> Option<String> {
     let name = git(dir, &["branch", "--show-current"])
         .ok()?
@@ -181,6 +192,23 @@ pub fn create(repo: &Path, root: &Path, wanted: &str, start: &str) -> Result<(Pa
     let dir_str = dir.to_str().context("worktree path is not UTF-8")?;
     git(repo, &["worktree", "add", "-b", &branch, dir_str, start])?;
     Ok((dir, branch))
+}
+
+/// A worktree on a branch that exists already, such as one of a pull request.
+pub fn check_out(repo: &Path, root: &Path, branch: &str) -> Result<PathBuf> {
+    let name = repo
+        .file_name()
+        .map_or("repo".into(), |n| n.to_string_lossy().into_owned());
+    let (folder, mut n) = (branch.replace('/', "-"), 2);
+    let mut dir = root.join(&name).join(&folder);
+    while dir.exists() {
+        dir = root.join(&name).join(format!("{folder}-{n}"));
+        n += 1;
+    }
+    std::fs::create_dir_all(dir.parent().context("worktree has no parent directory")?)?;
+    let path = dir.to_str().context("worktree path is not UTF-8")?;
+    git(repo, &["worktree", "add", path, branch])?;
+    Ok(dir)
 }
 
 /// Creates a worktree at a place already decided. The branch gets a number if its name is taken.

@@ -109,6 +109,37 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.issues(&arg::<String>(p, "project")?, &arg::<String>(p, "search")?)?)
         }
         "set_auto_fix" => reply(hub.set_auto_fix(&id()?, arg(p, "on")?)?),
+        "pulls" => reply(hub.pulls(
+            &arg::<String>(p, "dir")?,
+            &arg::<String>(p, "filter")?,
+            &arg::<String>(p, "search")?,
+        )?),
+        "pull" => reply(hub.pull(&arg::<String>(p, "dir")?, arg(p, "number")?)?),
+        "review_pull" => reply(hub.review_pull(
+            &arg::<String>(p, "dir")?,
+            arg(p, "number")?,
+            &arg::<String>(p, "commit")?,
+            arg(p, "verdict")?,
+            &arg::<String>(p, "body")?,
+            &arg::<Vec<_>>(p, "drafts")?,
+        )?),
+        "reply_pull" => reply(hub.reply_pull(
+            &arg::<String>(p, "dir")?,
+            arg(p, "number")?,
+            arg(p, "comment")?,
+            &arg::<String>(p, "body")?,
+        )?),
+        "resolve_pull" => reply(hub.resolve_pull(
+            &arg::<String>(p, "dir")?,
+            &arg::<String>(p, "thread")?,
+            arg(p, "resolved")?,
+        )?),
+        "merge_pull" => reply(hub.merge_pull(
+            &arg::<String>(p, "dir")?,
+            arg(p, "number")?,
+            &arg::<String>(p, "commit")?,
+            arg(p, "method")?,
+        )?),
         "pull_requests" => reply(hub.pull_requests(&id()?)?),
         "scratch" => reply(hub.scratch()?),
         "adopt_scratch" => reply(hub.adopt_scratch(&id()?)?),

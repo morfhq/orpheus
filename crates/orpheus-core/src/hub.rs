@@ -41,6 +41,7 @@ mod extensions;
 mod native;
 mod outbox;
 mod preview;
+mod pulls;
 mod repos;
 mod sessions;
 mod source;
@@ -148,6 +149,9 @@ pub struct CreateAgent {
     /// Working directory when there is no new worktree (default: the project).
     #[serde(default)]
     pub cwd: Option<String>,
+    /// Works on this pull request, on its branch.
+    #[serde(default)]
+    pub pull: Option<u64>,
     /// The other repositories it works in, by name; all of them when absent.
     #[serde(default)]
     pub repos: Option<Vec<String>>,
@@ -1323,6 +1327,13 @@ impl Hub {
             branch = Some(name);
         } else if req.worktree {
             let config = self.approved_config(&project)?;
+            let pull = req
+                .pull
+                .map(|n| crate::pulls::fetch(&self.config.programs.gh, Path::new(&project), n))
+                .transpose()?;
+            if let Some(pull) = &pull {
+                base_branch = Some(pull.base.clone());
+            }
             let start = match chosen(req.base_branch) {
                 Some(b) => {
                     if !worktree::branches(Path::new(&project))?.contains(&b) {
@@ -1332,6 +1343,7 @@ impl Hub {
                     base_branch = Some(b);
                     start
                 }
+                None if pull.is_some() => String::new(),
                 None => {
                     base_branch = worktree::current_branch(Path::new(&project));
                     "HEAD".into()
@@ -1340,12 +1352,19 @@ impl Hub {
             let wanted = match (&req.branch, &req.issue) {
                 (Some(b), _) if !b.is_empty() => b.clone(),
                 (_, Some(issue)) => issue_branch(issue.number, &title),
+                _ if pull.is_some() => String::new(),
                 _ if account.is_some() || settings.providers.contains_key(kind.key()) => {
                     naming::keywords(&title)
                 }
                 _ => naming::branch(&self.config.programs, kind, &req.prompt, &title),
             };
-            let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
+            let (dir, name) = match &pull {
+                Some(pull) => (
+                    worktree::check_out(Path::new(&project), &worktrees, &pull.branch)?,
+                    pull.branch.clone(),
+                ),
+                None => worktree::create(Path::new(&project), &worktrees, &wanted, &start)?,
+            };
             if let Err(e) = project_config::prepare(Path::new(&project), &dir, &config) {
                 if let Err(e) = worktree::remove(Path::new(&project), &dir, true) {
                     eprintln!("orpheus: removing {}: {e:#}", dir.display());
@@ -1386,7 +1405,10 @@ impl Hub {
             project,
             branch: branch.or_else(|| worktree::current_branch(&dir)),
             worktree: tree,
-            base: worktree::head(&dir),
+            base: req
+                .pull
+                .and_then(|_| worktree::fork_point(&dir, base_branch.as_deref()?))
+                .or_else(|| worktree::head(&dir)),
             cwd,
             state: match kind {
                 AgentKind::Claude => AgentState::Starting,

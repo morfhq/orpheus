@@ -187,18 +187,22 @@ fn parse_view(view: &Value) -> Result<PrStatus> {
         .as_str()
         .context("no head commit")?
         .to_string();
-    let rollup = view["statusCheckRollup"].as_array();
     Ok(PrStatus {
         number: view["number"].as_u64().context("no number")?,
         url: view["url"].as_str().unwrap_or_default().to_string(),
-        checks: rollup
-            .into_iter()
-            .flatten()
-            .map(|c| parse_check(c, &head))
-            .collect(),
+        checks: checks(view, &head),
         head,
         comments: Vec::new(),
     })
+}
+
+pub(crate) fn checks(view: &Value, head: &str) -> Vec<Check> {
+    view["statusCheckRollup"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| parse_check(c, head))
+        .collect()
 }
 
 /// A check run of an app, or the older commit status.
