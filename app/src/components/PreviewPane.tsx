@@ -253,7 +253,7 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
           <Globe size={14} color="var(--faint)" />
           <input
             aria-label={copy.url}
-            className="field mono"
+            className="field"
             style={{ height: 28, flex: 1, fontSize: 12 }}
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -306,7 +306,7 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
           <button
             key={port}
             type="button"
-            className="btn sm ghost mono"
+            className="btn sm ghost"
             style={{ height: 22, padding: "0 8px", fontSize: 11 }}
             onClick={() => navigate(`http://127.0.0.1:${port}`)}
           >
@@ -323,7 +323,7 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
 
       {selected && (
         <div className="row" style={{ padding: "6px 10px", gap: 8, borderBottom: "1px solid var(--line)", background: "var(--s2)" }}>
-          <code className="mono ell" style={{ fontSize: 11, flex: 1 }} title={selected.selector}>
+          <code className="ell" style={{ fontSize: 11, flex: 1 }} title={selected.selector}>
             &lt;{selected.tag}&gt; {selected.selector} {selected.text ? `· "${selected.text}"` : ""}
           </code>
           {agentId && (

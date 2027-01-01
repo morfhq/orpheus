@@ -71,7 +71,7 @@ function Menu({ id, items, selected, onPick }: { id: string; items: SlashCommand
             // Before the field loses the focus.
             onMouseDown={(e) => (e.preventDefault(), onPick(c))}
           >
-            <span className="name mono">/{c.name}</span>
+            <span className="name">/{c.name}</span>
             <span className="meta ell">{hint}</span>
           </div>
         );

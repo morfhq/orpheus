@@ -279,7 +279,7 @@ function Node({ agent, at, main, on, now, hold, onOpen, onMenu, onFocus }: {
       <span className="row">
         <AgentAvatar agent={agent} />
         <span className="u-grow">
-          <span className="mono ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>{agent.bot ?? agent.kind}</span>
+          <span className="ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>{agent.bot ?? agent.kind}</span>
           <span className="meta ell" style={{ display: "block" }}>{pname(agent.project)}{agent.branch && ` · ${agent.branch}`}</span>
         </span>
         {main && <span className="tag">{t.orchestration.main}</span>}

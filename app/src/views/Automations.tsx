@@ -102,7 +102,7 @@ export function AutomationsView() {
                   {!history.runs.length && <span className="meta">{t.automations.notRunYet}</span>}
                   {history.runs.map((r) => (
                     <div key={r.at} className="row" style={{ gap: 8, fontSize: 13 }}>
-                      <span className="mono">{when(r.at)}</span>
+                      <span>{when(r.at)}</span>
                       <span className="ell" title={r.detail}>{t.automations.outcomes[r.status]}{r.detail && `: ${r.detail}`}</span>
                       <span className="u-push"/>
                       {r.agent && <button className="btn sm ghost" onClick={() => open({ name: "agent", id: r.agent! })}>{t.common.open}</button>}
@@ -183,7 +183,7 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
         <input aria-label={t.automations.name} className="field" autoFocus placeholder={t.automations.namePlaceholder} value={a.name} onChange={(e) => set({ name: e.target.value })} />
         <textarea aria-label="Prompt" className="field" rows={4} style={{ height: "auto", padding: 10 }} placeholder={t.automations.promptPlaceholder} value={a.prompt} onChange={(e) => set({ prompt: e.target.value })} />
         <div className="row u-gap8">
-          <select aria-label={t.newTask.project} className="field mono" style={{ flex: 1 }} value={a.project} onChange={(e) => set({ project: e.target.value })}>
+          <select aria-label={t.newTask.project} className="field" style={{ flex: 1 }} value={a.project} onChange={(e) => set({ project: e.target.value })}>
             {projects.map((p) => <option key={p} value={p}>{pname(p)}</option>)}
           </select>
           <button className="btn sm" onClick={async () => set({ project: (await addProject()) ?? a.project })}>{t.sidebar.addProject}</button>
@@ -191,7 +191,7 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
         <div className="row u-gap8">
           <select
             aria-label={t.newTask.runBy}
-            className="field mono"
+            className="field"
             value={who}
             onChange={(e) => {
               const v = e.target.value;
@@ -204,14 +204,14 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
             <option value="antigravity">Antigravity</option>
             {bots.map((b) => <option key={b.name} value={`bot:${b.name}`}>{b.name}</option>)}
           </select>
-          <input aria-label={t.models.model} className="field mono" style={{ flex: 1 }} placeholder={t.models.defaultModel.toLowerCase()} value={a.model ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ model: e.target.value || null })} />
-          <select aria-label={t.newTask.effort} className="field mono" value={a.effort ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ effort: e.target.value || null })}>
+          <input aria-label={t.models.model} className="field" style={{ flex: 1 }} placeholder={t.models.defaultModel.toLowerCase()} value={a.model ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ model: e.target.value || null })} />
+          <select aria-label={t.newTask.effort} className="field" value={a.effort ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ effort: e.target.value || null })}>
             <option value="">{t.newTask.effortUnset}</option>
             {EFFORTS[family].map((v) => <option key={v} value={v}>{v}</option>)}
           </select>
         </div>
         <div className="row u-gap8">
-          <select aria-label={t.automations.repeats} className="field mono" value={schedule.every} onChange={(e) => setSchedule({ ...schedule, every: e.target.value as Schedule["every"] })}>
+          <select aria-label={t.automations.repeats} className="field" value={schedule.every} onChange={(e) => setSchedule({ ...schedule, every: e.target.value as Schedule["every"] })}>
             <option value="hourly">{t.automations.every.hourly}</option>
             <option value="daily">{t.automations.every.daily}</option>
             <option value="weekdays">{t.automations.every.weekdays}</option>
@@ -219,18 +219,18 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
             <option value="cron">Cron</option>
           </select>
           {schedule.every === "weekly" && (
-            <select aria-label={t.automations.day} className="field mono" value={schedule.day} onChange={(e) => setSchedule({ ...schedule, day: e.target.value })}>
+            <select aria-label={t.automations.day} className="field" value={schedule.day} onChange={(e) => setSchedule({ ...schedule, day: e.target.value })}>
               {["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => <option key={d} value={d}>{t.schedule.days[d]}</option>)}
             </select>
           )}
           {["daily", "weekdays", "weekly"].includes(schedule.every) && (
-            <input aria-label={t.automations.time} type="time" className="field mono" value={schedule.time} onChange={(e) => setSchedule({ ...schedule, time: e.target.value })} />
+            <input aria-label={t.automations.time} type="time" className="field" value={schedule.time} onChange={(e) => setSchedule({ ...schedule, time: e.target.value })} />
           )}
           {schedule.every === "cron" && (
-            <input aria-label={t.automations.cron} className="field mono" style={{ flex: 1 }} placeholder={t.automations.cronPlaceholder} value={schedule.cron} onChange={(e) => setSchedule({ ...schedule, cron: e.target.value })} />
+            <input aria-label={t.automations.cron} className="field" style={{ flex: 1 }} placeholder={t.automations.cronPlaceholder} value={schedule.cron} onChange={(e) => setSchedule({ ...schedule, cron: e.target.value })} />
           )}
         </div>
-        <input aria-label={t.automations.precheck} className="field mono" placeholder={t.automations.precheckPlaceholder} value={a.precheck ?? ""} onChange={(e) => set({ precheck: e.target.value || null })} />
+        <input aria-label={t.automations.precheck} className="field" placeholder={t.automations.precheckPlaceholder} value={a.precheck ?? ""} onChange={(e) => set({ precheck: e.target.value || null })} />
         <div className="row u-gap8">
           <Switch on={a.worktree} onClick={() => set({ worktree: !a.worktree })}>{t.automations.separateWorktree}</Switch>
           <Switch on={!!a.saving} onClick={() => set({ saving: a.saving ? null : true })}>{t.newTask.saveTokens}</Switch>

@@ -121,7 +121,7 @@ function Line({ name, title, detail, sum, share: part, onClick }: { name: string
         )}
       </span>
       <span className="meta" title={breakdown(sum.tokens)}>{compact(totalTokens(sum.tokens))} tokens</span>
-      <span className="mono" style={{ width: 150, textAlign: "right", fontSize: 13 }}>{estimate(sum)}</span>
+      <span style={{ width: 150, textAlign: "right", fontSize: 13 }}>{estimate(sum)}</span>
     </>
   );
   return onClick ? (

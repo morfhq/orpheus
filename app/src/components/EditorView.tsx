@@ -179,7 +179,7 @@ function Message({ phase, agent, onInstall, onRetry }: { phase: Phase; agent: Ag
           <div role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} style={{ width: "100%", height: 8, borderRadius: 4, background: "var(--s3)", overflow: "hidden" }}>
             <div style={{ width: `${pct}%`, height: "100%", background: "var(--text)", transition: "width .25s" }} />
           </div>
-          {p?.phase === "download" && <span className="meta mono">{t.settings.downloaded(mb(p.done), mb(p.total))} · {pct}%</span>}
+          {p?.phase === "download" && <span className="meta">{t.settings.downloaded(mb(p.done), mb(p.total))} · {pct}%</span>}
         </>
       );
     }

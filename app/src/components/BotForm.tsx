@@ -74,7 +74,7 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
         <div className="bgrid">
           <Field label={t.automations.name}>
             <span className={`bname ${problem ? "bad" : ""}`}>
-              <span className="mono muted">bot:</span>
+              <span className="muted">bot:</span>
               <input value={name} placeholder="lume" readOnly={!!bot} autoFocus={!bot} aria-label={t.automations.name} onChange={(e) => setName(e.target.value)} />
             </span>
             {problem ? <span className="err">{problem}</span> : <span className="hint">{bot ? t.botForm.nameFixed : t.botForm.nameHint}</span>}

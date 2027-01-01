@@ -387,7 +387,7 @@ function UnifiedPanel({
               >
                 <Bot size={16} />
                 <span className="name ell">{activeCustom.name} · {t.models.default}</span>
-                <span className="meta mono ell">{activeCustom.command}</span>
+                <span className="meta ell">{activeCustom.command}</span>
                 {who === rail && !model && <Check size={14} />}
               </button>
               {activeCustom.models

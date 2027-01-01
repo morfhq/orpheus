@@ -57,7 +57,7 @@ export function RaceView({ race }: { race: string }) {
               <div key={a.id} className={`botcard ${a.id === shown.id ? "on" : ""}`} style={{ flex: "1 0 240px", flexDirection: "column", alignItems: "stretch", gap: 6, borderStyle: "solid", borderWidth: 1 }}>
                 <div className="row">
                   <span className={`dot ${columnOf(a.state)}`} />
-                  <span className="mono ell" style={{ fontSize: 13, fontWeight: 500 }}>{runnerName(a)}</span>
+                  <span className="ell" style={{ fontSize: 13, fontWeight: 500 }}>{runnerName(a)}</span>
                   <span className="meta u-push u-nowrap">{t.columns[columnOf(a.state)].title} · {elapsed(a.state_since, now)}</span>
                 </div>
                 <span className="meta">

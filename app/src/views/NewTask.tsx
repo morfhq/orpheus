@@ -549,7 +549,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
                   <label className="branchname">
                     <input
                       aria-label={t.newTask.branchName}
-                      className="mono"
+                     
                       spellCheck={false}
                       placeholder={proposed || t.newTask.namedFromTask}
                       size={Math.min(44, Math.max(4, (typed ?? (proposed || t.newTask.namedFromTask)).length))}
@@ -704,7 +704,7 @@ function BaseChip({ branches, value, onPick }: { branches: Branches; value: stri
   const t = useT();
   const shown = value || t.newTask.currentCommit;
   return (
-    <Popover label={t.newTask.baseBranch} width={340} chip={<><GitBranch size={14} /><span className="mono ell">{shown}</span></>}>
+    <Popover label={t.newTask.baseBranch} width={340} chip={<><GitBranch size={14} /><span className="ell">{shown}</span></>}>
       {(close) => <BasePanel branches={branches} value={value} onPick={(b) => (onPick(b), close())} />}
     </Popover>
   );
@@ -719,7 +719,7 @@ function BasePanel({ branches, value, onPick }: { branches: Branches; value: str
   const row = ({ name, note }: (typeof top)[number]) => (
     <Item key={name} on={name === value} onClick={() => onPick(name)}>
       <GitBranch size={14} />
-      <span className="mono ell">{name}</span>
+      <span className="ell">{name}</span>
       {note && <span className="meta">{t.newTask.notes[note]}</span>}
     </Item>
   );
@@ -888,7 +888,7 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
         ) : (
           issues.map((i) => (
             <Item key={i.number} onClick={() => onPick(i)}>
-              <span className="mono meta">#{i.number}</span>
+              <span className="meta">#{i.number}</span>
               <span className="ell">{i.title}</span>
               {i.labels.length > 0 && <span className="meta ell">{i.labels.join(", ")}</span>}
             </Item>

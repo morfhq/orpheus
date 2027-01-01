@@ -61,7 +61,7 @@ export function ToolsStatus({ tools, busy, check, disabled }: ReturnType<typeof 
           <div key={tool.name} className="row" style={{ gap: 10, alignItems: "flex-start" }}>
             {ok ? <Check size={16} color="var(--done)" aria-label={t.tools.found} /> : <X size={16} color="var(--del)" aria-label={t.tools.missing} />}
             <div className="u-grow">
-              <span className="mono">{tool.name}</span>{" "}
+              <span>{tool.name}</span>{" "}
               <span className="meta">
                 {off ? t.providerSettings.disabled : !tool.found ? t.tools.notFound : tool.signed_in === false
                   ? t.tools.notSignedIn : unknown ? t.welcome.unchecked : (tool.version ?? t.tools.found)}

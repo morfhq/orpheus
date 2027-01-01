@@ -826,7 +826,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                   {t.fileEditor.problems} · {combinedDiagnostics.length}
                 </span>
                 {activeTab.lintTool && (
-                  <span className="meta mono" style={{ fontSize: 11 }}>
+                  <span className="meta" style={{ fontSize: 11 }}>
                     via {activeTab.lintTool}
                   </span>
                 )}
@@ -861,8 +861,8 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                         <Info size={13} style={{ color: "#60a5fa", flex: "none" }} />
                       )}
                       <span className="ell u-fill" style={{ textAlign: "left" }}>{d.message}</span>
-                      <span className="meta mono">{d.code ? `${d.source}:${d.code}` : d.source}</span>
-                      <span className="meta mono">{t.fileEditor.line} {d.line}:{d.col}</span>
+                      <span className="meta">{d.code ? `${d.source}:${d.code}` : d.source}</span>
+                      <span className="meta">{t.fileEditor.line} {d.line}:{d.col}</span>
                     </button>
                   ))
                 )}
@@ -913,7 +913,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                   <Sparkles size={11} />
                   <span>{lintBusy ? t.fileEditor.linting : activeTab.lintTool ? activeTab.lintTool : t.fileEditor.syntax}</span>
                 </span>
-                <span className="zed-status-item mono">{t.fileEditor.line} {cursor.line}, Col {cursor.col}</span>
+                <span className="zed-status-item">{t.fileEditor.line} {cursor.line}, Col {cursor.col}</span>
                 <span className="zed-status-item">{insertSpaces ? t.fileEditor.spaces : t.fileEditor.tabs}: {tabSize}</span>
                 <span className="zed-status-item">UTF-8</span>
                 <span className="zed-status-item u-bold">{language}</span>

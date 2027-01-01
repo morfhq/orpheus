@@ -174,7 +174,7 @@ function ScopedTools({
                     <span className="kbd">{s.transport}</span>
                     {s.project && <span className="meta ell">{s.project}</span>}
                   </div>
-                  <div className="meta mono ell">
+                  <div className="meta ell">
                     {s.transport === "http"
                       ? s.url
                       : [s.command, formatArgsLine(s.args)].filter(Boolean).join(" ")}
@@ -254,7 +254,7 @@ function ScopedTools({
                 <>
                   <input
                     aria-label={labels.command}
-                    className="field mono"
+                    className="field"
                     style={{ flex: 1, minWidth: 140 }}
                     placeholder={labels.commandHint}
                     value={mcpCommand}
@@ -262,7 +262,7 @@ function ScopedTools({
                   />
                   <input
                     aria-label={labels.args}
-                    className="field mono"
+                    className="field"
                     style={{ flex: 1.3, minWidth: 180 }}
                     placeholder={labels.argsHint}
                     value={mcpArgs}
@@ -272,7 +272,7 @@ function ScopedTools({
               ) : (
                 <input
                   aria-label={labels.url}
-                  className="field mono"
+                  className="field"
                   style={{ flex: 2, minWidth: 220 }}
                   placeholder="https://mcp.example.com/sse"
                   value={mcpUrl}
@@ -283,7 +283,7 @@ function ScopedTools({
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <input
                 aria-label={labels.login}
-                className="field mono"
+                className="field"
                 style={{ flex: 1, minWidth: 180 }}
                 placeholder={labels.loginHint}
                 value={mcpAuth}
@@ -293,7 +293,7 @@ function ScopedTools({
             <label className="prov-field">
               {mcpTransport === "http" ? labels.headers : labels.env}
               <textarea
-                className="field mono"
+                className="field"
                 rows={3}
                 style={{ height: "auto", padding: 8 }}
                 aria-invalid={!!pairs.error}
@@ -385,7 +385,7 @@ function ScopedTools({
             </div>
             <textarea
               aria-label={labels.instructions}
-              className="field mono"
+              className="field"
               rows={3}
               style={{ height: "auto", padding: 8 }}
               placeholder={labels.md}
@@ -423,8 +423,8 @@ function ScopedTools({
               <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="row" style={{ gap: 8 }}>
-                    <span className="mono" style={{ fontWeight: 600 }}>{sec.name}</span>
-                    <span className="kbd mono">{sec.hint}</span>
+                    <span style={{ fontWeight: 600 }}>{sec.name}</span>
+                    <span className="kbd">{sec.hint}</span>
                     {!sec.protected && <span className="meta">{copy.legacy}</span>}
                     {sec.scopes.length > 0 && <span className="meta ell">{sec.scopes.join(", ")}</span>}
                   </div>
@@ -451,7 +451,7 @@ function ScopedTools({
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <input
                 aria-label={labels.secretName}
-                className="field mono"
+                className="field"
                 style={{ flex: 1, minWidth: 150 }}
                 placeholder="SECRET_NAME"
                 value={secretName}
@@ -460,7 +460,7 @@ function ScopedTools({
               <input
                 aria-label={labels.secretValue}
                 type="password"
-                className="field mono"
+                className="field"
                 style={{ flex: 1.4, minWidth: 180 }}
                 placeholder={labels.secretValue}
                 value={secretValue}

@@ -72,15 +72,15 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
             {plan.pr_url && (
               <>
                 <span>PR</span>
-                <span className="mono ell">#{plan.pr} · {plan.pr_url}</span>
+                <span className="ell">#{plan.pr} · {plan.pr_url}</span>
               </>
             )}
             <span>{t.merge.from}</span>
-            <span className="mono ell">{plan.branch}</span>
+            <span className="ell">{plan.branch}</span>
             <span>{t.merge.into}</span>
-            <span className="mono ell">{plan.base}</span>
+            <span className="ell">{plan.base}</span>
             <span>{t.merge.changes}</span>
-            <span className="mono">
+            <span>
               {plan.commits} commits · <span className="u-done">+{agent.added}</span>{" "}
               <span className="u-del">−{agent.removed}</span>
             </span>
@@ -112,7 +112,7 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
             </div>
           </div>
         )}
-        {!plan?.pr && plan && <span className="muted u-sm">{t.merge.nothingSent} <span className="mono">{plan.base}</span> {t.merge.whenever}</span>}
+        {!plan?.pr && plan && <span className="muted u-sm">{t.merge.nothingSent} <span>{plan.base}</span> {t.merge.whenever}</span>}
         <button className="checkrow" role="checkbox" aria-checked={cleanup} onClick={() => setCleanup(!cleanup)}>
           <span className={`check ${cleanup ? "on" : ""}`}>{cleanup && <Check size={12} />}</span>
           {t.merge.cleanup}

@@ -379,7 +379,7 @@ export function OverrideField({ label, value, placeholder, onSave }: {
     pending.current = setTimeout(flush.current, 350);
   };
   return <div style={{ flex: 1, minWidth: 160 }}>
-    <input className="field mono" style={{ width: "100%" }} aria-label={label}
+    <input className="field" style={{ width: "100%" }} aria-label={label}
       value={draft ?? value} placeholder={placeholder} onChange={(e) => edit(e.target.value)}
       onBlur={() => flush.current()} onKeyDown={(e) => { if (e.key === "Enter") flush.current(); }} />
     <span role="status" className="meta">
@@ -619,7 +619,7 @@ function ProjectOverridesView({
         {banner}
         <Card>
           <Item title={s.folder} desc={s.overrideFolder} stack>
-            <div className="pathbox mono" title={override.worktrees_dir ?? undefined}>
+            <div className="pathbox" title={override.worktrees_dir ?? undefined}>
               <span className="ell">{override.worktrees_dir ?? `${s.inherit} (${settings.worktrees_dir ?? "~/.orpheus/worktrees"})`}</span>
             </div>
             <button
@@ -775,7 +775,7 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
         <>
           <Card>
             <Item id="worktrees-folder" hit={hit} title={s.folder} stack>
-              <div className="pathbox mono" title={settings.worktrees_dir ?? undefined}>
+              <div className="pathbox" title={settings.worktrees_dir ?? undefined}>
                 <span className="ell">{settings.worktrees_dir ?? `~/.orpheus/worktrees (${t.newTask.default})`}</span>
               </div>
               <button
@@ -1054,7 +1054,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
                         <span className="kbd">Imported</span>
                       )}
                     </div>
-                    <span className="meta mono ell" title={src.config_path}>{src.config_path}</span>
+                    <span className="meta ell" title={src.config_path}>{src.config_path}</span>
                     <span className="meta">{describePreview(src)}</span>
                   </div>
                   <button
@@ -1081,7 +1081,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
             {showCustomInput && (
               <div className="row" style={{ gap: 8, width: "100%", marginTop: 6 }}>
                 <input
-                  className="field mono u-fill"
+                  className="field u-fill"
                   placeholder="~/.config/zed/settings.json"
                   value={customPath}
                   onChange={(e) => setCustomPath(e.target.value)}
@@ -1109,7 +1109,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
           >
             <input
               aria-label="Font family"
-              className="field mono"
+              className="field"
               style={{ width: 210 }}
               placeholder="JetBrains Mono"
               value={fontFamily}
@@ -1124,7 +1124,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               type="number"
               min={10}
               max={28}
-              className="field mono"
+              className="field"
               style={{ width: 76 }}
               value={settings.editor.font_size ?? 13}
               onChange={(e) => void editor({ font_size: Math.min(28, Math.max(10, Number(e.target.value) || 13)) })}
@@ -1134,7 +1134,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
             <div className="row" style={{ gap: 8 }}>
               <select
                 aria-label="Tab size"
-                className="field mono"
+                className="field"
                 value={settings.editor.tab_size ?? 2}
                 onChange={(e) => void editor({ tab_size: Number(e.target.value) })}
               >
@@ -1202,7 +1202,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
         <Item id="editor-command" hit={hit} title={s.editorCommand} desc={s.editorCommandDesc} stack>
           <input
             aria-label={s.editorCommand}
-            className="field mono"
+            className="field"
             style={{ width: "100%" }}
             placeholder={found[0]?.command ?? "zed"}
             value={command}
@@ -1218,7 +1218,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               <div key={f.id} className="row" style={{ gap: 10 }}>
                 <EditorIcon id={f.id} size={18} />
                 <span style={{ fontWeight: 500, width: 100 }}>{f.label}</span>
-                <span className="meta mono ell u-fill" title={f.command}>{f.command}</span>
+                <span className="meta ell u-fill" title={f.command}>{f.command}</span>
                 {chosen === f.command ? (
                   <span className="kbd">{t.newTask.default}</span>
                 ) : (
@@ -1238,7 +1238,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
             desc={status ? `code-server ${status.version}${status.custom ? s.fromPathBelow : status.supported ? s.aboutSize(mb(status.size)) : s.notAvailable}` : undefined}
           >
             {downloading ? (
-              <span className="meta mono">{progress?.phase === "download" ? s.downloaded(mb(progress.done), mb(progress.total)) : progress?.phase === "verify" ? s.checking : progress?.phase === "extract" ? s.unpacking : s.starting}</span>
+              <span className="meta">{progress?.phase === "download" ? s.downloaded(mb(progress.done), mb(progress.total)) : progress?.phase === "verify" ? s.checking : progress?.phase === "extract" ? s.unpacking : s.starting}</span>
             ) : status?.installed && !status.custom ? (
               <>
                 <button type="button" className="btn sm" onClick={() => run(api.editorInstall())}>{s.downloadAgain}</button>
@@ -1251,7 +1251,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
           <Item title={s.ownServer} desc={s.ownServerDesc} stack>
             <input
               aria-label={s.serverPath}
-              className="field mono"
+              className="field"
               style={{ width: "100%" }}
               placeholder="/usr/bin/code-server"
               value={server}
@@ -1350,7 +1350,7 @@ function Limit({ id, hit, label, desc, value, min, save }: { id: string; hit: st
   };
   return (
     <Item id={id} hit={hit} title={label} desc={desc}>
-      <input aria-label={label} className="field mono" style={{ width: 92 }} type="number" min={min} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+      <input aria-label={label} className="field" style={{ width: 92 }} type="number" min={min} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
     </Item>
   );
 }
@@ -1368,7 +1368,7 @@ function SpendWarning({ hit, value, save }: { hit: string | null; value: number 
   };
   return (
     <Item id="spend-warning" hit={hit} title={s.spendWarning} desc={s.spendWarningDesc}>
-      <input aria-label={s.spendWarning} className="field mono" style={{ width: 92 }} type="number" min={0} step="any" placeholder={s.off} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+      <input aria-label={s.spendWarning} className="field" style={{ width: 92 }} type="number" min={0} step="any" placeholder={s.off} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
     </Item>
   );
 }
@@ -1439,7 +1439,7 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
               <div className="row" style={{ flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
                 <label className="pricefield" style={{ flex: "1 1 220px" }}>
                   <span className="hint">{t.models.model}</span>
-                  <input className="field mono" list="price-models" placeholder={t.models.model.toLowerCase()} value={draft.model} onChange={(e) => choose(e.target.value)} />
+                  <input className="field" list="price-models" placeholder={t.models.model.toLowerCase()} value={draft.model} onChange={(e) => choose(e.target.value)} />
                 </label>
                 <datalist id="price-models">
                   {Object.keys(builtIn).map((m) => <option key={m} value={m} />)}
@@ -1447,7 +1447,7 @@ function Prices({ custom, save, hit }: { custom: Settings["prices"]; save: Save;
                 {PRICE_FIELDS.map((field) => (
                   <label key={field} className="pricefield" style={{ width: 112 }}>
                     <span className="hint">{t.settings.priceFields[field]}</span>
-                    <input className="field mono" type="number" min="0" step="any" value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
+                    <input className="field" type="number" min="0" step="any" value={draft[field]} onChange={(e) => setDraft({ ...draft, [field]: e.target.value })} />
                   </label>
                 ))}
               </div>
@@ -1498,7 +1498,7 @@ function Shortcut({ action, label, custom, save, hit }: { action: Action; label:
       {custom[action] && <button type="button" className="btn sm ghost" onClick={reset}>{t.settings.reset}</button>}
       <button
         type="button"
-        className={`opt mono ${recording ? "on" : ""}`}
+        className={`opt ${recording ?"on" :""}`}
         data-recording={recording ? "" : undefined}
         onClick={() => setRecording(true)}
         onBlur={() => (setRecording(false), setProblem(""))}
@@ -1635,7 +1635,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
         <Item title={t.maintenance.port} desc={t.maintenance.portHint}>
           <input
             type="number"
-            className="field mono"
+            className="field"
             style={{ width: 110 }}
             defaultValue={reach.port}
             onBlur={(e) => {
@@ -1655,7 +1655,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="meta">{t.maintenance.copyNow}</span>
               <div className="row" style={{ gap: 8 }}>
-                <code className="pathbox mono" style={{ flex: 1 }}>{paired.token}</code>
+                <code className="pathbox" style={{ flex: 1 }}>{paired.token}</code>
                 <button
                   type="button"
                   className="btn sm"
@@ -1670,7 +1670,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
                   {copied ? t.maintenance.copied : t.maintenance.copy}
                 </button>
               </div>
-              <span className="meta mono">{t.maintenance.forward} · {paired.ssh_tunnel}</span>
+              <span className="meta">{t.maintenance.forward} · {paired.ssh_tunnel}</span>
             </div>
           </div>
         )}
@@ -1687,14 +1687,14 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
                     <div className="row" style={{ gap: 8 }}>
                       <span style={{ fontWeight: 500 }}>{h.name}</span>
                       <span className="kbd">{h.ssh ? "SSH" : "TCP"}</span>
-                      {h.token_fingerprint && <span className="meta mono">key:{h.token_fingerprint}</span>}
+                      {h.token_fingerprint && <span className="meta">key:{h.token_fingerprint}</span>}
                       {res && (
                         <span className={`meta ${res.ok ? "u-done" : "err"}`}>
                           {res.ok ? `OK (${res.latency_ms}ms)` : res.detail || t.maintenance.failed}
                         </span>
                       )}
                     </div>
-                    <div className="meta mono ell">{h.target}{h.ssh && ` · ${h.port ?? 4180}`}</div>
+                    <div className="meta ell">{h.target}{h.ssh && ` · ${h.port ?? 4180}`}</div>
                   </div>
                   <button type="button" className="btn sm" onClick={() => testHost(h.id)}>{t.maintenance.test}</button>
                   <button type="button" className="btn sm ghost" aria-label={t.providerSettings.remove(h.name)} onClick={() => removeHost(h.id)}>
@@ -1707,9 +1707,9 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
           <div className="setitem">
             <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
               <input className="field" style={{ flex: 1, minWidth: 120 }} placeholder={t.maintenance.label} value={name} onChange={(e) => setName(e.target.value)} />
-              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} placeholder={ssh ? "user@host" : "127.0.0.1:4180"} value={target} onChange={(e) => setTarget(e.target.value)} />
-              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} type="password" placeholder={t.maintenance.token} value={hostToken} onChange={(e) => setHostToken(e.target.value)} />
-              {ssh && <input className="field mono" style={{ width: 90 }} type="number" min={1} max={65535}
+              <input className="field" style={{ flex: 1.4, minWidth: 160 }} placeholder={ssh ? "user@host" : "127.0.0.1:4180"} value={target} onChange={(e) => setTarget(e.target.value)} />
+              <input className="field" style={{ flex: 1.4, minWidth: 160 }} type="password" placeholder={t.maintenance.token} value={hostToken} onChange={(e) => setHostToken(e.target.value)} />
+              {ssh && <input className="field" style={{ width: 90 }} type="number" min={1} max={65535}
                 aria-label={t.maintenance.remotePort} value={port} onChange={(e) => setPort(Number(e.target.value))} />}
               <Switch look="chip" on={ssh} onClick={() => setSsh(!ssh)}>SSH</Switch>
               <button type="button" className="btn sm white" disabled={!target.trim() || !hostToken.trim() || (ssh && (!Number.isInteger(port) || port < 1 || port > 65535))} onClick={addHost}>
@@ -1782,7 +1782,7 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
               <div className="row" style={{ gap: 10 }}>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="row" style={{ gap: 8 }}>
-                    <span className="mono" style={{ fontWeight: 500 }}>{w.branch ?? "(detached)"}</span>
+                    <span style={{ fontWeight: 500 }}>{w.branch ?? "(detached)"}</span>
                     <span className="meta">{pname(w.project)}</span>
                     <span className="meta">{mb(w.size_bytes)}</span>
                     {active && <span className="kbd">{t.maintenance.active}</span>}

@@ -238,7 +238,7 @@ export function ProvidersSettings({
                 onChange={(e) => setProfLabel(e.target.value)}
               />
               <input
-                className="field mono"
+                className="field"
                 style={{ flex: 1.6, minWidth: 190 }}
                 placeholder="~/.codex-work"
                 value={profDir}
@@ -318,14 +318,14 @@ export function ProvidersSettings({
                   onChange={(e) => setCustomDraft({ ...customDraft, name: e.target.value })}
                 />
                 <input
-                  className="field mono"
+                  className="field"
                   style={{ flex: 1, minWidth: 130 }}
                   placeholder={t.providerSettings.commandExample}
                   value={customDraft.command}
                   onChange={(e) => setCustomDraft({ ...customDraft, command: e.target.value })}
                 />
                 <input
-                  className="field mono"
+                  className="field"
                   style={{ flex: 1.2, minWidth: 140 }}
                   placeholder={t.providerSettings.argsExample}
                   value={customArgsText}
@@ -334,21 +334,21 @@ export function ProvidersSettings({
               </div>
               <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
                 <input
-                  className="field mono"
+                  className="field"
                   style={{ width: 130 }}
                   placeholder={t.providerSettings.modelExample}
                   value={customDraft.model_flag ?? ""}
                   onChange={(e) => setCustomDraft({ ...customDraft, model_flag: e.target.value || null })}
                 />
                 <input
-                  className="field mono"
+                  className="field"
                   style={{ width: 130 }}
                   placeholder={t.providerSettings.promptExample}
                   value={customDraft.prompt_flag ?? ""}
                   onChange={(e) => setCustomDraft({ ...customDraft, prompt_flag: e.target.value || null })}
                 />
                 <input
-                  className="field mono u-fill"
+                  className="field u-fill"
                   placeholder={t.providerSettings.modelsExample}
                   value={customModelsText}
                   onChange={(e) => setCustomModelsText(e.target.value)}
@@ -386,7 +386,7 @@ export function ProvidersSettings({
                   <div className="prov-item-text">
                     <div className="row" style={{ gap: 6 }}>
                       <span className="ell u-bold">{entry.def.name}</span>
-                      <span className="meta mono ell">{entry.def.command}</span>
+                      <span className="meta ell">{entry.def.command}</span>
                     </div>
                     <div className="row" style={{ gap: 5 }}>
                       <span className="prov-dot ok" />
@@ -428,7 +428,7 @@ export function ProvidersSettings({
                 <div className="prov-item-text">
                   <div className="row" style={{ gap: 6 }}>
                     <span className="ell u-bold">{label}</span>
-                    {ver && <span className="meta mono">{ver}</span>}
+                    {ver && <span className="meta">{ver}</span>}
                   </div>
                   <div className="row" style={{ gap: 5 }}>
                     <span className={`prov-dot ${dotClass}`} />
@@ -448,7 +448,7 @@ export function ProvidersSettings({
                 <Bot size={20} />
                 <div className="u-fill">
                   <div style={{ fontWeight: 600, fontSize: 15 }}>{active.def.name}</div>
-                  <div className="meta mono">agents/{active.def.id}.toml</div>
+                  <div className="meta">agents/{active.def.id}.toml</div>
                 </div>
                 {settings.default_custom_agent === active.def.id ? (
                   <span className="kbd">{t.providerSettings.default}</span>
@@ -483,7 +483,7 @@ export function ProvidersSettings({
                 <label className="prov-field">
                   <span className="u-bold">{t.providerSettings.command}</span>
                   <input
-                    className="field mono"
+                    className="field"
                     value={customDraft.command}
                     onChange={(e) => setCustomDraft({ ...customDraft, command: e.target.value })}
                   />
@@ -491,7 +491,7 @@ export function ProvidersSettings({
                 <label className="prov-field">
                   <span className="u-bold">{t.providerSettings.args}</span>
                   <input
-                    className="field mono"
+                    className="field"
                     placeholder="--no-auto-commits"
                     value={customArgsText}
                     onChange={(e) => setCustomArgsText(e.target.value)}
@@ -500,7 +500,7 @@ export function ProvidersSettings({
                 <label className="prov-field">
                   <span className="u-bold">{t.providerSettings.modelFlag}</span>
                   <input
-                    className="field mono"
+                    className="field"
                     placeholder="--model"
                     value={customDraft.model_flag ?? ""}
                     onChange={(e) => setCustomDraft({ ...customDraft, model_flag: e.target.value || null })}
@@ -509,7 +509,7 @@ export function ProvidersSettings({
                 <label className="prov-field">
                   <span className="u-bold">{t.providerSettings.promptFlag}</span>
                   <input
-                    className="field mono"
+                    className="field"
                     placeholder={t.providerSettings.positional}
                     value={customDraft.prompt_flag ?? ""}
                     onChange={(e) => setCustomDraft({ ...customDraft, prompt_flag: e.target.value || null })}
@@ -518,7 +518,7 @@ export function ProvidersSettings({
                 <label className="prov-field">
                   <span className="u-bold">{t.providerSettings.models}</span>
                   <input
-                    className="field mono"
+                    className="field"
                     placeholder="sonnet, gpt-4o"
                     value={customModelsText}
                     onChange={(e) => setCustomModelsText(e.target.value)}
@@ -538,9 +538,9 @@ export function ProvidersSettings({
                 </div>
                 {Object.entries(customDraft.env ?? {}).map(([k, v]) => (
                   <div key={k} className="row" style={{ gap: 8 }}>
-                    <input className="field mono" style={{ flex: 1 }} readOnly value={k} />
+                    <input className="field" style={{ flex: 1 }} readOnly value={k} />
                     <input
-                      className="field mono"
+                      className="field"
                       style={{ flex: 1.4 }}
                       type="password"
                       value={v}
@@ -568,14 +568,14 @@ export function ProvidersSettings({
                 {addingCEnv && (
                   <div className="row" style={{ gap: 8 }}>
                     <input
-                      className="field mono"
+                      className="field"
                       style={{ flex: 1 }}
                       placeholder={t.providerSettings.key("OPENROUTER_API_KEY")}
                       value={cEnvKey}
                       onChange={(e) => setCEnvKey(e.target.value)}
                     />
                     <input
-                      className="field mono"
+                      className="field"
                       style={{ flex: 1.4 }}
                       placeholder={t.providerSettings.value}
                       value={cEnvVal}
@@ -769,10 +769,10 @@ function BuiltinProviderDetail({
               {diag.issues.length === 0 ? t.providerChoices.healthy : t.providerChoices.problems(diag.issues.length)}
             </span>
           </div>
-          <div className="meta mono ell">{t.providerChoices.binary} · {diag.resolved_path ?? `${t.providerChoices.missing} (${diag.command})`}</div>
-          {diag.version && <div className="meta mono ell">{t.providerChoices.version} · {diag.version}</div>}
+          <div className="meta ell">{t.providerChoices.binary} · {diag.resolved_path ?? `${t.providerChoices.missing} (${diag.command})`}</div>
+          {diag.version && <div className="meta ell">{t.providerChoices.version} · {diag.version}</div>}
           {diag.config_dir && (
-            <div className="meta mono ell">
+            <div className="meta ell">
               {t.providerChoices.config} · {diag.config_dir} ({diag.config_dir_exists ? t.providerChoices.exists : t.providerChoices.absent})
             </div>
           )}
@@ -853,7 +853,7 @@ function BuiltinProviderDetail({
             <div className="meta">{t.providerSettings.program}</div>
           </div>
           <input
-            className="field mono"
+            className="field"
             style={{ width: 220 }}
             placeholder={defaultCmd}
             value={cmdDraft}
@@ -867,7 +867,7 @@ function BuiltinProviderDetail({
             <div className="meta">{t.providerSettings.folderHint}</div>
           </div>
           <input
-            className="field mono"
+            className="field"
             style={{ width: 220 }}
             placeholder={defaultDir}
             value={dirDraft}
@@ -886,7 +886,7 @@ function BuiltinProviderDetail({
             <div className="meta">{t.providerSettings.flags(displayName)}</div>
           </div>
           <input
-            className="field mono"
+            className="field"
             style={{ width: 220 }}
             placeholder="--verbose"
             value={argsDraft}
@@ -913,8 +913,8 @@ function BuiltinProviderDetail({
           </div>
           {Object.entries(cfg.env).map(([k, v]) => (
             <div key={k} className="row" style={{ gap: 8 }}>
-              <input className="field mono" style={{ flex: 1 }} readOnly value={k} />
-              <input className="field mono" style={{ flex: 1.4 }} type="password" readOnly value={v} />
+              <input className="field" style={{ flex: 1 }} readOnly value={k} />
+              <input className="field" style={{ flex: 1.4 }} type="password" readOnly value={v} />
               <button
                 type="button"
                 className="btn sm ghost"
@@ -932,14 +932,14 @@ function BuiltinProviderDetail({
           {addingEnv && (
             <div className="row" style={{ gap: 8 }}>
               <input
-                className="field mono"
+                className="field"
                 style={{ flex: 1 }}
                 placeholder={t.providerSettings.key("OPENAI_BASE_URL")}
                 value={envKey}
                 onChange={(e) => setEnvKey(e.target.value)}
               />
               <input
-                className="field mono"
+                className="field"
                 style={{ flex: 1.4 }}
                 placeholder={t.providerSettings.value}
                 value={envVal}

@@ -226,7 +226,7 @@ function buildPrefsExtensions(prefs: EditorSettings): Extension[] {
   const tab = Math.min(8, Math.max(1, prefs.tab_size ?? 2));
   const spaces = prefs.insert_spaces ?? true;
   const fontSize = Math.min(28, Math.max(10, prefs.font_size ?? 13));
-  const fontFamily = prefs.font_family?.trim() ? `"${prefs.font_family.trim()}", var(--mono)` : "var(--mono)";
+  const fontFamily = prefs.font_family?.trim() ? `"${prefs.font_family.trim()}", var(--font-mono)` : "var(--font-mono)";
   const relative = Boolean(prefs.relative_line_numbers);
 
   const exts: Extension[] = [

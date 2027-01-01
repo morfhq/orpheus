@@ -106,7 +106,7 @@ export function PrView({ agent, onOpen }: { agent: Agent; onOpen: () => void }) 
               <span style={{ minWidth: 0 }}>
                 <span className="meta">
                   {c.author}
-                  {c.path && <span className="mono"> · {c.path}{c.line ? `:${c.line}` : ""}</span>}
+                  {c.path && <span> · {c.path}{c.line ? `:${c.line}` : ""}</span>}
                   {!c.trusted && ` · ${t.pr.notCollaborator}`}
                   {c.sent && ` · ${t.pr.sent}`}
                 </span>

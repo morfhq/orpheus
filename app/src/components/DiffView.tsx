@@ -96,7 +96,7 @@ function WorkingDiff({id,revision}:{id:string;revision:number}){
         <button className="row" style={{ flex: "none", height: 26, padding: "0 10px", fontSize: 12 }} aria-expanded={listed} onClick={() => setListed(!listed)}>
           {listed ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           {t.race.files(diff.files.length)}
-          <span className="mono">
+          <span>
             <span className="u-done">+{sum(diff.files, "added")}</span> <span className="u-del">−{sum(diff.files, "removed")}</span>
           </span>
           <span className="meta u-push u-nowrap" title={t.diff.keys}>{t.diff.viewed(diff.files.filter((f) => f.path in seen).length, diff.files.length)}</span>

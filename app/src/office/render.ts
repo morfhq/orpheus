@@ -160,7 +160,7 @@ export class Renderer {
     out.imageSmoothingEnabled = cam.scale !== k;
     out.imageSmoothingQuality = "high";
     out.drawImage(this.sharp, cam.x, cam.y, art.w * cam.scale, art.h * cam.scale);
-    out.font = `${10 * dpr}px "JetBrains Mono", monospace`;
+    out.font = `${10 * dpr}px "Instrument Sans Variable", sans-serif`;
     out.textAlign = "center";
     out.textBaseline = "middle";
     for (const c of sim.characters.values()) {

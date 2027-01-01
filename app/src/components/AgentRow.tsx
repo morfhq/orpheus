@@ -17,7 +17,7 @@ export function AgentRow({ agent, label, now }: { agent: Agent; label?: string; 
   return (
     <button className="nav lift" style={{ padding: "0 4px", flex: "none" }} title={`${name} · ${t.columns[state].title}${details}`} onClick={() => open({ name: "agent", id: agent.id })}>
       <span className={`dot ${state}`} role="img" aria-label={t.columns[state].title} />
-      <span className="mono ell" style={{ fontSize: 12 }}>{name}</span>
+      <span className="ell" style={{ fontSize: 12 }}>{name}</span>
       <span className="n u-nowrap">
         {agent.report && (agent.report.outcome === "failed" ? "✗ " : "✓ ")}
         {(agent.added > 0 || agent.removed > 0) && (

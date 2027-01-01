@@ -35,7 +35,7 @@ export function PlanLimits() {
                     <span style={{ width: `${Math.min(used, 100)}%` }} />
                   </span>
                   {(state === "near" || state === "reached") && <span className={`chip ${state}`}>{t.plan.chips[state]}</span>}
-                  <span className="mono" style={{ width: 44, textAlign: "right", fontSize: 13 }}>{state === "reset" ? "—" : `${used}%`}</span>
+                  <span style={{ width: 44, textAlign: "right", fontSize: 13 }}>{state === "reset" ? "—" : `${used}%`}</span>
                   <span className="meta" style={{ width: 150, textAlign: "right" }}>
                     {w.resets_at === null ? "" : state === "reset" ? t.plan.wasReset(clock(w.resets_at, now)) : t.limits.resets(clock(w.resets_at, now))}
                   </span>

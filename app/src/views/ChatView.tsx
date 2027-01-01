@@ -170,7 +170,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
           )}
           {agent.state === "done" && (agent.added > 0 || agent.removed > 0) && (
             <div className="chat-note" style={{ flexDirection: "row", alignItems: "center" }}>
-              <span className="mono" style={{ fontSize: 12 }}>
+              <span style={{ fontSize: 12 }}>
                 <span className="u-done">+{agent.added}</span> <span className="u-del">−{agent.removed}</span>
               </span>
               <span className="meta">{t.chat.inThisTask}</span>
@@ -378,7 +378,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             <p className="meta">{t.secrets.target(agent.project)}. {t.secrets.storage}</p>
             <input
               aria-label={t.toolForms.secretName}
-              className="field mono"
+              className="field"
               placeholder="SECRET_NAME"
               autoFocus
               value={secName}
@@ -387,7 +387,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             <input
               aria-label={t.toolForms.secretValue}
               type="password"
-              className="field mono"
+              className="field"
               placeholder={t.toolForms.secretValue}
               value={secVal}
               onChange={(e) => setSecVal(e.target.value)}
@@ -541,14 +541,14 @@ const Tool = memo(
           <button aria-expanded={open} disabled={!result?.output} onClick={() => setOpen(!open)}>
             {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             <span style={{ color: "var(--text)", fontWeight: 500, flex: "none" }}>{verb(item.name)}</span>
-            <span className="mono ell" style={{ fontSize: 12 }}>{summary}</span>
+            <span className="ell" style={{ fontSize: 12 }}>{summary}</span>
             <span className="u-push"/>
             {!result ? (
               live ? <span className="dot working" /> : <span className="meta">{t.chat.noResult}</span>
             ) : !result.ok ? (
               <span className="err">{result.note ?? t.chat.failed}</span>
             ) : item.file ? (
-              <span className="mono" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+              <span style={{ fontSize: 12, whiteSpace: "nowrap" }}>
                 <span className="u-done">+{result.added}</span> <span className="u-del">−{result.removed}</span>
               </span>
             ) : (

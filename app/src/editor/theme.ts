@@ -12,11 +12,11 @@ export const zedTheme = EditorView.theme(
       backgroundColor: "var(--bg)",
       height: "100%",
       fontSize: "13px",
-      fontFamily: "var(--mono)",
+      fontFamily: "var(--font-mono)",
     },
     ".cm-scroller": {
       overflow: "auto",
-      fontFamily: "var(--mono)",
+      fontFamily: "var(--font-mono)",
       lineHeight: "1.6",
     },
     ".cm-content": {

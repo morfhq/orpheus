@@ -20,6 +20,6 @@ export function fileLinks(cwd: string, text: string, file?: string) {
 export function FileLinks({ agentId, cwd, text, file }: { agentId?: string; cwd: string; text: string; file?: string }) {
   if (!agentId) return null;
   return fileLinks(cwd, text, file).map(([label, { path, line, col }]) =>
-    <button className="mdlink mono" key={label} onClick={() =>
+    <button className="mdlink" key={label} onClick={() =>
       useApp.getState().openInBuiltInEditor(agentId, path, line, col)}>{label}</button>);
 }

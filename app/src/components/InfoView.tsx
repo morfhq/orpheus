@@ -29,10 +29,10 @@ export function InfoView({ agent }: { agent: Agent }) {
         <span className="muted">Agent</span>
         <span className="row" style={{ gap: 6 }}>
           <AgentIcon kind={agent.kind} size={14} />
-          <span className="mono" style={{ fontSize: 12 }}>{agent.bot ?? agent.kind}</span>
+          <span style={{ fontSize: 12 }}>{agent.bot ?? agent.kind}</span>
         </span>
         <span className="muted">Machine</span>
-        <span className="row mono" style={{ gap: 5, fontSize: 12 }}>
+        <span className="row" style={{ gap: 5, fontSize: 12 }}>
           <Laptop size={12} />
           <span>{machine}</span>
         </span>
@@ -41,7 +41,7 @@ export function InfoView({ agent }: { agent: Agent }) {
             <span className="muted">Models used</span>
             <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
               {models.length > 0 ? models.map((m) => (
-                <span key={m} className="row mono" style={{ gap: 4, fontSize: 11, padding: "2px 7px", borderRadius: 6, background: "var(--s2)", border: "1px solid var(--line)" }}>
+                <span key={m} className="row" style={{ gap: 4, fontSize: 11, padding: "2px 7px", borderRadius: 6, background: "var(--s2)", border: "1px solid var(--line)" }}>
                   <AgentIcon kind={providerOfModel(m, agent.kind)} size={12} />
                   <span>{m}</span>
                 </span>
@@ -52,13 +52,13 @@ export function InfoView({ agent }: { agent: Agent }) {
         {agent.permission_mode && (
           <>
             <span className="muted">Mode</span>
-            <span className="mono" style={{ fontSize: 12 }}>{agent.permission_mode}</span>
+            <span style={{ fontSize: 12 }}>{agent.permission_mode}</span>
           </>
         )}
         <span className="muted">{agent.worktree ? "Worktree" : t.settings.folder}</span>
-        <span className="mono ell" style={{ fontSize: 12 }} title={agent.cwd}>{agent.cwd}</span>
+        <span className="ell" style={{ fontSize: 12 }} title={agent.cwd}>{agent.cwd}</span>
         <span className="muted">{t.info.branch}</span>
-        <span className="mono ell" style={{ fontSize: 12 }}>{agent.branch ?? t.card.noGit}</span>
+        <span className="ell" style={{ fontSize: 12 }}>{agent.branch ?? t.card.noGit}</span>
         {agent.issue && (
           <>
             <span className="muted">Issue</span>
@@ -242,7 +242,7 @@ function Body({ info, section, bot }: { info: AgentInfo; section: Section; bot: 
         <>
           {info.mcp.map((s) => (
             <Entry key={`${s.scope}/${s.name}`} name={s.name} scope={`${s.scope} · ${s.transport}`}>
-              <span className="mono" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{s.target}</span>
+              <span style={{ fontSize: 12, overflowWrap: "anywhere" }}>{s.target}</span>
             </Entry>
           ))}
         </>
@@ -254,7 +254,7 @@ function Body({ info, section, bot }: { info: AgentInfo; section: Section; bot: 
         <>
           {info.hooks.map((h, i) => (
             <Entry key={i} name={h.event} scope={h.orpheus ? t.info.addedByOrpheus : h.scope}>
-              <span className="mono" style={{ fontSize: 12, overflowWrap: "anywhere" }}>{h.command}</span>
+              <span style={{ fontSize: 12, overflowWrap: "anywhere" }}>{h.command}</span>
             </Entry>
           ))}
         </>

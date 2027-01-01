@@ -108,7 +108,7 @@ function Card({ agent, now, workers = [], compact }: Props) {
       <div className="row">
         <AgentAvatar agent={agent} />
         <span style={{ minWidth: 0 }}>
-          <span className="mono ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>
+          <span className="ell" style={{ display: "block", fontSize: 13, fontWeight: 500 }}>
             {who}
           </span>
           <span className="meta ell" style={{ display: "block" }}>{pname(agent.project)}</span>

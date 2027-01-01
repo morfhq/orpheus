@@ -84,7 +84,7 @@ export function Bots({ initial }: { initial?: string }) {
               >
                 <Avatar bot={b.name} size={48} />
                 <span style={{ minWidth: 0 }}>
-                  <span className="mono ell" style={{ display: "block", fontWeight: 600 }}>{b.name}</span>
+                  <span className="ell" style={{ display: "block", fontWeight: 600 }}>{b.name}</span>
                   <span className="muted ell" style={{ display: "block", fontSize: 13 }}>{b.role || `${b.agent} · ${t.bots.noRole}`}</span>
                 </span>
                 <span className="meta u-push" title={t.bots.running}>
@@ -97,7 +97,7 @@ export function Bots({ initial }: { initial?: string }) {
             <div className="row" style={{ gap: 4, padding: "0 16px", height: 44, borderBottom: "1px solid var(--line)", flex: "none" }}>
               {(["SOUL.md", "MEMORY.md"] as const).map((f) => (
                 <button key={f} className={`tab ${file === f ? "on" : ""}`} onClick={() => (setFile(f), setDraft(null))}>
-                  <span className="mono">{f}</span>
+                  <span>{f}</span>
                 </button>
               ))}
               <span className="u-push"/>
