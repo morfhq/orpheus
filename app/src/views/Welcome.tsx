@@ -1,3 +1,4 @@
+import { appendPrompt, claimPrompt, useComposer } from "../store/composer";
 import { loadChoices, projectPermissionMode, saveChoices, settingsForProject, taskDefault } from "../store/task";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
@@ -61,7 +62,9 @@ export function Welcome() {
   useEffect(() => setPermissionMode(projectPermissionMode(settings, project, kind)), [who, project, kind]);
   const [saving, setSaving] = useState(effectiveSettings.saving.enabled);
   useEffect(() => setSaving(effectiveSettings.saving.enabled), [project, effectiveSettings.saving.enabled]);
-  const [prompt, setPrompt] = useState("");
+  const composer = useComposer(project);
+  const { prompt } = composer.draft;
+  const setPrompt = composer.write;
   const [busy, setBusy] = useState(false);
   const [branches, setBranches] = useState<Branches>();
   const submitting = useRef(false);
@@ -94,6 +97,7 @@ export function Welcome() {
   const fallbackEffort = (saving ? effectiveSettings.saving[family]?.effort : null) ?? bot?.effort ?? effectiveSettings[family]?.effort ?? null;
 
   const pickProject = (next: string) => {
+    if (!project) claimPrompt(next);
     setProject(next);
     const last = recall(next);
     setWho(last.who);
@@ -139,6 +143,7 @@ export function Welcome() {
         auto_fix: !shell && worktree && effectiveSettings.auto_fix.enabled,
       });
       saveChoices(targetProject, shell ? { worktree } : { who, model, effort, worktree, mode: "one" });
+      if (!shell) composer.clearSubmitted();
       saveMode("chat");
       useApp.getState().apply({ type: "agent", agent: created });
       useApp.getState().open({ name: "agent", id: created.id });
@@ -230,7 +235,7 @@ export function Welcome() {
                   type="button"
                   className="home-chip"
                   onClick={() => {
-                    setPrompt(text);
+                    setPrompt(cur => appendPrompt(cur, text));
                     field.current?.focus();
                   }}
                 >

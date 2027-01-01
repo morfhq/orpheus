@@ -6,6 +6,7 @@ import { useT } from "../i18n/useT";
 import type { ChatSubagent } from "../lib/ipc";
 import { remoteTask } from "../lib/remoteTask";
 import { useConversation } from "../lib/useChat";
+import { useComposer } from "../store/composer";
 import { useApp } from "../store/app";
 import { hasChat } from "../store/chat";
 import { Items, Scroll, Subagent } from "./ChatView";
@@ -21,14 +22,15 @@ export function RemoteTask({ host, id }: { host: string; id: string }) {
   const [tab, setTab] = useState(() => agent && hasChat(agent.kind) ? "chat" : "terminal");
   const [child, setChild] = useState<{ sub: ChatSubagent; description: string }>();
   const chat = useConversation(client.chat, client.key, !!agent && tab === "chat", undefined, 1500);
-  const [draft, setDraft] = useState("");
+  const composer = useComposer(id, host);
+  const draft = composer.draft.prompt;
   const [sending, setSending] = useState(false);
   const send = async () => {
     if (sending || !draft.trim() || !chat.loaded || chat.error) return;
     setSending(true);
     try {
       await client.send(draft);
-      setDraft(current => current === draft ? "" : current);
+      composer.clearSubmitted();
     } catch (error) {
       useApp.getState().fail(error, t.chat.notSent);
     } finally { setSending(false); }
@@ -69,7 +71,7 @@ export function RemoteTask({ host, id }: { host: string; id: string }) {
             <div className="chat-foot">
               <div className="row">
                 <textarea className="field u-fill" rows={3} value={draft} aria-label={t.chat.send}
-                  onChange={e => setDraft(e.target.value)}
+                  onChange={e => composer.write(e.target.value)}
                   onKeyDown={e => {
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                       e.preventDefault();

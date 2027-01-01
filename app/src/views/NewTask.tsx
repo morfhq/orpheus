@@ -1,3 +1,4 @@
+import { appendPrompt, claimPrompt, useComposer } from "../store/composer";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
@@ -33,10 +34,6 @@ const toRunner = ({ who, model, effort }: Entry): Runner => ({
 /** The key shown for the dialog's Enter. */
 const MOD = /Mac/.test(navigator.userAgent) ? "Cmd" : "Ctrl";
 
-/** The text survives if the dialog closes or creation fails. */
-let draft = "";
-let draftIssue: { project: string; ref: IssueRef } | undefined;
-
 /** What an agent choice (`claude`, `shell` or `bot:name`) runs, and what it gets when nothing is picked. */
 function useAgent(who: string, saving: boolean, project?: string) {
   const bots = useApp((s) => s.bots);
@@ -67,7 +64,8 @@ export function NewTask() {
   const settings = useApp((s) => s.settings);
   const bots = useApp((s) => s.bots);
   const [project, setProject] = useState(filter ?? projects[projects.length - 1] ?? "");
-  const [linked, setLinked] = useState(draftIssue);
+  const composer = useComposer(project);
+  const { prompt, issue } = composer.draft;
   // Asked from a bot: that wins over what was remembered.
   const [asked] = useState(() => useApp.getState().newTaskBot);
   useEffect(() => useApp.setState({ newTaskBot: null }), []);
@@ -85,10 +83,8 @@ export function NewTask() {
   };
   const effectiveSettings = settingsForProject(settings, project);
   const [first] = useState(() => recall(project));
-  /** Once a choice is made here, changing the project no longer brings back its own. */
-  const touched = useRef(false);
   const [who, setWho] = useState(first.who);
-  const [worktree, setWorktree] = useState(linked?.project === project || first.worktree);
+  const [worktree, setWorktree] = useState(!!issue || first.worktree);
   const [branches, setBranches] = useState<Branches>();
   /** `undefined` is the main branch, `""` the current commit. */
   const [base, setBase] = useState<string>();
@@ -107,8 +103,12 @@ export function NewTask() {
   const [mode, setMode] = useState<Mode>(first.mode);
   const [unchecked, setUnchecked] = useState(first.unchecked);
   const pickProject = (next: string) => {
+    if (next === project) return;
+    if (!project) claimPrompt(next);
     setProject(next);
-    if (touched.current) return;
+    setTyped(null);
+    setMissing(false);
+    setAccount("");
     const eff = settingsForProject(settings, next);
     const last = recall(next);
     setWho(last.who);
@@ -120,26 +120,16 @@ export function NewTask() {
     setSaving(eff.saving.enabled);
     setAutoFix(eff.auto_fix.enabled);
   };
-  /** A choice made by hand. */
-  const touch = <T,>(set: (value: T) => void) => (value: T) => {
-    touched.current = true;
-    set(value);
-  };
   const [autoFix, setAutoFix] = useState(effectiveSettings.auto_fix.enabled);
   const [entries, setEntries] = useState<Entry[]>([NEW_ENTRY, NEW_ENTRY]);
   const maxRunners = saving ? 2 : 4;
   const runners = entries.slice(0, maxRunners);
-  const [prompt, setPrompt] = useState(draft);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState<ProjectSetup>();
-  const issue = linked?.project === project ? linked.ref : undefined;
-  const link = (next?: { project: string; ref: IssueRef }) => {
-    draftIssue = next;
-    setLinked(next);
-  };
+  const link = (next?: { project: string; ref: IssueRef }) => composer.link(next?.ref);
   const write = (next: (text: string) => string) => {
-    setPrompt((text) => (draft = next(text)));
+    composer.write(next);
     setMissing(false);
   };
 
@@ -162,7 +152,7 @@ export function NewTask() {
     if (picked?.length) drop.insert(picked);
   };
   const fromIssue = ({ number, title, body, url }: Issue) => {
-    write(() => [`#${number} ${title}`, body.trim(), url].filter(Boolean).join("\n\n"));
+    write(text => appendPrompt(text, [`#${number} ${title}`, body.trim(), url].filter(Boolean).join("\n\n")));
     setWorktree(true);
     link({ project, ref: { number, url } });
     field.current?.focus();
@@ -203,10 +193,8 @@ export function NewTask() {
     setBusy(true);
     /** The task is in: the dialog closes, or empties for the next one. */
     const done = (message: string) => {
-      draft = "";
-      link(undefined);
+      composer.clearSubmitted();
       if (again) {
-        setPrompt("");
         setTyped(null);
         running.current = false;
         setBusy(false);
@@ -260,8 +248,6 @@ export function NewTask() {
       saveChoices(project, shell ? { worktree } : { who, model, effort, worktree, mode: coordinating ? "coordinate" : "one", ...(mates.length ? { unchecked } : {}) });
       apply({ type: "agent", agent: created });
       if (shell) {
-        draft = "";
-        link(undefined);
         open({ name: "agent", id: created.id });
       } else done(texts().newTask.created(botName ?? who, created.branch));
     } catch (e) {
@@ -363,7 +349,6 @@ export function NewTask() {
                 fallbackEffort={agent.effort}
                 saving={{ on: saving, toggle: () => setSaving(!saving), brief: settings.saving.brief }}
                 onChange={(next) => {
-                  touched.current = true;
                   if (next.who !== who) setAccount("");
                   setWho(next.who);
                   setModel(next.model);
@@ -401,7 +386,7 @@ export function NewTask() {
             runners={runners.length}
             coordinate={!shell}
             autoFix={!racing && !shell && worktree ? { on: autoFix, toggle: () => setAutoFix(!autoFix) } : undefined}
-            onPick={touch(setMode)}
+            onPick={setMode}
           />
           {racing && (
             <>
@@ -422,7 +407,7 @@ export function NewTask() {
                   look="chip"
                   on={!unchecked.includes(b.name)}
                   title={b.role || t.bots.noRole}
-                  onClick={() => touch(setUnchecked)(unchecked.includes(b.name) ? unchecked.filter((n) => n !== b.name) : [...unchecked, b.name])}
+                  onClick={() => setUnchecked(unchecked.includes(b.name) ? unchecked.filter((n) => n !== b.name) : [...unchecked, b.name])}
                 >
                   <Avatar bot={b.name} size={16} />
                   <span>{b.name}</span>
@@ -477,7 +462,7 @@ export function NewTask() {
             </>
           ) : (
             <>
-              <Switch look="chip" on={worktree} onClick={() => touch(setWorktree)(!worktree)}>Worktree</Switch>
+              <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
               {worktree ? (
                 <>
                   {baseChip && <><span className="meta">{t.newTask.from}</span>{baseChip}<span className="meta">{t.newTask.to}</span></>}

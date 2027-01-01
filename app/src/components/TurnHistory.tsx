@@ -2,6 +2,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { History, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Agent, type Turn } from "../lib/ipc";
+import { appendPrompt } from "../store/composer";
 import { useApp } from "../store/app";
 import { Dialog } from "./ui";
 
@@ -53,7 +54,7 @@ export function TurnHistory({ agent }: { agent: Agent }) {
           <div className="meta">{current.complete ? "Changes during this turn" : "Changes since this turn started"}</div>
           <pre className="task-patch">{patch}</pre>
           <div className="row">
-            <button className="btn sm" onClick={() => {editChat(id, () => ({draft: current.prompt}));setOpen(false);}}>Reuse prompt</button>
+            <button className="btn sm" onClick={() => {editChat(id, box => ({draft: appendPrompt(box.draft, current.prompt)}));setOpen(false);}}>Reuse prompt</button>
             <button className="btn sm danger u-push" disabled={busy || agent.state !== "exited" || !agent.worktree}
               title="Requires a stopped task in an unshared worktree" onClick={() => void restore(current)}>Restore files</button>
           </div>

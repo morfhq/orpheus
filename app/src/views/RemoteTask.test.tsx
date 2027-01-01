@@ -33,9 +33,14 @@ it("opens and sends to the selected host when local and remote tasks share an ID
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "continue here");
     box.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await act(async () => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  await act(async () => root.render(<RemoteTask key="one" host="one" id="same" />));
+  expect(el.querySelector("textarea")!.value).toBe("");
+  await act(async () => root.render(<RemoteTask key="two" host="two" id="same" />));
+  const restored = el.querySelector("textarea")!;
+  expect(restored.value).toBe("continue here");
+  await act(async () => restored.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   expect(call).toHaveBeenLastCalledWith("two", "instruct", { id: "same", message: "continue here" });
-  expect(box.value).toBe("");
+  expect(restored.value).toBe("");
   expect(useApp.getState().agents.same.title).toBe("local");
   await act(() => root.unmount());
 });
