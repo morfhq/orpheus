@@ -1856,6 +1856,10 @@ impl Hub {
             .ok_or_else(|| anyhow!("the agent is not running"))
     }
 
+    pub fn terminal_output(&self, id: &str, after: Option<u64>) -> Result<(u64, bool, Vec<u8>)> {
+        Ok(self.pty(id)?.read_since(after))
+    }
+
     pub fn attach(&self, id: &str, sink: Sink) -> Result<u64> {
         Ok(self.pty(id)?.attach(sink))
     }

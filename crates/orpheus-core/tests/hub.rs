@@ -2402,3 +2402,22 @@ fn late_host_tests_cannot_restore_removed_hosts_or_undo_preferences() {
     assert_eq!(latest.cheap_explore, settings.cheap_explore);
     assert_eq!(Settings::load(&f.dir.path().join("data")), latest);
 }
+
+#[test]
+fn remote_terminal_reads_only_new_output_and_can_replay() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let read = |after| {
+        let result = orpheus_core::rpc::dispatch(&f.hub, "pty_read", &json!({"id": a.id, "after": after})).unwrap();
+        serde_json::from_value::<(u64, bool, Vec<u8>)>(result).unwrap()
+    };
+    let (offset, reset, _) = read(None::<u64>);
+    assert!(reset);
+    orpheus_core::rpc::dispatch(&f.hub, "pty_input", &json!({"id": a.id, "data": "remote message\r"})).unwrap();
+    until(|| String::from_utf8_lossy(&read(Some(offset)).2).contains("remote message"));
+    let (next, reset, data) = read(Some(offset));
+    assert!(!reset);
+    assert_eq!(next - offset, data.len() as u64);
+    assert!(read(Some(u64::MAX)).1);
+    f.hub.shutdown();
+}

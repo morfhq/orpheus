@@ -115,6 +115,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             hub.mark_seen(&id()?);
             reply(())
         }
+        "pty_read" => reply(hub.terminal_output(&id()?, arg(p, "after")?)?),
         "pty_input" => reply(hub.input(&id()?, &arg::<String>(p, "data")?)?),
         "pty_resize" => reply(hub.resize(&id()?, arg(p, "cols")?, arg(p, "rows")?)?),
         "diff_stats" => reply(hub.diff_stats(&id()?)?),

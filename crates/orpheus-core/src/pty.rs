@@ -14,6 +14,7 @@ pub type Sink = Box<dyn Fn(&[u8]) + Send>;
 #[derive(Default)]
 struct Output {
     buffer: VecDeque<u8>,
+    end: u64,
     sinks: BTreeMap<u64, Sink>,
     next_sink: u64,
 }
@@ -130,6 +131,7 @@ impl Pty {
                 {
                     let mut out = output.lock().unwrap();
                     out.buffer.extend(data);
+                    out.end += data.len() as u64;
                     let excess = out.buffer.len().saturating_sub(BUFFER_LIMIT);
                     out.buffer.drain(..excess);
                     if out.sinks.is_empty() {
@@ -185,6 +187,16 @@ impl Pty {
 
     pub fn detach(&self, sink: u64) {
         self.output.lock().unwrap().sinks.remove(&sink);
+    }
+
+    /// Read a bounded replay, then only new bytes. A lagging client resets
+    /// its screen when the previous cursor falls outside the replay window.
+    pub fn read_since(&self, after: Option<u64>) -> (u64, bool, Vec<u8>) {
+        let out = self.output.lock().unwrap();
+        let start = out.end - out.buffer.len() as u64;
+        let after = after.filter(|n| (start..=out.end).contains(n));
+        let offset = (after.unwrap_or(start) - start) as usize;
+        (out.end, after.is_none(), out.buffer.range(offset..).copied().collect())
     }
 
     /// The last lines written to the terminal, without escape sequences.
