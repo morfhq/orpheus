@@ -64,6 +64,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
   const bots = useApp((s) => s.bots);
   const customAgents = useApp((s) => s.customAgents);
   const catalogs = useApp((s) => s.catalogs);
+  const providers = useApp((s) => s.settings.providers);
   const { who, model, effort, fallbackModel, fallbackEffort } = props;
 
   const customDef = who.startsWith("custom:") ? customAgents.find((c) => c.id === who.slice(7)) : undefined;
@@ -78,7 +79,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
 
   const effectiveModel = model || fallbackModel || "";
   const effectiveEffort = effort || fallbackEffort || "";
-  const kindLabel = customDef?.name ?? bot?.name ?? KINDS.find(([k]) => k === who)?.[1] ?? who;
+  const kindLabel = customDef?.name ?? bot?.name ?? providers?.[kind]?.display_name ?? KINDS.find(([k]) => k === who)?.[1] ?? who;
   const chipModel = customDef
     ? effectiveModel
       ? `${customDef.name} · ${effectiveModel}`
@@ -107,8 +108,8 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
       {(close) => (
         <UnifiedPanel
           {...props}
-          bots={bots}
-          customAgents={customAgents}
+          bots={bots.filter(b => providers?.[b.agent]?.enabled !== false)}
+          customAgents={customAgents.filter(c => providers?.[c.id]?.enabled !== false)}
           close={close}
         />
       )}
@@ -137,7 +138,12 @@ function UnifiedPanel({
   const catalogs = useApp((s) => s.catalogs);
   const settings = useApp((s) => s.settings);
 
-  const [rail, setRail] = useState<RailTab>(() => (who as RailTab) || "claude");
+  const providers = PROVIDERS.filter(p => settings.providers?.[p]?.enabled !== false);
+  const name = (p: Family) => settings.providers?.[p]?.display_name || CLI_NAMES[p];
+  const [selected, setRail] = useState<RailTab>(who as RailTab);
+  const rail: RailTab = selected === "favorites" || (selected === "shell" && allowShell)
+    || providers.some(p => p === selected) || bots.some(b => selected === `bot:${b.name}`)
+    || customAgents.some(c => selected === `custom:${c.id}`) ? selected : providers[0] ?? "favorites";
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
 
@@ -149,7 +155,7 @@ function UnifiedPanel({
 
   useEffect(() => {
     if (rail === "favorites") {
-      for (const p of PROVIDERS) useApp.getState().loadModels(p);
+      for (const p of providers) useApp.getState().loadModels(p);
     } else if (railKind !== "shell" && !activeCustom) {
       useApp.getState().loadModels(family);
     }
@@ -204,13 +210,13 @@ function UnifiedPanel({
     close();
   };
 
-  const favoriteRows: { who: string; model: string; name: string; hint: string }[] = PROVIDERS.flatMap((p) => {
+  const favoriteRows: { who: string; model: string; name: string; hint: string }[] = providers.flatMap((p) => {
     const cat = catalogs[p];
     const items = (cat?.models ?? []).filter((m) => !m.folded).slice(0, 2);
     if (!items.length) {
-      return [{ who: p, model: "", name: CLI_NAMES[p], hint: p === "opencode" ? "Configured in OpenCode" : "Default" }];
+      return [{ who: p, model: "", name: name(p), hint: p === "opencode" ? "Configured in OpenCode" : "Default" }];
     }
-    return items.map((m) => ({ who: p, model: m.value, name: m.name, hint: CLI_NAMES[p] }));
+    return items.map((m) => ({ who: p, model: m.value, name: m.name, hint: name(p) }));
   }).filter((r) => !query.trim() || `${r.name} ${r.hint}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   const quickItems =
@@ -253,12 +259,12 @@ function UnifiedPanel({
         >
           <Star size={16} />
         </button>
-        {PROVIDERS.map((p) => (
+        {providers.map((p) => (
           <button
             key={p}
             type="button"
             className={`upick-tab ${rail === p ? "on" : ""}`}
-            title={CLI_NAMES[p]}
+            title={name(p)}
             aria-selected={rail === p}
             onClick={() => (setRail(p), setExpanded(false))}
           >

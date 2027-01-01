@@ -737,6 +737,7 @@ impl Hub {
 
     /// The models of an agent's CLI. `refresh` asks it again.
     pub fn models(&self, kind: AgentKind, refresh: bool) -> Catalog {
+        if !self.settings().enabled(kind, None) { return models::built_in(kind); }
         if !refresh && let Some(known) = self.models.lock().unwrap().get(&kind) {
             return known.clone();
         }
@@ -949,6 +950,7 @@ impl Hub {
     pub fn save_settings(self: &Arc<Self>, settings: Settings) -> Result<Settings> {
         let saved = settings.save(&self.config.data_dir)?;
         *self.settings.lock().unwrap() = saved.clone();
+        self.emit(HubEvent::Usage { usage: self.usage() });
         // The new prices apply to what was already spent too.
         for agent in self.agents() {
             let total = spend::sum(&agent.spend, None, &saved.prices);
@@ -1010,6 +1012,7 @@ impl Hub {
         };
         launch::validate_mode(kind, req.permission_mode.as_deref())?;
         let account = chosen(req.account);
+        anyhow::ensure!(settings.enabled(kind, account.as_deref().or(req.custom_agent.as_deref())), "Provider is disabled");
         settings.account_dir(kind, account.as_deref())?;
         let defaults = if req.parent.is_some() {
             settings.worker_defaults_for(kind)
@@ -1377,6 +1380,7 @@ impl Hub {
             .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
             .flatten();
         let settings = self.settings();
+        anyhow::ensure!(settings.enabled(kind, agent.account.as_deref().or(agent.custom_agent.as_deref())), "Provider is disabled");
         let kind_key = kind.key();
         let base_cfg = settings.providers.get(kind_key);
         let profile_cfg = agent
@@ -2032,7 +2036,8 @@ impl Hub {
     /// Totals from the hour `since` on, archived agents included. `saving` keeps
     /// only the tasks that did, or did not, save tokens.
     pub fn spend_report(&self, since: Option<&str>, saving: Option<bool>) -> Result<SpendReport> {
-        let prices = self.settings().prices;
+        let settings = self.settings();
+        let prices = &settings.prices;
         let archived = self.store.lock().unwrap().archived_agents()?;
         let live = self.agents();
         let mut report = SpendReport::default();
@@ -2049,12 +2054,13 @@ impl Hub {
         let mut teams = HashMap::<String, Sum>::new();
         let mut days = BTreeMap::<String, Sum>::new();
         for (agent, archived) in all {
-            let sum = spend::sum(&agent.spend, since, &prices);
+            if !settings.visible(agent.kind, agent.account.as_deref().or(agent.custom_agent.as_deref())) { continue; }
+            let sum = spend::sum(&agent.spend, since, prices);
             if sum.is_empty() || saving.is_some_and(|s| s != agent.saving) {
                 continue;
             }
             report.total.add(&sum);
-            for (day, part) in spend::sum_by_day(&agent.spend, since, &prices) {
+            for (day, part) in spend::sum_by_day(&agent.spend, since, prices) {
                 days.entry(day).or_default().add(&part);
             }
             // A worker counts for every coordinator above it.
@@ -2100,7 +2106,9 @@ impl Hub {
     // ----- plan limits -----
 
     pub fn usage(&self) -> Vec<Usage> {
-        self.limits.lock().unwrap().all()
+        let settings = self.settings();
+        self.limits.lock().unwrap().all().into_iter()
+            .filter(|u| settings.visible(u.provider, None)).collect()
     }
 
     fn refresh_opencode_usage(&self) {
@@ -2166,7 +2174,7 @@ impl Hub {
     }
 
     fn keep_limits(&self, change: impl FnOnce(&mut Limits) -> bool) {
-        let usage = {
+        {
             let mut limits = self.limits.lock().unwrap();
             if !change(&mut limits) {
                 return;
@@ -2174,9 +2182,8 @@ impl Hub {
             if let Err(e) = limits.save(&self.config.data_dir) {
                 eprintln!("orpheus: {e:#}");
             }
-            limits.all()
-        };
-        self.emit(HubEvent::Usage { usage });
+        }
+        self.emit(HubEvent::Usage { usage: self.usage() });
     }
 
     // ----- hooks and messages -----

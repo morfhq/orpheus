@@ -96,7 +96,7 @@ fn catalog(models: Vec<Model>, default_efforts: Vec<String>, source: Source) -> 
     }
 }
 
-fn built_in(kind: AgentKind) -> Catalog {
+pub(crate) fn built_in(kind: AgentKind) -> Catalog {
     let names: &[(&str, &str)] = match kind {
         AgentKind::Claude => &[
             ("fable", "Fable"),

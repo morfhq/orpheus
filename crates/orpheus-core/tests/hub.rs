@@ -818,6 +818,12 @@ fn spend_is_read_from_the_transcript_when_a_turn_ends() {
     settings.prices.insert("claude-opus-5-5".into(), price);
     f.hub.save_settings(settings).unwrap();
     assert_eq!(f.hub.agent(&a.id).unwrap().total.usd, 1.0);
+    let mut hidden = f.hub.settings();
+    hidden.providers.entry("claude".into()).or_default().show_in_usage = false;
+    let visible = f.hub.settings();
+    f.hub.save_settings(hidden.clone()).unwrap();
+    assert!(f.hub.spend_report(None, None).unwrap().tasks.is_empty());
+    f.hub.save_settings(visible).unwrap();
 
     f.hub.archive_agent(&a.id, false, false).unwrap();
     let report = f.hub.spend_report(None, None).unwrap();
@@ -831,6 +837,8 @@ fn spend_is_read_from_the_transcript_when_a_turn_ends() {
     let later = f.hub.spend_report(Some("2026-12-15T00"), None).unwrap();
     assert!(later.tasks.is_empty());
     assert!(later.days.is_empty());
+    f.hub.save_settings(hidden).unwrap();
+    assert!(f.hub.spend_report(None, None).unwrap().tasks.is_empty());
     f.hub.shutdown();
 }
 
@@ -2313,4 +2321,19 @@ fn live_launch_settings_cannot_be_changed_by_typing_into_a_terminal() {
     f.hub.kill_agent(&a.id);
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
     assert_eq!(change().unwrap().permission_mode.as_deref(), Some("default"));
+}
+
+#[test]
+fn disabled_providers_cannot_launch_even_when_requested_directly() {
+    use orpheus_core::agent::AgentKind;
+    let f = fixture();
+    let mut settings = f.hub.settings();
+    settings.default_agent = AgentKind::Claude;
+    settings.providers.entry("claude".into()).or_default().enabled = false;
+    assert_ne!(f.hub.save_settings(settings).unwrap().default_agent, AgentKind::Claude);
+    assert!(f.hub.create_agent(CreateAgent {
+        project: f.repo.to_string_lossy().into_owned(), kind: Some(AgentKind::Claude),
+        prompt: "disabled".into(), ..Default::default()
+    }).is_err());
+    assert!(f.hub.agents().is_empty());
 }

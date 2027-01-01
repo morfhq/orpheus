@@ -396,6 +396,16 @@ pub(crate) fn config_path(value: &str) -> Result<std::path::PathBuf> {
 }
 
 impl Settings {
+    pub(crate) fn enabled(&self, kind: AgentKind, profile: Option<&str>) -> bool {
+        self.providers.get(kind.key()).is_none_or(|cfg| cfg.enabled)
+            && profile.and_then(|id| self.providers.get(id)).is_none_or(|cfg| cfg.enabled)
+    }
+
+    pub(crate) fn visible(&self, kind: AgentKind, profile: Option<&str>) -> bool {
+        self.providers.get(kind.key()).is_none_or(|cfg| cfg.show_in_usage)
+            && profile.and_then(|id| self.providers.get(id)).is_none_or(|cfg| cfg.show_in_usage)
+    }
+
     pub(crate) fn account_dir(&self, kind: AgentKind, account: Option<&str>) -> Result<Option<std::path::PathBuf>> {
         if let Some(id) = account {
             let profile = self.accounts.iter().find(|p| p.id == id && p.provider == kind)
@@ -443,6 +453,10 @@ impl Settings {
 
     /// Trims blank values and checks the worktrees folder before writing.
     pub fn save(mut self, data_dir: &Path) -> Result<Settings> {
+        if !self.enabled(self.default_agent, None) {
+            self.default_agent = [AgentKind::Claude, AgentKind::Codex, AgentKind::OpenCode, AgentKind::Antigravity]
+                .into_iter().find(|kind| self.enabled(*kind, None)).unwrap_or(AgentKind::Shell);
+        }
         for agent in [
             &mut self.claude,
             &mut self.codex,
