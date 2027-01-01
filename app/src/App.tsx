@@ -7,7 +7,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
 import { useApp } from "./store/app";
-import { actionFor } from "./store/shortcuts";
+import { actionFor, ownsEditorKeys } from "./store/shortcuts";
 import { AgentView } from "./views/AgentView";
 import { ArchiveView } from "./views/Archive";
 import { AutomationsView } from "./views/Automations";
@@ -68,7 +68,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // While a new shortcut is being recorded, every key belongs to it.
-      if ((e.target as HTMLElement).dataset.recording !== undefined) return;
+      if (ownsEditorKeys(e.target)) return;
       const { open, jumpOldest, view, modal, settings } = useApp.getState();
       const action = actionFor(e, settings.shortcuts);
       if (action === "search") useApp.setState({ modal: "palette" });

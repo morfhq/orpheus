@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { type Agent, api } from "../lib/ipc";
+import { ownsEditorKeys } from "../store/shortcuts";
+import { ZedEditor } from "./ZedEditor";
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
+vi.mock("./CodeEditor", () => ({
+  CodeEditor: ({ value, onChange }: { value: string; onChange: (v: string) => void }) =>
+    <input value={value} onInput={(e) => onChange(e.currentTarget.value)} readOnly />,
+}));
+
+let el: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+let agent: Agent;
+let seq = 0;
+const tree = { root: "/repo", tools_allowed: true, files: [{ path: "a.ts", status: "M" }], branch: null, truncated: false };
+const file = { path: "a.ts", content: "disk", binary: false, size: 4, revision: "r1" };
+const input = () => el.querySelector("input[readonly]") as HTMLInputElement;
+const type = (value: string) => act(() => {
+  input().value = value;
+  input().dispatchEvent(new Event("input", { bubbles: true }));
+});
+const save = () => act(() => { el.querySelector(".zed-shell")!.dispatchEvent(
+  new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true })); });
+const mount = () => act(async () => { root.render(<ZedEditor agent={agent} active />); });
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  el = document.createElement("div");
+  root = createRoot(el);
+  agent = { id: String(++seq), cwd: "/repo" } as Agent;
+  vi.spyOn(api, "editorTree").mockResolvedValue(tree);
+  vi.spyOn(api, "editorRead").mockResolvedValue(file);
+  vi.spyOn(api, "editorLint").mockResolvedValue({ tool: null, diagnostics: [] });
+  vi.spyOn(api, "editorWrite").mockResolvedValue({ ...file, revision: "r3" });
+});
+afterEach(async () => {
+  await act(() => root.unmount());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("serializes writes and keeps edits typed while saving", async () => {
+  let finish!: () => void;
+  vi.mocked(api.editorWrite).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ...file, revision: "r2" });
+  }));
+  await mount();
+  await save();
+  expect(api.editorWrite).not.toHaveBeenCalled();
+  await type("first");
+  await save();
+  await type("second");
+  await save();
+  expect(api.editorWrite).toHaveBeenCalledTimes(1);
+  await type("third");
+  await act(async () => finish());
+  expect(input().value).toBe("third");
+  expect(api.editorWrite).toHaveBeenLastCalledWith(agent.id, "a.ts", "third", "r2");
+});
+
+it("retains dirty buffers across navigation, cancellation and delayed formatting", async () => {
+  let finish!: () => void;
+  vi.spyOn(api, "editorFormat").mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ formatted: true, content: "stale", tool: null });
+  }));
+  await mount();
+  await act(() => el.querySelector<HTMLButtonElement>('[title="Format buffer"]')!.click());
+  await type("dirty");
+  await act(async () => finish());
+  await act(() => root.render(null));
+  await mount();
+  vi.mocked(ask).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  const close = () => act(async () => el.querySelector<HTMLButtonElement>(".zed-tab-close")!.click());
+  await close();
+  expect(input().value).toBe("dirty");
+  await close();
+  expect(input()).toBeNull();
+  const editable = document.createElement("div");
+  editable.setAttribute("contenteditable", "true");
+  expect(ownsEditorKeys(editable.appendChild(document.createElement("span")))).toBe(true);
+});
+
+it("does not save a failed read", async () => {
+  vi.mocked(api.editorRead).mockRejectedValue(new Error("unreadable"));
+  await mount();
+  await save();
+  expect(api.editorWrite).not.toHaveBeenCalled();
+});

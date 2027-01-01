@@ -46,3 +46,8 @@ export function actionFor(e: KeyPress, custom: Record<string, string>): Action |
   const bound = bindings(custom);
   return ACTIONS.find((a) => bound[a.id] === combo)?.id;
 }
+
+export function ownsEditorKeys(target: EventTarget | null) {
+  return target instanceof HTMLElement && (target.dataset.recording !== undefined ||
+    target.isContentEditable || !!target.closest(".cm-editor, [contenteditable=true]"));
+}
