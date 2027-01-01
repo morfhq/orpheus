@@ -57,7 +57,7 @@ function Row({ session }: { session: ExternalSession }) {
   const pname = useProjectName();
   const projects = useApp((s) => s.projects);
   const project = projectOf(session.cwd, projects);
-  const state = !session.open ? t.external.ended : session.busy ? t.external.busy : t.external.idle;
+  const state = session.kind && session.kind !== "claude" ? t.common.unverifiedSession : !session.open ? t.external.ended : session.busy ? t.external.busy : t.external.idle;
   return (
     <button className="botcard" style={{ flex: "none", textAlign: "left" }} onClick={() => useApp.getState().open({ name: "session", session })}>
       {session.kind ? <AgentIcon kind={session.kind} size={16} /> : <ExternalLink size={16} />}

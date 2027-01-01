@@ -110,9 +110,9 @@ impl Finder {
             .collect()
     }
 
-    /// Whether any process has this conversation open right now.
-    pub fn is_open(&self, id: &str) -> bool {
-        self.running().iter().any(|r| r.id == id)
+    /// Only Claude supplies an ownership record that we can check here.
+    pub fn ownership(&self, kind: AgentKind, id: &str) -> Option<bool> {
+        (kind == AgentKind::Claude).then(|| self.running().iter().any(|r| r.id == id))
     }
 
     /// The interactive sessions open outside Orpheus, the newest first.
@@ -530,6 +530,20 @@ mod tests {
     }
 
     #[test]
+    fn ownership_requires_a_provider_record() {
+        let home = Home::new();
+        home.session("1", "aaa", |_| {});
+        let finder = home.finder();
+        assert_eq!(finder.ownership(AgentKind::Claude, "aaa"), Some(true));
+        for kind in [AgentKind::Codex, AgentKind::Antigravity] {
+            assert_eq!(finder.ownership(kind, "aaa"), None);
+        }
+        std::fs::remove_dir_all(home.dir.path().join("sessions")).unwrap();
+        assert_eq!(finder.ownership(AgentKind::Claude, "aaa"), Some(false));
+        assert_eq!(finder.ownership(AgentKind::Codex, "aaa"), None);
+    }
+
+    #[test]
     fn an_open_session_is_listed() {
         let home = Home::new();
         home.session("1", "aaa", |_| {});
@@ -547,7 +561,7 @@ mod tests {
         #[cfg(target_os = "linux")]
         home.session("3", "reused", |v| v["procStart"] = "1".into());
         assert!(home.finder().live(&Own::default()).is_empty());
-        assert!(!home.finder().is_open("dead"));
+        assert_eq!(home.finder().ownership(AgentKind::Claude, "dead"), Some(false));
     }
 
     #[test]

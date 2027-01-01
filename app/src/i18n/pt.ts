@@ -4,6 +4,7 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const pt: Copy = {
   common: {
+    unverifiedSession: "Somente leitura · uso da sessão desconhecido",
     backupHint: "Inclui idioma, notificações, atalhos e preferências do editor. Configure contas, CLIs, credenciais e conexões remotas separadamente.",
     restored: "Preferências restauradas",
     fileBusy: "Este arquivo está aberto ou sendo salvo.",

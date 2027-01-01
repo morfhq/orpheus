@@ -45,11 +45,11 @@ export function SessionView({ session: opened }: { session: ExternalSession }) {
         <h1 className="ell">{title}</h1>
         <span className="meta ell" title={session.cwd}>{baseName(session.cwd)}</span>
         {session.open && <span className={`dot ${session.busy ? "working" : "idle"}`} />}
-        <span className="meta u-nowrap">{!session.open ? t.external.ended : session.busy ? t.external.busy : t.external.idle}</span>
+        <span className="meta u-nowrap">{session.kind && session.kind !== "claude" ? t.common.unverifiedSession : !session.open ? t.external.ended : session.busy ? t.external.busy : t.external.idle}</span>
         <span className="u-push"/>
-        <button className="btn white" disabled={busy} onClick={session.open ? () => setConfirming(true) : adopt}>
+        {(!session.kind || session.kind === "claude") && <button className="btn white" disabled={busy} onClick={session.open ? () => setConfirming(true) : adopt}>
           {session.open ? t.external.copy : t.external.resume}
-        </button>
+        </button>}
       </header>
       <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
         <div className="chat">
