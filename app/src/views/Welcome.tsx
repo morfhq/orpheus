@@ -1,4 +1,4 @@
-import { taskDefault } from "../store/task";
+import { loadChoices, projectPermissionMode, saveChoices, settingsForProject, taskDefault } from "../store/task";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowUp, FlaskConical, FolderOpen, GitBranch, GitCompareArrows, Paperclip, Settings, Sparkles } from "lucide-react";
@@ -18,7 +18,6 @@ import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { saveMode } from "../store/chat";
 import { type Family } from "../store/models";
-import { loadChoices, saveChoices } from "../store/task";
 import { ProjectChip } from "./NewTask";
 
 const AGENT_TOOLS = new Set(["claude", "codex", "opencode", "antigravity"]);
@@ -38,24 +37,30 @@ export function Welcome() {
 
   const recall = (p: string) => {
     const { settings, bots, customAgents } = useApp.getState();
-    const fallbackWho = taskDefault(settings, customAgents);
-    const enabled = (id: string) => settings.providers?.[id]?.enabled !== false;
+    const eff = settingsForProject(settings, p);
+    const fallbackWho = taskDefault(eff, customAgents);
+    const enabled = (id: string) => eff.providers?.[id]?.enabled !== false;
     const loaded = loadChoices(p, fallbackWho, bots.filter(b => enabled(b.agent)).map(b => b.name),
-      customAgents.filter(c => enabled(c.id)).map(c => c.id), Object.keys(settings.providers ?? {}).filter(k => !enabled(k)));
-    if (!loaded.model && fallbackWho.startsWith("custom:") && loaded.who === fallbackWho && settings.custom_default_model) {
-      loaded.model = settings.custom_default_model;
+      customAgents.filter(c => enabled(c.id)).map(c => c.id), Object.keys(eff.providers ?? {}).filter(k => !enabled(k)));
+    if (!loaded.model && fallbackWho.startsWith("custom:") && loaded.who === fallbackWho && eff.custom_default_model) {
+      loaded.model = eff.custom_default_model;
     }
     return loaded;
   };
+  const effectiveSettings = settingsForProject(settings, project);
   const [initial] = useState(() => recall(project));
   const [who, setWho] = useState(initial.who);
   const [model, setModel] = useState(initial.model);
   const [effort, setEffort] = useState(initial.effort);
   const [worktree, setWorktree] = useState(initial.worktree);
   const [native, setNative] = useState(false);
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
-  useEffect(() => setPermissionMode("default"), [who]);
-  const [saving, setSaving] = useState(settings.saving.enabled);
+  const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
+  const isCustom = who.startsWith("custom:");
+  const kind: AgentKind = bot?.agent ?? (isCustom ? "shell" : (who as AgentKind));
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>(() => projectPermissionMode(settings, project, kind));
+  useEffect(() => setPermissionMode(projectPermissionMode(settings, project, kind)), [who, project, kind]);
+  const [saving, setSaving] = useState(effectiveSettings.saving.enabled);
+  useEffect(() => setSaving(effectiveSettings.saving.enabled), [project, effectiveSettings.saving.enabled]);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [branches, setBranches] = useState<Branches>();
@@ -84,12 +89,9 @@ export function Welcome() {
   const field = useRef<HTMLTextAreaElement>(null);
   const drop = useFileDrop(field, (next) => setPrompt((cur) => next(cur)), who !== "shell");
 
-  const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
-  const isCustom = who.startsWith("custom:");
-  const kind: AgentKind = bot?.agent ?? (isCustom ? "shell" : (who as AgentKind));
   const family: Family = kind === "shell" ? "claude" : kind;
-  const fallbackModel = isCustom ? (settings.custom_default_model ?? null) : ((saving ? settings.saving[family]?.model : null) ?? bot?.model ?? settings[family]?.model ?? null);
-  const fallbackEffort = (saving ? settings.saving[family]?.effort : null) ?? bot?.effort ?? settings[family]?.effort ?? null;
+  const fallbackModel = isCustom ? (effectiveSettings.custom_default_model ?? null) : ((saving ? effectiveSettings.saving[family]?.model : null) ?? bot?.model ?? effectiveSettings[family]?.model ?? null);
+  const fallbackEffort = (saving ? effectiveSettings.saving[family]?.effort : null) ?? bot?.effort ?? effectiveSettings[family]?.effort ?? null;
 
   const pickProject = (next: string) => {
     setProject(next);
@@ -134,7 +136,7 @@ export function Welcome() {
         prompt: shell && !isCustom ? "" : prompt,
         worktree,
         base_branch: worktree ? known || undefined : undefined,
-        auto_fix: !shell && worktree && settings.auto_fix.enabled,
+        auto_fix: !shell && worktree && effectiveSettings.auto_fix.enabled,
       });
       saveChoices(targetProject, shell ? { worktree } : { who, model, effort, worktree, mode: "one" });
       saveMode("chat");

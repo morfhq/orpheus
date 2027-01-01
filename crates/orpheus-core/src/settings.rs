@@ -245,6 +245,69 @@ pub struct Settings {
     pub providers: BTreeMap<String, ProviderConfig>,
     #[serde(default)]
     pub reach: ReachConfig,
+    /// Per-project setting overrides, keyed by project path.
+    #[serde(default)]
+    pub project_overrides: BTreeMap<String, ProjectSettings>,
+}
+
+/// Per-project overrides for provider launch settings (`None` inherits global/machine).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectProviderOverride {
+    pub enabled: Option<bool>,
+    pub show_in_usage: Option<bool>,
+    pub display_name: Option<String>,
+    pub command: Option<String>,
+    pub config_dir: Option<String>,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+}
+
+impl ProjectProviderOverride {
+    fn is_empty(&self) -> bool {
+        self.enabled.is_none()
+            && self.show_in_usage.is_none()
+            && self.display_name.is_none()
+            && self.command.is_none()
+            && self.config_dir.is_none()
+            && self.args.is_empty()
+            && self.env.is_empty()
+    }
+}
+
+/// Per-project preference overrides, inheriting unset fields from global/machine settings.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectSettings {
+    pub default_agent: Option<AgentKind>,
+    pub default_custom_agent: Option<String>,
+    pub custom_default_model: Option<String>,
+    pub permission_mode: Option<String>,
+    pub claude: Option<AgentDefaults>,
+    pub codex: Option<AgentDefaults>,
+    pub opencode: Option<AgentDefaults>,
+    pub antigravity: Option<AgentDefaults>,
+    pub worktrees_dir: Option<String>,
+    pub saving_enabled: Option<bool>,
+    pub auto_fix_enabled: Option<bool>,
+    pub providers: BTreeMap<String, ProjectProviderOverride>,
+}
+
+impl ProjectSettings {
+    fn is_empty(&self) -> bool {
+        self.default_agent.is_none()
+            && self.default_custom_agent.is_none()
+            && self.custom_default_model.is_none()
+            && self.permission_mode.is_none()
+            && self.claude.is_none()
+            && self.codex.is_none()
+            && self.opencode.is_none()
+            && self.antigravity.is_none()
+            && self.worktrees_dir.is_none()
+            && self.saving_enabled.is_none()
+            && self.auto_fix_enabled.is_none()
+            && self.providers.is_empty()
+    }
 }
 
 impl Default for Settings {
@@ -274,6 +337,7 @@ impl Default for Settings {
             accounts: Vec::new(),
             providers: BTreeMap::new(),
             reach: ReachConfig::default(),
+            project_overrides: BTreeMap::new(),
         }
     }
 }
@@ -403,6 +467,80 @@ pub(crate) fn config_path(value: &str) -> Result<std::path::PathBuf> {
 }
 
 impl Settings {
+    /// Resolves effective settings for `project` by merging project overrides
+    /// over global and machine preferences.
+    pub fn for_project(&self, project: Option<&str>) -> Settings {
+        let Some(ov) = project.and_then(|p| self.project_overrides.get(p)) else {
+            return self.clone();
+        };
+        let mut resolved = self.clone();
+        if ov.default_custom_agent.is_some() {
+            resolved.default_custom_agent = ov.default_custom_agent.clone();
+            resolved.custom_default_model = ov
+                .custom_default_model
+                .clone()
+                .or(resolved.custom_default_model);
+        } else if let Some(kind) = ov.default_agent {
+            resolved.default_agent = kind;
+            resolved.default_custom_agent = None;
+            resolved.custom_default_model = None;
+        }
+        let merge_defaults = |dst: &mut AgentDefaults, src: &Option<AgentDefaults>| {
+            if let Some(d) = src {
+                if d.model.is_some() {
+                    dst.model = d.model.clone();
+                }
+                if d.effort.is_some() {
+                    dst.effort = d.effort.clone();
+                }
+            }
+        };
+        merge_defaults(&mut resolved.claude, &ov.claude);
+        merge_defaults(&mut resolved.codex, &ov.codex);
+        merge_defaults(&mut resolved.opencode, &ov.opencode);
+        merge_defaults(&mut resolved.antigravity, &ov.antigravity);
+        if let Some(dir) = &ov.worktrees_dir {
+            resolved.worktrees_dir = Some(dir.clone());
+        }
+        if let Some(saving) = ov.saving_enabled {
+            resolved.saving.enabled = saving;
+        }
+        if let Some(auto_fix) = ov.auto_fix_enabled {
+            resolved.auto_fix.enabled = auto_fix;
+        }
+        for (key, pov) in &ov.providers {
+            let entry = resolved.providers.entry(key.clone()).or_default();
+            if let Some(enabled) = pov.enabled {
+                entry.enabled = enabled;
+            }
+            if let Some(show) = pov.show_in_usage {
+                entry.show_in_usage = show;
+            }
+            if let Some(name) = &pov.display_name {
+                entry.display_name = Some(name.clone());
+            }
+            if let Some(cmd) = &pov.command {
+                entry.command = Some(cmd.clone());
+            }
+            if let Some(dir) = &pov.config_dir {
+                entry.config_dir = Some(dir.clone());
+            }
+            if !pov.args.is_empty() {
+                entry.args.extend(pov.args.clone());
+            }
+            if !pov.env.is_empty() {
+                entry.env.extend(pov.env.clone());
+            }
+        }
+        resolved
+    }
+
+    pub fn project_permission_mode(&self, project: Option<&str>) -> Option<String> {
+        project
+            .and_then(|p| self.project_overrides.get(p))
+            .and_then(|ov| ov.permission_mode.clone())
+    }
+
     pub(crate) fn enabled(&self, kind: AgentKind, profile: Option<&str>) -> bool {
         self.providers.get(kind.key()).is_none_or(|cfg| cfg.enabled)
             && profile
@@ -554,6 +692,59 @@ impl Settings {
             cfg.args.retain(|a| !a.trim().is_empty());
             cfg.env.retain(|k, _| !k.trim().is_empty());
         }
+        let mut cleaned_overrides = BTreeMap::new();
+        for (project, mut ov) in std::mem::take(&mut self.project_overrides) {
+            let key = project.trim().to_string();
+            if key.is_empty() {
+                continue;
+            }
+            ov.default_custom_agent = text(&ov.default_custom_agent);
+            ov.custom_default_model = text(&ov.custom_default_model);
+            ov.permission_mode = text(&ov.permission_mode);
+            if let Some(mode) = &ov.permission_mode {
+                ensure!(
+                    matches!(mode.as_str(), "default" | "accept-edits" | "auto" | "plan"),
+                    "Unsupported execution mode: {mode}"
+                );
+            }
+            for d in [
+                &mut ov.claude,
+                &mut ov.codex,
+                &mut ov.opencode,
+                &mut ov.antigravity,
+            ] {
+                if let Some(inner) = d {
+                    inner.model = text(&inner.model);
+                    inner.effort = text(&inner.effort);
+                    if inner.model.is_none() && inner.effort.is_none() {
+                        *d = None;
+                    }
+                }
+            }
+            ov.worktrees_dir = text(&ov.worktrees_dir);
+            if let Some(dir) = &ov.worktrees_dir {
+                ensure!(
+                    Path::new(dir).is_absolute(),
+                    "the worktrees folder must be an absolute path"
+                );
+                std::fs::create_dir_all(dir).with_context(|| format!("creating {dir}"))?;
+            }
+            ov.providers.retain(|k, pov| {
+                if k.trim().is_empty() {
+                    return false;
+                }
+                pov.display_name = text(&pov.display_name);
+                pov.command = text(&pov.command);
+                pov.config_dir = text(&pov.config_dir);
+                pov.args.retain(|a| !a.trim().is_empty());
+                pov.env.retain(|ek, _| !ek.trim().is_empty());
+                !pov.is_empty()
+            });
+            if !ov.is_empty() {
+                cleaned_overrides.insert(key, ov);
+            }
+        }
+        self.project_overrides = cleaned_overrides;
         if let Some(dir) = &self.worktrees_dir {
             ensure!(
                 Path::new(dir).is_absolute(),
@@ -753,5 +944,74 @@ mod tests {
         assert_eq!(codex.env.len(), 1);
         assert!(!codex.show_in_usage);
         assert_eq!(Settings::load(dir.path()).providers["codex"], *codex);
+    }
+
+    #[test]
+    fn project_overrides_inherit_global_settings_and_prune_empty_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings {
+            default_agent: AgentKind::Claude,
+            ..Default::default()
+        };
+        settings.claude.model = Some("sonnet".into());
+        settings.claude.effort = Some("high".into());
+        settings.providers.insert(
+            "codex".into(),
+            ProviderConfig {
+                enabled: true,
+                command: Some("/usr/bin/codex".into()),
+                env: BTreeMap::from([("BASE".into(), "global".into())]),
+                ..ProviderConfig::default()
+            },
+        );
+        settings.project_overrides.insert(
+            "/repo/a".into(),
+            ProjectSettings {
+                default_agent: Some(AgentKind::Codex),
+                permission_mode: Some("accept-edits".into()),
+                codex: Some(AgentDefaults {
+                    model: Some("gpt-5".into()),
+                    effort: None,
+                }),
+                saving_enabled: Some(true),
+                providers: BTreeMap::from([(
+                    "codex".into(),
+                    ProjectProviderOverride {
+                        args: vec!["--project-flag".into()],
+                        env: BTreeMap::from([("PROJECT_KEY".into(), "1".into())]),
+                        ..ProjectProviderOverride::default()
+                    },
+                )]),
+                ..ProjectSettings::default()
+            },
+        );
+        settings
+            .project_overrides
+            .insert("/repo/empty".into(), ProjectSettings::default());
+
+        let saved = settings.save(dir.path()).unwrap();
+        assert!(!saved.project_overrides.contains_key("/repo/empty"));
+
+        let resolved = saved.for_project(Some("/repo/a"));
+        assert_eq!(resolved.default_agent, AgentKind::Codex);
+        assert_eq!(resolved.codex.model.as_deref(), Some("gpt-5"));
+        assert_eq!(resolved.claude.model.as_deref(), Some("sonnet"));
+        assert_eq!(resolved.claude.effort.as_deref(), Some("high"));
+        assert!(resolved.saving.enabled);
+        assert_eq!(
+            resolved.providers["codex"].command.as_deref(),
+            Some("/usr/bin/codex")
+        );
+        assert_eq!(resolved.providers["codex"].args, ["--project-flag"]);
+        assert_eq!(resolved.providers["codex"].env["BASE"], "global");
+        assert_eq!(resolved.providers["codex"].env["PROJECT_KEY"], "1");
+        assert_eq!(
+            saved.project_permission_mode(Some("/repo/a")).as_deref(),
+            Some("accept-edits")
+        );
+        assert_eq!(
+            saved.for_project(Some("/repo/other")).default_agent,
+            AgentKind::Claude
+        );
     }
 }

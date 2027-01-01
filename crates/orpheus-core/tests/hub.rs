@@ -2863,3 +2863,100 @@ fn source_controls_stage_literal_paths_switch_and_sync_to_a_bare_remote() {
     );
     assert_eq!(f.hub.agent(&a.id).unwrap().branch.as_deref(), Some("topic"));
 }
+
+#[test]
+fn project_scoped_settings_override_defaults_permissions_and_launch_env() {
+    use orpheus_core::AgentKind;
+    use std::collections::BTreeMap;
+    let f = fixture();
+    let other_repo = f.dir.path().join("other-repo");
+    std::fs::create_dir_all(&other_repo).unwrap();
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.email", "test@example.com"],
+        &["config", "user.name", "Test"],
+    ] {
+        worktree::git(&other_repo, args).unwrap();
+    }
+    std::fs::write(other_repo.join("a.txt"), "one\n").unwrap();
+    worktree::git(&other_repo, &["add", "."]).unwrap();
+    worktree::git(&other_repo, &["commit", "-q", "-m", "init"]).unwrap();
+    let env_log = f.dir.path().join("codex-env.log");
+    let fake_codex = f.dir.path().join("fake-codex-project");
+    script(
+        &fake_codex,
+        &format!(
+            "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$GLOBAL_VAR\" \"$PROJECT_VAR\" \"$*\" >> '{}'\nexec cat\n",
+            env_log.display()
+        ),
+    );
+
+    let mut settings = f.hub.settings();
+    settings.default_agent = AgentKind::Claude;
+    settings.providers.insert(
+        "codex".into(),
+        orpheus_core::settings::ProviderConfig {
+            enabled: true,
+            command: Some(fake_codex.to_string_lossy().into_owned()),
+            env: BTreeMap::from([("GLOBAL_VAR".into(), "from-global".into())]),
+            ..Default::default()
+        },
+    );
+    let project_key = canonical(&f.repo).unwrap().to_string_lossy().into_owned();
+    settings.project_overrides.insert(
+        project_key,
+        orpheus_core::settings::ProjectSettings {
+            default_agent: Some(AgentKind::Codex),
+            permission_mode: Some("accept-edits".into()),
+            codex: Some(orpheus_core::settings::AgentDefaults {
+                model: Some("gpt-5-project".into()),
+                effort: Some("high".into()),
+            }),
+            providers: BTreeMap::from([(
+                "codex".into(),
+                orpheus_core::settings::ProjectProviderOverride {
+                    env: BTreeMap::from([("PROJECT_VAR".into(), "from-project".into())]),
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        },
+    );
+    f.hub.save_settings(settings).unwrap();
+
+    let scoped = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "scoped task".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(scoped.kind, AgentKind::Codex);
+    assert_eq!(scoped.model.as_deref(), Some("gpt-5-project"));
+    assert_eq!(scoped.effort.as_deref(), Some("high"));
+    assert_eq!(scoped.permission_mode.as_deref(), Some("accept-edits"));
+
+    until(|| {
+        env_log.exists()
+            && std::fs::read_to_string(&env_log)
+                .unwrap()
+                .contains("from-project")
+    });
+    let log = std::fs::read_to_string(&env_log).unwrap();
+    assert!(log.contains("from-global|from-project|"));
+
+    let inherited = f
+        .hub
+        .create_agent(CreateAgent {
+            project: other_repo.to_string_lossy().into_owned(),
+            prompt: "global task".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(inherited.kind, AgentKind::Claude);
+    assert_eq!(inherited.permission_mode, None);
+
+    f.hub.kill_agent(&scoped.id);
+    f.hub.kill_agent(&inherited.id);
+}

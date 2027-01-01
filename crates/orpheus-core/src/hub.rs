@@ -887,7 +887,11 @@ impl Hub {
             ),
         };
         let mut homes = Homes::from_env();
-        if let Some(dir) = self.settings().account_dir(a.kind, a.account.as_deref())? {
+        if let Some(dir) = self
+            .settings()
+            .for_project(Some(&a.project))
+            .account_dir(a.kind, a.account.as_deref())?
+        {
             match a.kind {
                 AgentKind::Claude => homes.claude = dir,
                 AgentKind::Codex => homes.codex = dir,
@@ -931,7 +935,10 @@ impl Hub {
                 Some(_) => (0, true),
                 None => (0, false),
             };
-            let dir = self.settings().account_dir(a.kind, a.account.as_deref())?;
+            let dir = self
+                .settings()
+                .for_project(Some(&a.project))
+                .account_dir(a.kind, a.account.as_deref())?;
             let db = chat::opencode_db_path(dir.as_deref());
             let (entries, offset) = chat::read_opencode_at(&db, &session, offset)?;
             return Ok(Chat {
@@ -944,6 +951,7 @@ impl Hub {
         if a.kind == AgentKind::Antigravity {
             let home = self
                 .settings()
+                .for_project(Some(&a.project))
                 .account_dir(a.kind, a.account.as_deref())?
                 .or_else(crate::platform::home_dir)
                 .unwrap_or_default();
@@ -979,6 +987,7 @@ impl Hub {
         if a.kind == AgentKind::Codex {
             let home = self
                 .settings()
+                .for_project(Some(&a.project))
                 .account_dir(a.kind, a.account.as_deref())?
                 .unwrap_or_else(|| Homes::from_env().codex);
             let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
@@ -1159,7 +1168,8 @@ impl Hub {
             )?),
             None => None,
         };
-        let settings = self.settings();
+        let raw_settings = self.settings();
+        let settings = raw_settings.for_project(Some(&project));
         let kind = if custom_def.is_some() {
             AgentKind::Shell
         } else {
@@ -1168,7 +1178,12 @@ impl Hub {
                 .or(req.kind)
                 .unwrap_or(settings.default_agent)
         };
-        launch::validate_mode(kind, req.permission_mode.as_deref())?;
+        let permission_mode = chosen(req.permission_mode).or_else(|| {
+            raw_settings
+                .project_permission_mode(Some(&project))
+                .filter(|mode| launch::validate_mode(kind, Some(mode)).is_ok())
+        });
+        launch::validate_mode(kind, permission_mode.as_deref())?;
         let account = chosen(req.account);
         anyhow::ensure!(
             settings.enabled(kind, account.as_deref().or(req.custom_agent.as_deref())),
@@ -1290,7 +1305,7 @@ impl Hub {
                 .or(cheap.effort)
                 .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
                 .or(defaults.effort),
-            permission_mode: chosen(req.permission_mode),
+            permission_mode,
             account,
             machine: Some(settings.reach.device_name.clone()),
             custom_agent: custom_def.as_ref().map(|d| d.id.clone()),
@@ -1343,7 +1358,9 @@ impl Hub {
     // ----- races -----
 
     pub fn create_race(self: &Arc<Self>, req: RaceRequest) -> Result<Vec<Agent>> {
-        let saving = req.saving.unwrap_or(self.settings().saving.enabled);
+        let project = self.add_project(&req.project)?;
+        let settings = self.settings().for_project(Some(&project));
+        let saving = req.saving.unwrap_or(settings.saving.enabled);
         let max = if saving {
             MAX_RUNNERS_SAVING
         } else {
@@ -1365,7 +1382,6 @@ impl Hub {
             if runner.kind == Some(AgentKind::Shell) {
                 bail!("a terminal can't race");
             }
-            let settings = self.settings();
             let kind = if let Some(cid) = &runner.custom_agent {
                 anyhow::ensure!(
                     runner.kind.is_none() && runner.bot.is_none(),
@@ -1383,7 +1399,6 @@ impl Hub {
                 "Provider is disabled"
             );
         }
-        let project = self.add_project(&req.project)?;
         if worktree::head(Path::new(&project)).is_none() {
             bail!("a race needs a git repository with a commit");
         }
@@ -1569,7 +1584,7 @@ impl Hub {
             .coordinator
             .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
             .flatten();
-        let settings = self.settings();
+        let settings = self.settings().for_project(Some(&agent.project));
         anyhow::ensure!(
             settings.enabled(
                 kind,
@@ -2206,6 +2221,7 @@ impl Hub {
             };
             let dir = self
                 .settings()
+                .for_project(Some(&agent.project))
                 .account_dir(agent.kind, agent.account.as_deref())?;
             let db = chat::opencode_db_path(dir.as_deref());
             let used = spend::opencode_spend_at(&db, &session);
@@ -2256,7 +2272,7 @@ impl Hub {
         let mut teams = HashMap::<String, Sum>::new();
         let mut days = BTreeMap::<String, Sum>::new();
         for (agent, archived) in all {
-            if !settings.visible(
+            if !settings.for_project(Some(&agent.project)).visible(
                 agent.kind,
                 agent.account.as_deref().or(agent.custom_agent.as_deref()),
             ) {

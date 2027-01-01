@@ -1,5 +1,6 @@
 // Rules of the new task dialog, without React so they can be tested.
-import type { Settings, Branches, IssueRef, Template } from "../lib/ipc";
+import type { AgentKind, Branches, IssueRef, ProviderConfig, Settings, Template } from "../lib/ipc";
+import type { PermissionMode } from "../components/ModeSelector";
 import { EFFORTS, slugify } from "./board";
 
 export type Mode = "one" | "race" | "coordinate";
@@ -89,6 +90,55 @@ export function taskDefault(settings: Settings, custom: { id: string }[]) {
   if (id && custom.some(c => c.id === id) && enabled(id)) return `custom:${id}`;
   if (enabled(settings.default_agent)) return settings.default_agent;
   return AGENTS.find(enabled) ?? "shell";
+}
+
+/** Merge project-scoped overrides onto global/machine settings. */
+export function settingsForProject(settings: Settings, project?: string | null): Settings {
+  const ov = project ? settings.project_overrides?.[project] : undefined;
+  if (!ov) return settings;
+  const mergeDefaults = (base: Settings["claude"], patch?: Settings["claude"] | null) =>
+    patch ? { model: patch.model ?? base.model, effort: patch.effort ?? base.effort } : base;
+  const providers: Record<string, ProviderConfig> = { ...(settings.providers ?? {}) };
+  for (const [key, pov] of Object.entries(ov.providers ?? {})) {
+    const cur: ProviderConfig = providers[key] ?? {
+      enabled: true, display_name: null, show_in_usage: true, command: null, config_dir: null, args: [], env: {},
+    };
+    providers[key] = {
+      enabled: pov.enabled ?? cur.enabled,
+      show_in_usage: pov.show_in_usage ?? cur.show_in_usage,
+      display_name: pov.display_name ?? cur.display_name,
+      command: pov.command ?? cur.command,
+      config_dir: pov.config_dir ?? cur.config_dir,
+      args: [...(cur.args ?? []), ...(pov.args ?? [])],
+      env: { ...(cur.env ?? {}), ...(pov.env ?? {}) },
+    };
+  }
+  const hasCustom = ov.default_custom_agent != null;
+  const hasBuiltin = !hasCustom && ov.default_agent != null;
+  return {
+    ...settings,
+    default_agent: ov.default_agent ?? settings.default_agent,
+    default_custom_agent: hasCustom ? ov.default_custom_agent : hasBuiltin ? null : settings.default_custom_agent,
+    custom_default_model: hasCustom
+      ? (ov.custom_default_model ?? settings.custom_default_model)
+      : hasBuiltin ? null : settings.custom_default_model,
+    claude: mergeDefaults(settings.claude, ov.claude),
+    codex: mergeDefaults(settings.codex, ov.codex),
+    opencode: mergeDefaults(settings.opencode, ov.opencode),
+    antigravity: mergeDefaults(settings.antigravity, ov.antigravity),
+    worktrees_dir: ov.worktrees_dir ?? settings.worktrees_dir,
+    saving: ov.saving_enabled != null ? { ...settings.saving, enabled: ov.saving_enabled } : settings.saving,
+    auto_fix: ov.auto_fix_enabled != null ? { ...settings.auto_fix, enabled: ov.auto_fix_enabled } : settings.auto_fix,
+    providers,
+  };
+}
+
+export function projectPermissionMode(settings: Settings, project: string | undefined, kind: AgentKind): PermissionMode {
+  const mode = project ? settings.project_overrides?.[project]?.permission_mode : undefined;
+  if (!mode || kind === "shell") return "default";
+  if (kind === "opencode") return mode === "auto" ? "auto" : "default";
+  if (kind === "codex") return mode === "accept-edits" || mode === "auto" ? mode : "default";
+  return mode === "accept-edits" || mode === "auto" || mode === "plan" ? mode : "default";
 }
 
 export function saveChoices(project: string, change: Partial<Choices>): void {

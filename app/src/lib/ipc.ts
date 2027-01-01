@@ -436,6 +436,32 @@ export interface Settings {
   accounts?: AccountProfile[];
   providers?: Record<string, ProviderConfig>;
   reach?: ReachConfig;
+  project_overrides?: Record<string, ProjectSettings>;
+}
+
+export interface ProjectProviderOverride {
+  enabled?: boolean | null;
+  show_in_usage?: boolean | null;
+  display_name?: string | null;
+  command?: string | null;
+  config_dir?: string | null;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+export interface ProjectSettings {
+  default_agent?: AgentKind | null;
+  default_custom_agent?: string | null;
+  custom_default_model?: string | null;
+  permission_mode?: string | null;
+  claude?: AgentDefaults | null;
+  codex?: AgentDefaults | null;
+  opencode?: AgentDefaults | null;
+  antigravity?: AgentDefaults | null;
+  worktrees_dir?: string | null;
+  saving_enabled?: boolean | null;
+  auto_fix_enabled?: boolean | null;
+  providers?: Record<string, ProjectProviderOverride>;
 }
 
 export interface ProviderConfig {

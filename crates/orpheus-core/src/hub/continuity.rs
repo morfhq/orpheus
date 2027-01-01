@@ -139,7 +139,7 @@ impl Hub {
         } else {
             None
         };
-        let settings = self.settings();
+        let settings = self.settings().for_project(Some(&a.project));
         settings.provider(kind, account.as_deref())?;
         let mut entries = self.chat(id, None, None)?.entries;
         if let Some(target) = before {

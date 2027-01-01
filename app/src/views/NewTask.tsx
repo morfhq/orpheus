@@ -1,4 +1,3 @@
-import { taskDefault } from "../store/task";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
@@ -17,7 +16,7 @@ import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
 import { type Family } from "../store/models";
-import { baseRows, type Choices, insertText, loadChoices, type Mode, proposedBranch, saveChoices, teamChoice, templatesFor, withTemplate } from "../store/task";
+import { baseRows, type Choices, insertText, loadChoices, type Mode, projectPermissionMode, proposedBranch, saveChoices, settingsForProject, taskDefault, teamChoice, templatesFor, withTemplate } from "../store/task";
 import { useProjectName } from "../lib/useProjectName";
 
 type Entry = { who: string; model: string; effort: string };
@@ -39,9 +38,10 @@ let draft = "";
 let draftIssue: { project: string; ref: IssueRef } | undefined;
 
 /** What an agent choice (`claude`, `shell` or `bot:name`) runs, and what it gets when nothing is picked. */
-function useAgent(who: string, saving: boolean) {
+function useAgent(who: string, saving: boolean, project?: string) {
   const bots = useApp((s) => s.bots);
-  const settings = useApp((s) => s.settings);
+  const rawSettings = useApp((s) => s.settings);
+  const settings = settingsForProject(rawSettings, project);
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
   const kind = bot?.agent ?? (who.startsWith("custom:") ? "shell" : who as AgentKind);
   // Unused where the kind takes no model.
@@ -73,15 +73,17 @@ export function NewTask() {
   useEffect(() => useApp.setState({ newTaskBot: null }), []);
   const recall = (p: string): Choices => {
     const { settings, bots, customAgents } = useApp.getState();
-    const fallbackWho = taskDefault(settings, customAgents);
-    const enabled = (id: string) => settings.providers?.[id]?.enabled !== false;
+    const eff = settingsForProject(settings, p);
+    const fallbackWho = taskDefault(eff, customAgents);
+    const enabled = (id: string) => eff.providers?.[id]?.enabled !== false;
     const last = loadChoices(p, fallbackWho, bots.filter(b => enabled(b.agent)).map(b => b.name),
-      customAgents.filter(c => enabled(c.id)).map(c => c.id), Object.keys(settings.providers ?? {}).filter(k => !enabled(k)));
-    if (!last.model && fallbackWho.startsWith("custom:") && last.who === fallbackWho && settings.custom_default_model) {
-      last.model = settings.custom_default_model;
+      customAgents.filter(c => enabled(c.id)).map(c => c.id), Object.keys(eff.providers ?? {}).filter(k => !enabled(k)));
+    if (!last.model && fallbackWho.startsWith("custom:") && last.who === fallbackWho && eff.custom_default_model) {
+      last.model = eff.custom_default_model;
     }
     return asked ? { ...last, who: `bot:${asked}`, model: "", effort: "", mode: "coordinate" } : last;
   };
+  const effectiveSettings = settingsForProject(settings, project);
   const [first] = useState(() => recall(project));
   /** Once a choice is made here, changing the project no longer brings back its own. */
   const touched = useRef(false);
@@ -95,10 +97,11 @@ export function NewTask() {
   const [effort, setEffort] = useState(first.effort);
   /** `null` until a branch name is typed. */
   const [typed, setTyped] = useState<string | null>(null);
-  const [saving, setSaving] = useState(settings.saving.enabled);
+  const [saving, setSaving] = useState(effectiveSettings.saving.enabled);
   const [native, setNative] = useState(false);
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
-  useEffect(() => setPermissionMode("default"), [who]);
+  const agent = useAgent(who, saving, project);
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>(() => projectPermissionMode(settings, project, agent.kind));
+  useEffect(() => setPermissionMode(projectPermissionMode(settings, project, agent.kind)), [who, project, agent.kind]);
   const [account, setAccount] = useState("");
   useEffect(() => setAccount(""), [who]);
   const [mode, setMode] = useState<Mode>(first.mode);
@@ -106,6 +109,7 @@ export function NewTask() {
   const pickProject = (next: string) => {
     setProject(next);
     if (touched.current) return;
+    const eff = settingsForProject(settings, next);
     const last = recall(next);
     setWho(last.who);
     setModel(last.model);
@@ -113,13 +117,15 @@ export function NewTask() {
     setMode(last.mode);
     setWorktree(last.worktree);
     setUnchecked(last.unchecked);
+    setSaving(eff.saving.enabled);
+    setAutoFix(eff.auto_fix.enabled);
   };
   /** A choice made by hand. */
   const touch = <T,>(set: (value: T) => void) => (value: T) => {
     touched.current = true;
     set(value);
   };
-  const [autoFix, setAutoFix] = useState(settings.auto_fix.enabled);
+  const [autoFix, setAutoFix] = useState(effectiveSettings.auto_fix.enabled);
   const [entries, setEntries] = useState<Entry[]>([NEW_ENTRY, NEW_ENTRY]);
   const maxRunners = saving ? 2 : 4;
   const runners = entries.slice(0, maxRunners);
@@ -137,8 +143,7 @@ export function NewTask() {
     setMissing(false);
   };
 
-  const agent = useAgent(who, saving);
-  const accounts = (settings.accounts ?? []).filter((a) => a.provider === agent.kind && settings.providers?.[a.id]?.enabled !== false);
+  const accounts = (effectiveSettings.accounts ?? []).filter((a) => a.provider === agent.kind && effectiveSettings.providers?.[a.id]?.enabled !== false);
   const usage = useApp((s) => s.usage);
   const out = nearlyOut(usage, agent.kind, Date.now(), account);
   const shell = who === "shell";
