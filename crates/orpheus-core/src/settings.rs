@@ -536,14 +536,40 @@ impl Settings {
                 .all(|v| v.is_finite() && v >= 0.0),
             "prices can't be negative"
         );
-        std::fs::write(data_dir.join(FILE), serde_json::to_vec_pretty(&self)?)
+        write_private(data_dir, FILE, &serde_json::to_vec_pretty(&self)?)
             .context("saving the settings")?;
         Ok(self)
     }
 }
 
+/// Settings and provider definitions can contain pairing tokens and API keys.
+/// Write a private file alongside the destination and replace it only when complete.
+pub(crate) fn write_private(dir: &Path, name: &str, data: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(data)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(dir.join(name))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[cfg(unix)]
+    fn rewriting_preferences_replaces_old_permissions_and_preserves_values() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE);
+        std::fs::write(&path, "{}").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut settings = Settings::default();
+        settings.providers.entry("codex".into()).or_default().env.insert("TEST".into(), "fake".into());
+        settings.save(dir.path()).unwrap();
+        assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o077, 0);
+        assert_eq!(Settings::load(dir.path()).providers["codex"].env["TEST"], "fake");
+    }
+
     use super::*;
 
     #[test]

@@ -100,7 +100,7 @@ pub fn save(dir: &Path, mut def: CustomAgentDef) -> Result<CustomAgentDef> {
 
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let toml_text = toml::to_string_pretty(&def).context("serializing custom agent TOML")?;
-    std::fs::write(dir.join(format!("{clean_id}.toml")), toml_text)
+    crate::settings::write_private(dir, &format!("{clean_id}.toml"), toml_text.as_bytes())
         .with_context(|| format!("saving custom agent {clean_id}"))?;
     Ok(def)
 }
@@ -213,6 +213,12 @@ models = ["sonnet", "gpt-4o"]
         assert_eq!(saved.args, ["session"]);
         assert_eq!(saved.models, ["claude-sonnet-4-6"]);
         assert_eq!(saved.env.len(), 1);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let file = std::fs::metadata(dir.path().join("my-goose.toml")).unwrap();
+            assert_eq!(file.permissions().mode() & 0o077, 0);
+        }
         assert_eq!(load_all(dir.path()).len(), 1);
 
         delete(dir.path(), "my-goose").unwrap();
