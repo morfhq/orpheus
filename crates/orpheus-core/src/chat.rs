@@ -755,7 +755,10 @@ pub fn read_codex(transcript: &Path, offset: u64) -> Result<(Vec<Entry>, u64)> {
     }
 }
 
-fn opencode_db_path() -> PathBuf {
+pub(crate) fn opencode_db_path(profile: Option<&Path>) -> PathBuf {
+    if let Some(dir) = profile {
+        return dir.join("data/opencode/opencode.db");
+    }
     if let Some(path) = std::env::var_os("OPENCODE_DB") {
         return PathBuf::from(path);
     }
@@ -771,10 +774,10 @@ fn opencode_db_path() -> PathBuf {
 
 /// Reads messages of an OpenCode session from its local SQLite database.
 pub fn read_opencode(session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
-    read_opencode_at(&opencode_db_path(), session, offset)
+    read_opencode_at(&opencode_db_path(None), session, offset)
 }
 
-fn read_opencode_at(path: &Path, session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
+pub(crate) fn read_opencode_at(path: &Path, session: &str, offset: u64) -> Result<(Vec<Entry>, u64)> {
     // Until OpenCode first writes it, there is just nothing said yet.
     if !path
         .try_exists()
@@ -886,6 +889,34 @@ mod tests {
         let mut out = Vec::new();
         parse(&line, false, &mut out);
         out
+    }
+
+    #[test]
+    fn opencode_profiles_share_neither_messages_nor_usage() {
+        let root = tempfile::tempdir().unwrap();
+        let db = |profile: &str| {
+            let dir = root.path().join(profile);
+            let env: std::collections::HashMap<_,_> = crate::launch::account_environment(
+                crate::agent::AgentKind::OpenCode, Some(&dir),
+            ).into_iter().collect();
+            let path = opencode_db_path(Some(&dir));
+            assert_eq!(Path::new(&env["OPENCODE_DB"]), path);
+            assert!(path.starts_with(&env["XDG_DATA_HOME"]));
+            path
+        };
+        let work = db("work");
+        let other = db("other");
+        std::fs::create_dir_all(work.parent().unwrap()).unwrap();
+        rusqlite::Connection::open(&work).unwrap().execute_batch(r#"
+            CREATE TABLE session_message (id, type, data, session_id, seq);
+            CREATE TABLE session_part (message_id, type, call_id, data, ordinal);
+            INSERT INTO session_message VALUES ('a','user','{"text":"work"}','s',0),
+                                              ('b','assistant','{"tokens":{"output":12}}','s',1);
+        "#).unwrap();
+        assert_eq!(read_opencode_at(&work, "s", 0).unwrap().0.len(), 1);
+        assert!(read_opencode_at(&other, "s", 0).unwrap().0.is_empty());
+        assert!(!crate::spend::opencode_spend_at(&work, "s").is_empty());
+        assert!(crate::spend::opencode_spend_at(&other, "s").is_empty());
     }
 
     #[test]

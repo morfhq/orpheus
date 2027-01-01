@@ -831,7 +831,9 @@ impl Hub {
                 Some(_) => (0, true),
                 None => (0, false),
             };
-            let (entries, offset) = chat::read_opencode(&session, offset)?;
+            let dir = self.settings().account_dir(a.kind, a.account.as_deref())?;
+            let db = chat::opencode_db_path(dir.as_deref());
+            let (entries, offset) = chat::read_opencode_at(&db, &session, offset)?;
             return Ok(Chat {
                 cursor: Some(Cursor { file, offset }),
                 reset,
@@ -2037,7 +2039,9 @@ impl Hub {
             let Some(session) = agent.session_id.clone().filter(|s| !s.is_empty()) else {
                 return Ok(());
             };
-            let used = spend::opencode_spend(&session);
+            let dir = self.settings().account_dir(agent.kind, agent.account.as_deref())?;
+            let db = chat::opencode_db_path(dir.as_deref());
+            let used = spend::opencode_spend_at(&db, &session);
             let total = spend::sum(&used, None, &self.settings().prices);
             self.update(id, |a| {
                 a.spend = used;

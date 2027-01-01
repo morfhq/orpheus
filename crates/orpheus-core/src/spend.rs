@@ -281,21 +281,13 @@ fn antigravity(line: &Value) -> Option<Found> {
 
 /// Reads an OpenCode session's assistant tokens from its local database.
 pub fn opencode_spend(session: &str) -> Spend {
+    opencode_spend_at(&crate::chat::opencode_db_path(None), session)
+}
+
+pub(crate) fn opencode_spend_at(path: &Path, session: &str) -> Spend {
     let mut out = Spend::new();
-    let path = std::env::var_os("OPENCODE_DB")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::var_os("XDG_DATA_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| {
-                    crate::platform::home_dir()
-                        .unwrap_or_default()
-                        .join(".local/share")
-                })
-                .join("opencode/opencode.db")
-        });
     let Ok(conn) = rusqlite::Connection::open_with_flags(
-        &path,
+        path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
     ) else {
         return out;

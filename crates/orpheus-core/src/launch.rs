@@ -545,7 +545,13 @@ pub(crate) fn account_environment(kind: AgentKind, dir: Option<&Path>) -> Vec<(S
     let key = match kind {
         AgentKind::Claude => "CLAUDE_CONFIG_DIR",
         AgentKind::Codex => "CODEX_HOME",
-        AgentKind::OpenCode => "XDG_CONFIG_HOME",
+        AgentKind::OpenCode => return vec![
+            ("XDG_CONFIG_HOME".into(), value),
+            ("XDG_DATA_HOME".into(), dir.join("data").to_string_lossy().into_owned()),
+            ("XDG_STATE_HOME".into(), dir.join("state").to_string_lossy().into_owned()),
+            ("XDG_CACHE_HOME".into(), dir.join("cache").to_string_lossy().into_owned()),
+            ("OPENCODE_DB".into(), crate::chat::opencode_db_path(Some(dir)).to_string_lossy().into_owned()),
+        ],
         AgentKind::Antigravity => "ANTIGRAVITY_HOME",
         AgentKind::Shell => return Vec::new(),
     };
