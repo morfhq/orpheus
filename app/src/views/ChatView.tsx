@@ -349,6 +349,19 @@ export function Items({ onQuote, onReplay, agentId, items, subagents, cwd, live,
 }) {
   const t = useT();
   const [shown, setShown] = useState(PAGE);
+  const target = useApp(s=>s.searchTarget);
+  const position = target && agentId && target.agentId === agentId ? items.findIndex(i=>i.id === target.message) : -1;
+  useEffect(()=>{
+    if (position < 0 || !target) return;
+    setShown(n=>Math.max(n, items.length-position));
+    const frame = requestAnimationFrame(()=>{
+      const node = Array.from(document.querySelectorAll<HTMLElement>("[data-message]")).find(el=>el.dataset.message===target.message && el.offsetHeight);
+      node?.scrollIntoView({block:"center"});
+      node?.animate?.([{background:"var(--accent)"},{background:"transparent"}],1800);
+      if(useApp.getState().searchTarget === target) useApp.setState({searchTarget:undefined});
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[position,target,items.length]);
   const from = Math.max(0, items.length - shown);
   // Calls in a row sit closer than the messages around them.
   const groups: Item[][] = [];
@@ -382,12 +395,12 @@ export function Items({ onQuote, onReplay, agentId, items, subagents, cwd, live,
         return (
           <div key={first.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {group.map((item) => {
-              if (item.type === "tool") return <Tool agentId={agentId} key={item.id} item={item} cwd={cwd} live={live} onDiff={onDiff} noDiff={noDiff} />;
+              if (item.type === "tool") return <div data-message={item.id} key={item.id}><Tool agentId={agentId} item={item} cwd={cwd} live={live} onDiff={onDiff} noDiff={noDiff} /></div>;
               if (item.type !== "subagent") return null;
               const sub = subagents.find((s) => s.id === item.id);
               const done = sub?.finished || !!item.result;
               return (
-                <button key={item.id} className="subrow" disabled={!sub} onClick={() => sub && onOpen(sub, item.description)}>
+                <button data-message={item.id} key={item.id} className="subrow" disabled={!sub} onClick={() => sub && onOpen(sub, item.description)}>
                   <span className={`dot ${done ? "done" : live ? "working" : "idle"}`} />
                   <span className="muted">{t.chat.subagent}</span>
                   <span className="ell">{item.description}</span>

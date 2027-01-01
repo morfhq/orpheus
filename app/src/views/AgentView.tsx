@@ -96,6 +96,10 @@ export function AgentView({ id, initialTab, quiet }: {
   // The web editor covers the chat and the terminal, which keep running under it.
   // Once opened it stays, so that coming back does not reload it.
   const [editing, setEditing] = useState(false);
+  const searchTarget = useApp(s=>s.searchTarget);
+  useEffect(()=>{
+    if(searchTarget?.agentId === id){setForced(true);setEditing(false);}
+  },[searchTarget,id]);
   const [editorOpened, setEditorOpened] = useState(false);
   const editorTarget = useApp((s) => s.editorTarget);
   const showEditor = (next: boolean) => {

@@ -2762,6 +2762,11 @@ fn conversation_forks_and_rewinds_keep_the_source_transcript_intact() {
             ..event("SessionStart")
         },
     );
+    let hits = f.hub.search_threads("AgAin");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].message, "u2");
+    assert_eq!(hits[0].id, a.id);
+    assert!(f.hub.search_threads(" ").is_empty());
     let action = |fork| {
         f.hub.continue_thread(
             &a.id,

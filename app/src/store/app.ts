@@ -30,6 +30,7 @@ type Tab = "diff" | "pr";
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
+  searchTarget?: {agentId:string; message:string};
   sideThread?: string;
   loaded: boolean;
   projects: string[];

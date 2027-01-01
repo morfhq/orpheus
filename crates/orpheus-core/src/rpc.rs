@@ -39,6 +39,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             arg(p, "refresh")?,
             arg::<Option<String>>(p, "account")?.as_deref(),
         )?),
+        "search_threads" => reply(hub.search_threads(&arg::<String>(p, "query")?)),
         "list_agents" => reply(hub.agents()),
         "create_agent" => reply(hub.create_agent(arg(p, "request")?)?),
         "create_race" => reply(hub.create_race(arg(p, "request")?)?),

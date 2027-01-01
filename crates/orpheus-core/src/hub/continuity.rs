@@ -4,7 +4,60 @@ use super::*;
 use crate::chat::Entry;
 use anyhow::ensure;
 
+#[derive(Serialize)]
+pub struct Hit {
+    pub id: String,
+    pub message: String,
+    pub snippet: String,
+}
+
 impl Hub {
+    /// Search provider transcripts in place. Avoid maintaining a second copy of conversations.
+    pub fn search_threads(&self, query: &str) -> Vec<Hit> {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() || q.len() > 512 {
+            return vec![];
+        }
+        let mut hits = vec![];
+        let mut agents = self.agents();
+        agents.sort_by_key(|a| std::cmp::Reverse(a.state_since));
+        for a in agents {
+            if a.kind == AgentKind::Shell {
+                continue;
+            }
+            let Ok(chat) = self.chat(&a.id, None, None) else {
+                continue;
+            };
+            let mut count = 0;
+            for entry in chat.entries.into_iter().rev() {
+                let (message, text) = match entry {
+                    Entry::User { id, text } | Entry::Agent { id, text } => (id, text),
+                    Entry::Tool { id, summary, .. } => (id, summary),
+                    Entry::Subagent { id, description } => (id, description),
+                    Entry::Result { id, output, .. } => (id, output),
+                };
+                let folded = text.to_lowercase();
+                if let Some(pos) = folded.find(&q) {
+                    let start = folded[..pos].chars().count().saturating_sub(50);
+                    let snippet = text.chars().skip(start).take(180).collect();
+                    hits.push(Hit {
+                        id: a.id.clone(),
+                        message,
+                        snippet,
+                    });
+                    count += 1;
+                    if hits.len() >= 60 {
+                        return hits;
+                    }
+                    if count >= 5 {
+                        break;
+                    }
+                }
+            }
+        }
+        hits
+    }
+
     fn history(&self, a: &Agent) -> Result<Vec<Entry>> {
         let Some(key) = &a.continuation else {
             return Ok(vec![]);

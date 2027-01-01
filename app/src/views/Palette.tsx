@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog } from "../components/ui";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
@@ -36,6 +36,18 @@ export function Palette() {
   const close = () => useApp.setState({ modal: null });
 
   const q = query.trim().toLowerCase();
+  const [results,setResults] = useState<Awaited<ReturnType<typeof api.searchThreads>>>([]);
+  useEffect(()=>{
+    setResults([]);
+    if (!q) return;
+    let stale = false;
+    const timer=setTimeout(()=>void api.searchThreads(q).then(hits=>{if (!stale) setResults(hits);}).catch(()=>{}),300);
+    return ()=>{stale=true; clearTimeout(timer);};
+  },[q]);
+  const messages:Item[] = results.filter(r=>agents[r.id]).map(r=>({
+    group:"Conversations", label:r.snippet, hint:agents[r.id].title, dot:"",
+    run:()=>{close(); open({name:"agent",id:r.id}); useApp.setState({searchTarget:{agentId:r.id,message:r.message}});}
+  }));
   /** What can be done with the agent on screen. */
   const forAgent = (agent: Agent) => {
     const tabs = tabsOf(agent);
@@ -97,7 +109,7 @@ export function Palette() {
       run: () => (close(), open({ name: "agent", id: a.id })),
     }));
   const more = Math.max(0, total - MAX_AGENTS);
-  const items = [...(onScreen ? forAgent(onScreen) : []), ...found, ...outside, ...actions];
+  const items = [...(onScreen ? forAgent(onScreen) : []), ...found, ...messages, ...outside, ...actions];
   const selected = Math.min(index, items.length - 1);
 
   return (
