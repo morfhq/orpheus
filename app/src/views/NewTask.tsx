@@ -1,3 +1,4 @@
+import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -205,9 +206,10 @@ export function NewTask() {
       useApp.getState().toast({ text: message });
     };
     try {
-      if (untrusted) {
-        await api.trustProject(project, { setup: untrusted.setup, archive: untrusted.archive, check: untrusted.check });
-        setSetup({ ...untrusted, trusted: true });
+      if (!await approveCommands(project, isolated, shell, racing)) {
+        running.current = false;
+        setBusy(false);
+        return;
       }
       // Ctrl+Enter can beat the branch list, and the core would start from what is checked out.
       const known = base ?? (branches ?? (await api.branches(project).catch(() => undefined)))?.default;

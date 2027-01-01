@@ -1,3 +1,4 @@
+import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowUp, FlaskConical, FolderOpen, GitBranch, GitCompareArrows, Paperclip, Settings, Sparkles } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import { ToolsStatus } from "../components/ToolsStatus";
 import { UnifiedPicker } from "../components/UnifiedPicker";
 import { VoiceButton } from "../components/VoiceButton";
 import { Switch } from "../components/ui";
-import { type AgentKind, api, type Branches, type ProjectSetup, type Tool } from "../lib/ipc";
+import { type AgentKind, api, type Branches, type Tool } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
@@ -53,7 +54,7 @@ export function Welcome() {
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [branches, setBranches] = useState<Branches>();
-  const [setup, setSetup] = useState<ProjectSetup>();
+  const submitting = useRef(false);
   const [tools, setTools] = useState<Tool[]>();
 
   useEffect(() => {
@@ -67,10 +68,8 @@ export function Welcome() {
   useEffect(() => {
     let stale = false;
     setBranches(undefined);
-    setSetup(undefined);
     if (project) {
       api.branches(project).then((b) => !stale && setBranches(b)).catch(() => {});
-      api.projectSetup(project).then((s) => !stale && setSetup(s)).catch(() => {});
     }
     return () => {
       stale = true;
@@ -109,20 +108,12 @@ export function Welcome() {
 
   const submit = async () => {
     const shell = who === "shell";
-    if (busy || (!shell && !prompt.trim())) return;
-    const targetProject = project || (await chooseFolder());
-    if (!targetProject) return;
-
+    if (submitting.current || (!shell && !prompt.trim())) return;
+    submitting.current = true;
     setBusy(true);
     try {
-      const currentSetup = setup ?? (await api.projectSetup(targetProject).catch(() => undefined));
-      if (currentSetup && !currentSetup.trusted && (worktree || (!shell && !!currentSetup.check))) {
-        await api.trustProject(targetProject, {
-          setup: currentSetup.setup,
-          archive: currentSetup.archive,
-          check: currentSetup.check,
-        });
-      }
+      const targetProject = project || (await chooseFolder());
+      if (!targetProject || !await approveCommands(targetProject, worktree, shell)) return;
       const known = (branches ?? (await api.branches(targetProject).catch(() => undefined)))?.default;
       const created = await api.createAgent({
         project: targetProject,
@@ -145,6 +136,8 @@ export function Welcome() {
       useApp.getState().open({ name: "agent", id: created.id });
     } catch (e) {
       useApp.getState().fail(e, texts().newTask.notCreated);
+    } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };

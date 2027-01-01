@@ -333,7 +333,9 @@ fn keep_status_line_options(settings: &mut Value, user: &Value) {
 const SETUP_SCRIPT: &str = r#"
 trap : INT
 while :; do
-  sh -c "$ORPHEUS_SETUP"
+  # Keep provider credentials and the Orpheus control token out of project hooks.
+  env -i HOME="$HOME" USER="$USER" PATH="$PATH" TERM="$TERM" LANG="$LANG" \
+    TMPDIR="$TMPDIR" SYSTEMROOT="$SYSTEMROOT" sh -c "$ORPHEUS_SETUP"
   code=$?
   [ "$code" -eq 0 ] && break
   "$ORPHEUS_CLI" setup-status "$code"

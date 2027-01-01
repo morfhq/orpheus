@@ -1115,7 +1115,7 @@ fn a_worktree_is_prepared_once_its_commands_are_trusted() {
     std::fs::write(
         f.repo.join(".orpheus.toml"),
         format!(
-            "setup = \"echo preparing; touch .env.done\"\narchive = \"touch {}\"\nshared = [\"deps\"]\ncopy = [\".env\"]\n",
+            "setup = \"test -z $ORPHEUS_TOKEN && echo preparing && touch .env.done\"\narchive = \"touch {}\"\nshared = [\"deps\"]\ncopy = [\".env\"]\n",
             sh_path(&marker)
         ),
     )
@@ -1133,6 +1133,10 @@ fn a_worktree_is_prepared_once_its_commands_are_trusted() {
     assert!(f.hub.agents().is_empty());
     let asked = f.hub.project_setup(&project).unwrap();
     assert!(!asked.trusted);
+    let mut stale = asked.commands.clone();
+    stale.setup = Some("old setup".into());
+    assert!(f.hub.trust_project(&project, &stale).is_err());
+    assert!(!f.hub.project_setup(&project).unwrap().trusted);
     f.hub.trust_project(&project, &asked.commands).unwrap();
 
     let agent = f.hub.create_agent(request()).unwrap();

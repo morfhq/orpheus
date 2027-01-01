@@ -1613,6 +1613,9 @@ impl Hub {
 
     /// Approves exactly the commands the user was shown.
     pub fn trust_project(&self, project: &str, commands: &Commands) -> Result<()> {
+        if &project_config::load(Path::new(project))?.commands() != commands {
+            bail!("Project commands changed. Review them again before approving.");
+        }
         self.store.lock().unwrap().trust_commands(project, commands)
     }
 
