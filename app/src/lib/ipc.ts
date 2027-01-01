@@ -478,6 +478,38 @@ export interface SkillDef {
   enabled: boolean;
 }
 
+export interface PreviewElement {
+  selector: string;
+  tag: string;
+  text: string;
+  html: string;
+  rect: [number, number, number, number] | null;
+}
+
+export interface PreviewSnapshot {
+  url: string;
+  title: string;
+  text: string;
+  elements: PreviewElement[];
+  console_errors: string[];
+  captured_at: number;
+}
+
+export interface PreviewCommand {
+  id: string;
+  kind: string;
+  selector?: string | null;
+  value?: string | null;
+  url?: string | null;
+}
+
+export interface PreviewState {
+  target_url: string | null;
+  proxy_url: string | null;
+  selected: PreviewElement | null;
+  snapshot: PreviewSnapshot | null;
+}
+
 export interface ProjectProviderOverride {
   enabled?: boolean | null;
   show_in_usage?: boolean | null;
@@ -858,6 +890,13 @@ export const api = {
     rpc<void>("delete_skill", { id, project: project ?? null }),
   toggleSkill: (id: string, scope: string, enabled: boolean) =>
     rpc<void>("toggle_skill", { id, scope, enabled }),
+  previewStart: (url: string) => rpc<PreviewState>("preview_start", { url }),
+  previewState: () => rpc<PreviewState>("preview_state"),
+  previewReport: (selected?: PreviewElement | null, snapshot?: PreviewSnapshot | null) =>
+    rpc<PreviewState>("preview_report", { selected: selected ?? null, snapshot: snapshot ?? null }),
+  previewCommand: (command: PreviewCommand) => rpc<PreviewCommand[]>("preview_command", { command }),
+  previewPollCommands: () => rpc<PreviewCommand[]>("preview_poll_commands"),
+  previewScreenshot: (url: string) => rpc<string | null>("preview_screenshot", { url }),
   reachStatus: () => rpc<{ enabled: boolean; device_name: string; port: number; has_token: boolean; hosts: ReachHost[] }>("reach_status"),
   reachPairToken: () => rpc<{ token: string; fingerprint: string; ssh_tunnel: string }>("reach_pair_token"),
   reachAddHost: (name: string, target: string, ssh: boolean, token?: string | null, port?: number) =>

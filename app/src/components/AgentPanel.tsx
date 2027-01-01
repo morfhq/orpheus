@@ -103,7 +103,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
           // Loads again once a pull request has just been opened.
           <PrView key={prUrl} agent={agent} onOpen={onPropose} />
         ) : tab === "preview" ? (
-          <PreviewPane />
+          <PreviewPane agentId={agent.id} />
         ) : tab === "split" ? (
           <SplitAgentPane currentId={agent.id} />
         ) : (

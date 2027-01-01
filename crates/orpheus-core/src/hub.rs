@@ -40,6 +40,7 @@ mod editor_import;
 mod extensions;
 mod native;
 mod outbox;
+mod preview;
 mod sessions;
 mod source;
 mod terminals;
@@ -316,6 +317,7 @@ pub struct Hub {
     inner: Mutex<Inner>,
     /// Shells opened on a project, apart from the agents.
     terminals: Mutex<BTreeMap<String, OpenTerminal>>,
+    preview: Mutex<preview::PreviewRuntime>,
     store: Mutex<Store>,
     settings: Mutex<Settings>,
     /// Plan limits, as the providers last reported them.
@@ -389,6 +391,7 @@ impl Hub {
             cli_sh,
             inner: Mutex::new(inner),
             terminals: Mutex::default(),
+            preview: Mutex::default(),
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),

@@ -296,6 +296,18 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             hub.toggle_skill(&id()?, &arg::<String>(p, "scope")?, arg(p, "enabled")?)?;
             reply(())
         }
+        "preview_start" => reply(hub.preview_start(&arg::<String>(p, "url")?)?),
+        "preview_state" => reply(hub.preview_state()),
+        "preview_report" => reply(hub.preview_report(
+            arg(p, "selected").unwrap_or(None),
+            arg(p, "snapshot").unwrap_or(None),
+        )),
+        "preview_command" => reply(hub.preview_command(arg(p, "command")?)),
+        "preview_poll_commands" => reply(hub.preview_poll_commands()),
+        "preview_screenshot" => reply(
+            hub.preview_screenshot(&arg::<String>(p, "url")?)?
+                .map(|path| path.to_string_lossy().into_owned()),
+        ),
         _ => bail!("unknown method: {method}"),
     }
 }

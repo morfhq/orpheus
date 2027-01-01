@@ -20,6 +20,7 @@ pub mod messages;
 pub mod models;
 mod naming;
 pub mod platform;
+pub mod preview;
 pub mod prices;
 pub mod project_config;
 pub mod pty;

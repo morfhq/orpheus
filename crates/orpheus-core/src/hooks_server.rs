@@ -84,6 +84,11 @@ fn route(hub: &Arc<Hub>, id: &str, request: &mut Request) -> Result<Value> {
             Ok(json!({}))
         }
         (Method::Get, "/agents") => Ok(serde_json::to_value(hub.agents())?),
+        (Method::Get, "/preview") => Ok(serde_json::to_value(hub.preview_state())?),
+        (Method::Post, "/preview") => {
+            let cmd = serde_json::from_str(&body)?;
+            Ok(serde_json::to_value(hub.preview_command(cmd))?)
+        }
         _ => Err(anyhow!("unknown route")),
     }
 }

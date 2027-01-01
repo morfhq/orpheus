@@ -1,0 +1,63 @@
+//! Hub RPCs and shared state for the interactive browser preview.
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
+use anyhow::Result;
+
+use super::*;
+use crate::preview::{PreviewCommand, PreviewElement, PreviewProxy, PreviewSnapshot, PreviewState};
+
+#[derive(Default)]
+pub(super) struct PreviewRuntime {
+    pub proxy: Option<PreviewProxy>,
+    pub state: PreviewState,
+    pub commands: VecDeque<PreviewCommand>,
+}
+
+impl Hub {
+    pub fn preview_start(&self, target_url: &str) -> Result<PreviewState> {
+        let mut preview = self.preview.lock().unwrap();
+        if preview.proxy.is_none() {
+            preview.proxy = Some(PreviewProxy::start()?);
+        }
+        let proxy_url = preview.proxy.as_ref().unwrap().set_target(target_url)?;
+        preview.state.target_url = Some(target_url.to_string());
+        preview.state.proxy_url = Some(proxy_url);
+        Ok(preview.state.clone())
+    }
+
+    pub fn preview_state(&self) -> PreviewState {
+        self.preview.lock().unwrap().state.clone()
+    }
+
+    pub fn preview_report(
+        &self,
+        selected: Option<PreviewElement>,
+        snapshot: Option<PreviewSnapshot>,
+    ) -> PreviewState {
+        let mut preview = self.preview.lock().unwrap();
+        if let Some(el) = selected {
+            preview.state.selected = Some(el);
+        }
+        if let Some(snap) = snapshot {
+            preview.state.snapshot = Some(snap);
+        }
+        preview.state.clone()
+    }
+
+    pub fn preview_command(&self, cmd: PreviewCommand) -> Vec<PreviewCommand> {
+        let mut preview = self.preview.lock().unwrap();
+        preview.commands.push_back(cmd);
+        preview.commands.iter().cloned().collect()
+    }
+
+    pub fn preview_poll_commands(&self) -> Vec<PreviewCommand> {
+        let mut preview = self.preview.lock().unwrap();
+        preview.commands.drain(..).collect()
+    }
+
+    pub fn preview_screenshot(&self, target_url: &str) -> Result<Option<PathBuf>> {
+        crate::preview::capture_screenshot(target_url, &self.config.data_dir.join("attachments"))
+    }
+}
