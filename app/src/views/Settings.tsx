@@ -1185,7 +1185,7 @@ function BackupSettings({ settings }: { settings: Settings }) {
     a.download = "orpheus-settings.json";
     a.click();
     URL.revokeObjectURL(url);
-    toast({ text: "Exported orpheus-settings.json" });
+    toast({ text: t.maintenance.exported });
   };
   const importSettings = async (file: File) => {
     try {
@@ -1193,16 +1193,16 @@ function BackupSettings({ settings }: { settings: Settings }) {
       useApp.getState().apply({ type: "settings", settings: saved });
       toast({ text: t.common.restored });
     } catch (e) {
-      fail(e, "Could not import settings backup");
+      fail(e, t.maintenance.failure);
     }
   };
   return (
-    <Group title="Settings backup">
+    <Group title={t.maintenance.backup}>
       <Card>
-        <Item title="Export or restore settings" desc={t.common.backupHint}>
+        <Item title={t.maintenance.backupAction} desc={t.common.backupHint}>
           <button type="button" className="btn sm" onClick={exportSettings}>
             <Download size={13} />
-            Export JSON
+            {t.maintenance.export}
           </button>
           <input hidden ref={input} type="file" accept=".json,application/json" onChange={(e) => {
             const file = e.target.files?.[0];
@@ -1211,7 +1211,7 @@ function BackupSettings({ settings }: { settings: Settings }) {
           }} />
           <button type="button" className="btn sm" onClick={() => input.current?.click()}>
             <Upload size={13} />
-            Restore…
+            {t.maintenance.restore}
           </button>
         </Item>
       </Card>
@@ -1220,6 +1220,7 @@ function BackupSettings({ settings }: { settings: Settings }) {
 }
 
 function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hit: string | null }) {
+  const t = useT();
   const reach = settings.reach ?? { enabled: false, device_name: "local-machine", port: 4180, token_hash: null, hosts: [] };
   const [paired, setPaired] = useState<{ token: string; fingerprint: string; ssh_tunnel: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -1269,10 +1270,10 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
   return (
     <>
       <Card>
-        <Item id="reach" hit={hit} title="Enable Orpheus Reach" desc="Expose an authenticated loopback listener for SSH tunnels and remote clients (requires daemon restart).">
-          <Toggle label="Enable Orpheus Reach" on={reach.enabled} onClick={() => void updateReach({ enabled: !reach.enabled })} />
+        <Item id="reach" hit={hit} title={t.maintenance.enableReach} desc={t.maintenance.reachHint}>
+          <Toggle label={t.maintenance.enableReach} on={reach.enabled} onClick={() => void updateReach({ enabled: !reach.enabled })} />
         </Item>
-        <Item title="Device name" desc="Shown to paired clients.">
+        <Item title={t.maintenance.device} desc={t.maintenance.deviceHint}>
           <input
             className="field"
             style={{ width: 200 }}
@@ -1283,7 +1284,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
             }}
           />
         </Item>
-        <Item title="Loopback port" desc="Bind port on 127.0.0.1 for SSH tunnel forwarding.">
+        <Item title={t.maintenance.port} desc={t.maintenance.portHint}>
           <input
             type="number"
             className="field mono"
@@ -1295,38 +1296,39 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
             }}
           />
         </Item>
-        <Item title="Pairing token" desc={reach.token_hash ? "A hashed pairing token is configured." : "Generate a token to pair a remote client or mobile companion."}>
+        <Item title={t.maintenance.token} desc={reach.token_hash ? t.maintenance.configured : t.maintenance.newToken}>
           <button type="button" className="btn sm white" onClick={generateToken}>
             <KeyRound size={13} />
-            {reach.token_hash ? "Rotate token" : "Generate token"}
+            {reach.token_hash ? t.maintenance.rotate : t.maintenance.generate}
           </button>
         </Item>
         {paired && (
           <div className="setitem">
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span className="meta">Copy this token now (stored only as a SHA-256 hash):</span>
+              <span className="meta">{t.maintenance.copyNow}</span>
               <div className="row" style={{ gap: 8 }}>
                 <code className="pathbox mono" style={{ flex: 1 }}>{paired.token}</code>
                 <button
                   type="button"
                   className="btn sm"
                   onClick={() => {
-                    void navigator.clipboard.writeText(paired.token);
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1800);
+                    void navigator.clipboard.writeText(paired.token).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1800);
+                    }).catch((e) => useApp.getState().fail(e));
                   }}
                 >
                   {copied ? <Check size={13} /> : <CopyIcon size={13} />}
-                  {copied ? "Copied" : "Copy"}
+                  {copied ? t.maintenance.copied : t.maintenance.copy}
                 </button>
               </div>
-              <span className="meta mono">SSH forward: {paired.ssh_tunnel}</span>
+              <span className="meta mono">{t.maintenance.forward} · {paired.ssh_tunnel}</span>
             </div>
           </div>
         )}
       </Card>
 
-      <Group title="Remote hosts">
+      <Group title={t.maintenance.hosts}>
         <Card>
           {reach.hosts.map((h) => {
             const res = results[h.id];
@@ -1340,14 +1342,14 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
                       {h.token_fingerprint && <span className="meta mono">key:{h.token_fingerprint}</span>}
                       {res && (
                         <span className={`meta ${res.ok ? "u-done" : "err"}`}>
-                          {res.ok ? `OK (${res.latency_ms}ms)` : res.detail || "Failed"}
+                          {res.ok ? `OK (${res.latency_ms}ms)` : res.detail || t.maintenance.failed}
                         </span>
                       )}
                     </div>
                     <div className="meta mono ell">{h.target}{h.ssh && ` · ${h.port ?? 4180}`}</div>
                   </div>
-                  <button type="button" className="btn sm" onClick={() => testHost(h.id)}>Test</button>
-                  <button type="button" className="btn sm ghost" onClick={() => removeHost(h.id)}>
+                  <button type="button" className="btn sm" onClick={() => testHost(h.id)}>{t.maintenance.test}</button>
+                  <button type="button" className="btn sm ghost" aria-label={t.providerSettings.remove(h.name)} onClick={() => removeHost(h.id)}>
                     <Trash2 size={13} />
                   </button>
                 </div>
@@ -1356,15 +1358,15 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
           })}
           <div className="setitem">
             <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-              <input className="field" style={{ flex: 1, minWidth: 120 }} placeholder="Label (e.g. Dev VPS)" value={name} onChange={(e) => setName(e.target.value)} />
+              <input className="field" style={{ flex: 1, minWidth: 120 }} placeholder={t.maintenance.label} value={name} onChange={(e) => setName(e.target.value)} />
               <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} placeholder={ssh ? "user@host" : "127.0.0.1:4180"} value={target} onChange={(e) => setTarget(e.target.value)} />
-              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} type="password" placeholder="Pairing token" value={hostToken} onChange={(e) => setHostToken(e.target.value)} />
+              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} type="password" placeholder={t.maintenance.token} value={hostToken} onChange={(e) => setHostToken(e.target.value)} />
               {ssh && <input className="field mono" style={{ width: 90 }} type="number" min={1} max={65535}
-                aria-label="Remote Reach port" value={port} onChange={(e) => setPort(Number(e.target.value))} />}
+                aria-label={t.maintenance.remotePort} value={port} onChange={(e) => setPort(Number(e.target.value))} />}
               <Switch look="chip" on={ssh} onClick={() => setSsh(!ssh)}>SSH</Switch>
               <button type="button" className="btn sm white" disabled={!target.trim() || !hostToken.trim() || (ssh && (!Number.isInteger(port) || port < 1 || port > 65535))} onClick={addHost}>
                 <Plus size={13} />
-                Add host
+                {t.maintenance.add}
               </button>
             </div>
           </div>
@@ -1375,6 +1377,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
 }
 
 function WorktreesCleanup({ hit }: { hit: string | null }) {
+  const t = useT();
   const [confirm, setConfirm] = useState<WorktreeInfo>();
   const pname = useProjectName();
   const [list, setList] = useState<WorktreeInfo[]>();
@@ -1394,32 +1397,32 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
     api
       .pruneWorktree(w.project, w.path, force)
       .then(() => {
-        useApp.getState().toast({ text: `Removed worktree ${w.branch ?? w.path}` });
+        useApp.getState().toast({ text: t.maintenance.removed(w.branch ?? w.path) });
         load();
       })
       .catch((e) => useApp.getState().fail(e));
   };
 
   return (
-    <Group title="Worktree cleanup">
-      {confirm && <ConfirmDialog title="Discard changes and remove worktree?"
-        hint={confirm.path} action="Discard and remove" onClose={() => setConfirm(undefined)}
+    <Group title={t.maintenance.cleanup}>
+      {confirm && <ConfirmDialog title={t.maintenance.removeConfirm}
+        hint={confirm.path} action={t.maintenance.discard} onClose={() => setConfirm(undefined)}
         onConfirm={() => { setConfirm(undefined); prune(confirm, true); }}>
-        Local changes and untracked files will be deleted. The Git branch will remain.
+        {t.maintenance.warning}
       </ConfirmDialog>}
       <Card>
         <div className="setitem" data-setting="worktrees-cleanup" data-hit={hit === "worktrees-cleanup" ? "" : undefined}>
           <div className="row">
-            <span className="meta">Only Orpheus task worktrees are listed. Keep detached commits on a branch before removal.</span>
+            <span className="meta">{t.maintenance.worktreeHint}</span>
             <button type="button" className="btn sm ghost u-push" disabled={busy} onClick={load}>
               <RotateCw size={13} />
-              Refresh
+              {t.maintenance.refresh}
             </button>
           </div>
         </div>
         {list && list.length === 0 && (
           <div className="setitem">
-            <span className="meta">No task worktrees on disk.</span>
+            <span className="meta">{t.maintenance.empty}</span>
           </div>
         )}
         {list?.map((w) => {
@@ -1434,10 +1437,10 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
                     <span className="mono" style={{ fontWeight: 500 }}>{w.branch ?? "(detached)"}</span>
                     <span className="meta">{pname(w.project)}</span>
                     <span className="meta">{mb(w.size_bytes)}</span>
-                    {active && <span className="kbd">active</span>}
-                    {w.dirty && <span className="err" style={{ fontSize: 12 }}>uncommitted</span>}
-                    {unknown && <span className="err">Status unknown</span>}
-                    {(w.unmerged_commits ?? 0) > 0 && <span className="err" style={{ fontSize: 12 }}>{w.unmerged_commits} unmerged</span>}
+                    {active && <span className="kbd">{t.maintenance.active}</span>}
+                    {w.dirty && <span className="err" style={{ fontSize: 12 }}>{t.maintenance.uncommitted}</span>}
+                    {unknown && <span className="err">{t.maintenance.unknown}</span>}
+                    {(w.unmerged_commits ?? 0) > 0 && <span className="err" style={{ fontSize: 12 }}>{t.maintenance.unmerged(String(w.unmerged_commits))}</span>}
                   </div>
                   <div className="meta ell">{w.path}</div>
                 </div>
@@ -1449,7 +1452,7 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
                     onClick={() => blocked ? setConfirm(w) : prune(w)}
                   >
                     <Trash2 size={13} />
-                    {blocked ? "Force remove" : "Remove"}
+                    {blocked ? t.maintenance.force : t.settings.remove}
                   </button>
                 )}
               </div>
