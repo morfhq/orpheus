@@ -25,6 +25,28 @@ impl Hub {
         secrets::set_secret(&self.config.data_dir, name, value, description, scopes)
     }
 
+    pub fn save_scoped_secret(
+        &self,
+        name: &str,
+        value: &str,
+        description: &str,
+        scopes: Vec<String>,
+        replace: Option<&str>,
+    ) -> Result<SecretMeta> {
+        secrets::save_secret(
+            &self.config.data_dir,
+            name,
+            value,
+            description,
+            scopes,
+            replace,
+        )
+    }
+
+    pub fn delete_scoped_secret(&self, name: &str, id: &str) -> Result<()> {
+        secrets::delete_record(&self.config.data_dir, name, Some(id))
+    }
+
     pub fn delete_secret(&self, name: &str) -> Result<()> {
         secrets::delete_secret(&self.config.data_dir, name)
     }

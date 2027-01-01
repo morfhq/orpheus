@@ -9,11 +9,23 @@ use serde::{Deserialize, Serialize};
 use crate::now_ms;
 use crate::settings::write_private;
 
+#[cfg(test)]
+#[path = "../tests/support/credentials.rs"]
+mod credentials;
+
+// Keep the read / modify / persist sequence atomic across concurrent RPCs.
+static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 const FILE: &str = "secrets.json";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 struct StoredSecret {
+    // Older versions keyed by name and wrote a value. Keep those entries readable
+    // until the user replaces them. New entries use a random OS credential ID.
+    name: String,
+    hint: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     value: String,
     description: String,
     scopes: Vec<String>,
@@ -29,6 +41,8 @@ struct SecretVault {
 /// Safe public metadata returned to the UI and RPC clients. Never contains `value`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecretMeta {
+    pub id: String,
+    pub protected: bool,
     pub name: String,
     pub description: String,
     pub scopes: Vec<String>,
@@ -91,19 +105,72 @@ pub fn validate_name(raw: &str) -> Result<String> {
     Ok(name.to_string())
 }
 
+fn credential(id: &str) -> Result<keyring::Entry> {
+    #[cfg(test)]
+    credentials::install();
+    uuid::Uuid::parse_str(id).context("invalid credential identifier")?;
+    keyring::Entry::new("dev.orpheus.app.secrets", id).context("opening OS credential store")
+}
+
+impl StoredSecret {
+    fn name<'a>(&'a self, id: &'a str) -> &'a str {
+        if self.name.is_empty() { id } else { &self.name }
+    }
+
+    fn metadata(&self, id: &str) -> SecretMeta {
+        SecretMeta {
+            id: id.into(),
+            protected: !self.name.is_empty(),
+            name: self.name(id).into(),
+            scopes: self.scopes.clone(),
+            description: self.description.clone(),
+            updated_at: self.updated_at,
+            hint: if self.name.is_empty() {
+                mask_hint(&self.value)
+            } else {
+                self.hint.clone()
+            },
+        }
+    }
+
+    fn remove_credential(&self, id: &str) -> Result<()> {
+        if !self.name.is_empty() {
+            match credential(id)?.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => (),
+                Err(e) => return Err(e).context("deleting OS credential"),
+            }
+        }
+        Ok(())
+    }
+}
+
 pub fn list_secrets(data_dir: &Path) -> Result<Vec<SecretMeta>> {
-    let vault = load_vault(data_dir)?;
-    Ok(vault
+    let mut list: Vec<_> = load_vault(data_dir)?
         .entries
+        .iter()
+        .map(|(id, entry)| entry.metadata(id))
+        .collect();
+    list.sort_by(|a, b| (&a.name, &a.scopes).cmp(&(&b.name, &b.scopes)));
+    Ok(list)
+}
+
+fn normalize(mut scopes: Vec<String>) -> Vec<String> {
+    scopes = scopes
         .into_iter()
-        .map(|(name, s)| SecretMeta {
-            name,
-            description: s.description,
-            scopes: s.scopes,
-            updated_at: s.updated_at,
-            hint: mask_hint(&s.value),
-        })
-        .collect())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if scopes.iter().any(|s| s == "global") {
+        return Vec::new();
+    }
+    for scope in &mut scopes {
+        if !scope.starts_with("project:") && !scope.starts_with("mcp:") {
+            *scope = format!("project:{scope}");
+        }
+    }
+    scopes.sort();
+    scopes.dedup();
+    scopes
 }
 
 pub fn set_secret(
@@ -113,40 +180,90 @@ pub fn set_secret(
     description: &str,
     scopes: Vec<String>,
 ) -> Result<SecretMeta> {
+    save_secret(data_dir, name, value, description, scopes, None)
+}
+
+/// Replace only the exact record the user saw and confirmed. A stale dialog
+/// cannot overwrite a newer value or a secret in another project.
+pub fn save_secret(
+    data_dir: &Path,
+    name: &str,
+    value: &str,
+    description: &str,
+    scopes: Vec<String>,
+    replace: Option<&str>,
+) -> Result<SecretMeta> {
+    let _guard = WRITE.lock().unwrap();
     let name = validate_name(name)?;
     ensure!(!value.is_empty(), "Secret value cannot be empty");
+    let scopes = normalize(scopes);
     let mut vault = load_vault(data_dir)?;
-    let cleaned_scopes: Vec<String> = scopes
-        .into_iter()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
+    let existing = vault
+        .entries
+        .iter()
+        .find(|(id, s)| s.name(id) == name && normalize(s.scopes.clone()) == scopes)
+        .map(|(id, _)| id.as_str());
+    ensure!(
+        existing == replace,
+        "Secret already exists or changed. Refresh and confirm replacement."
+    );
+    let id = uuid::Uuid::new_v4().to_string();
     let entry = StoredSecret {
-        value: value.to_string(),
-        description: description.trim().to_string(),
-        scopes: cleaned_scopes.clone(),
+        name,
+        hint: mask_hint(value),
+        value: String::new(),
+        description: description.trim().to_owned(),
+        scopes,
         updated_at: now_ms(),
     };
-    let meta = SecretMeta {
-        name: name.clone(),
-        description: entry.description.clone(),
-        scopes: cleaned_scopes,
-        updated_at: entry.updated_at,
-        hint: mask_hint(&entry.value),
-    };
-    vault.entries.insert(name, entry);
-    save_vault(data_dir, &vault)?;
+    let meta = entry.metadata(&id);
+    let store = credential(&id)?;
+    store
+        .set_password(value)
+        .context("Unlock the OS credential store to save this secret")?;
+    let previous = replace.and_then(|key| vault.entries.remove_entry(key));
+    vault.entries.insert(id, entry);
+    if let Err(err) = save_vault(data_dir, &vault) {
+        let _ = store.delete_credential();
+        return Err(err);
+    }
+    if let Some((old, record)) = previous {
+        record
+            .remove_credential(&old)
+            .context("Saved new secret but could not remove old OS credential")?;
+    }
     Ok(meta)
 }
 
 pub fn delete_secret(data_dir: &Path, name: &str) -> Result<()> {
+    delete_record(data_dir, name, None)
+}
+
+pub fn delete_record(data_dir: &Path, name: &str, id: Option<&str>) -> Result<()> {
+    let _guard = WRITE.lock().unwrap();
     let name = validate_name(name)?;
     let mut vault = load_vault(data_dir)?;
+    let mut matches = vault
+        .entries
+        .iter()
+        .filter(|(k, s)| s.name(k) == name && id.is_none_or(|id| id == *k));
+    let key = matches
+        .next()
+        .context("Secret already changed or removed")?
+        .0
+        .clone();
     ensure!(
-        vault.entries.remove(&name).is_some(),
-        "Secret '{name}' was not found"
+        matches.next().is_none(),
+        "Choose the secret's project before deleting"
     );
-    save_vault(data_dir, &vault)
+    let old = vault.entries.remove(&key).unwrap();
+    save_vault(data_dir, &vault)?;
+    if let Err(error) = old.remove_credential(&key) {
+        vault.entries.insert(key, old);
+        save_vault(data_dir, &vault)?;
+        return Err(error);
+    }
+    Ok(())
 }
 
 fn scope_matches(scopes: &[String], project: Option<&str>, server: Option<&str>) -> bool {
@@ -166,13 +283,39 @@ pub fn resolve_map(
     project: Option<&str>,
     server: Option<&str>,
 ) -> Result<BTreeMap<String, String>> {
+    let _guard = WRITE.lock().unwrap();
+    // A project value shadows a global default. Server-specific values win last.
     let vault = load_vault(data_dir)?;
-    Ok(vault
-        .entries
+    let mut selected = BTreeMap::new();
+    for (id, entry) in &vault.entries {
+        if scope_matches(&entry.scopes, project, server) {
+            let priority = if scope_matches(&entry.scopes, None, None) {
+                0
+            } else if scope_matches(&entry.scopes, None, server) {
+                2
+            } else {
+                1
+            };
+            let name = entry.name(id);
+            let current = selected.entry(name).or_insert((priority, id, entry));
+            if priority > current.0 {
+                *current = (priority, id, entry);
+            }
+        }
+    }
+    selected
         .into_iter()
-        .filter(|(_, entry)| scope_matches(&entry.scopes, project, server))
-        .map(|(name, entry)| (name, entry.value))
-        .collect())
+        .map(|(name, (_, id, entry))| {
+            let value = if entry.name.is_empty() {
+                entry.value.clone()
+            } else {
+                credential(id)?
+                    .get_password()
+                    .with_context(|| format!("Unlock the OS credential store to access {name}"))?
+            };
+            Ok((name.into(), value))
+        })
+        .collect()
 }
 
 /// Replaces `{{secret:NAME}}` placeholders using `secrets`. Fails if any named secret is missing.
@@ -328,6 +471,45 @@ mod tests {
 
         delete_secret(dir.path(), "OPENAI_API_KEY").unwrap();
         assert!(list_secrets(dir.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn scoped_credentials_shadow_defaults_and_preserve_legacy_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join(FILE), r#"{"entries":{"KEY":{"value":"old"}}}"#).unwrap();
+        assert_eq!(resolve_map(root, Some("/a"), None).unwrap()["KEY"], "old");
+        let a = set_secret(root, "KEY", "alpha-private", "", vec!["/a".into()]).unwrap();
+        let b = set_secret(root, "KEY", "bravo-private", "", vec!["project:/b".into()]).unwrap();
+        assert!(a.protected && b.protected);
+        assert!(set_secret(root, "KEY", "replace", "", a.scopes.clone()).is_err());
+        assert!(save_secret(root, "KEY", "replace", "", a.scopes.clone(), Some(&b.id)).is_err());
+        assert!(delete_secret(root, "KEY").is_err());
+        assert_eq!(
+            resolve_map(root, Some("/a"), None).unwrap()["KEY"],
+            "alpha-private"
+        );
+        assert_eq!(
+            resolve_map(root, Some("/b"), None).unwrap()["KEY"],
+            "bravo-private"
+        );
+        save_secret(root, "KEY", "new-global", "", vec![], Some("KEY")).unwrap();
+        let raw = std::fs::read_to_string(root.join(FILE)).unwrap();
+        assert!(
+            !raw.contains("alpha-private")
+                && !raw.contains("new-global")
+                && !raw.contains("\"value\"")
+        );
+        delete_record(root, "KEY", Some(&a.id)).unwrap();
+        assert!(credential(&a.id).unwrap().get_password().is_err());
+        assert_eq!(
+            resolve_map(root, Some("/a"), None).unwrap()["KEY"],
+            "new-global"
+        );
+        assert_eq!(
+            resolve_map(root, Some("/b"), None).unwrap()["KEY"],
+            "bravo-private"
+        );
     }
 
     #[test]

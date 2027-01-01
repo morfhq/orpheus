@@ -440,6 +440,8 @@ export interface Settings {
 }
 
 export interface SecretMeta {
+  id?: string;
+  protected?: boolean;
   name: string;
   description: string;
   scopes: string[];
@@ -890,9 +892,9 @@ export const api = {
   bots: () => rpc<Bot[]>("list_bots"),
   messages: () => rpc<Message[]>("list_messages"),
   listSecrets: () => rpc<SecretMeta[]>("list_secrets"),
-  setSecret: (name: string, value: string, description = "", scopes: string[] = []) =>
-    rpc<SecretMeta>("set_secret", { name, value, description, scopes }),
-  deleteSecret: (name: string) => rpc<void>("delete_secret", { name }),
+  setSecret: (name: string, value: string, description = "", scopes: string[] = [], replace?: string) =>
+    rpc<SecretMeta>("save_scoped_secret", { name, value, description, scopes, replace }),
+  deleteSecret: (name: string, id: string) => rpc<void>("delete_scoped_secret", { name, id }),
   detectSecrets: (text: string, project?: string | null) =>
     rpc<SecretFinding[]>("detect_secrets", { text, project: project ?? null }),
   provideSecret: (id: string, name: string, value: string, description = "", notify = false) =>

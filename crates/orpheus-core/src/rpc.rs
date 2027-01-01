@@ -249,6 +249,16 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(())
         }
         "list_secrets" => reply(hub.list_secrets()?),
+        "save_scoped_secret" => reply(hub.save_scoped_secret(
+            &arg::<String>(p, "name")?,
+            &arg::<String>(p, "value")?,
+            &arg::<String>(p, "description")?,
+            arg(p, "scopes")?,
+            arg::<Option<String>>(p, "replace")?.as_deref(),
+        )?),
+        "delete_scoped_secret" => {
+            reply(hub.delete_scoped_secret(&arg::<String>(p, "name")?, &id()?)?)
+        }
         "set_secret" => reply(hub.set_secret(
             &arg::<String>(p, "name")?,
             &arg::<String>(p, "value")?,

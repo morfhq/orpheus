@@ -3,6 +3,16 @@ import type { Copy } from "./en";
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const pt: Copy = {
+  secrets: {
+    global: "Todos os projetos", legacy: "Arquivo privado antigo · substitua para mover ao cofre do sistema",
+    storage: "Novos valores usam o cofre do sistema operacional. Os antigos ficam no arquivo privado até a substituição.",
+    target: (where) => `Disponível para novas execuções em ${where}`,
+    replace: (name, where) => `Substituir ${name} em ${where}? O valor anterior será removido.`,
+    remove: (name, where) => `Excluir ${name} de ${where}?`,
+    changed: "Atualize o aplicativo e o serviço antes de alterar esta credencial.",
+    saved: (name, where) => `${name} salvo para novas execuções em ${where}`,
+    save: "Salvar segredo", provide: "Fornecer segredo", empty: "Nenhum segredo neste escopo.",
+  },
   execution: {
     execution: "Modo de execução",
     supervised: "Supervisionado",

@@ -3,15 +3,22 @@ import { useEffect, useState } from "react";
 import { api, type McpServerDef, type SecretMeta, type SkillDef } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { formatArgsLine, parseArgsLine } from "../store/settingsUtils";
+import { inScope, removeSecret, saveSecret } from "../lib/projectSecrets";
+import { useT } from "../i18n/useT";
 import { Switch } from "./ui";
 
-export function ToolsAndSecretsSettings({
+type ToolsProps = { scope?: string; hit: string | null };
+
+export function ToolsAndSecretsSettings(props: ToolsProps) {
+  // Draft credentials must never move when the destination changes.
+  return <ScopedTools key={props.scope || ""} {...props} />;
+}
+
+function ScopedTools({
   scope,
   hit,
-}: {
-  scope?: string;
-  hit: string | null;
-}) {
+}: ToolsProps) {
+  const copy = useT().secrets;
   const { fail, toast, apply, open } = useApp.getState();
   const [mcp, setMcp] = useState<McpServerDef[]>([]);
   const [skills, setSkills] = useState<SkillDef[]>([]);
@@ -45,7 +52,7 @@ export function ToolsAndSecretsSettings({
       ]);
       setMcp(m);
       setSkills(sk);
-      setSecrets(sec);
+      setSecrets(sec.filter(s => inScope(s, scope)));
     } catch (e) {
       fail(e);
     }
@@ -106,16 +113,12 @@ export function ToolsAndSecretsSettings({
   const addSecret = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.setSecret(
-        secretName,
-        secretValue,
-        secretDesc,
-        scope ? [`project:${scope}`] : [],
-      );
+      const saved = await saveSecret(secretName, secretValue, secretDesc, scope);
+      if (!saved) return;
       setSecretName("");
       setSecretValue("");
       setSecretDesc("");
-      toast({ text: "Secret saved privately" });
+      toast({ text: copy.saved(saved.name, scope || copy.global) });
       await reload();
     } catch (err) {
       fail(err);
@@ -376,17 +379,18 @@ export function ToolsAndSecretsSettings({
           {secrets.length === 0 && (
             <div className="setitem">
               <span className="meta">
-                No stored secrets. Secrets are kept privately (`0600`) outside backups and injected into matching launches or {"{{secret:NAME}}"} templates.
+                {copy.empty}
               </span>
             </div>
           )}
           {secrets.map((sec) => (
-            <div key={sec.name} className="setitem">
+            <div key={sec.id ?? sec.name} className="setitem">
               <div className="row" style={{ gap: 10 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="row" style={{ gap: 8 }}>
                     <span className="mono" style={{ fontWeight: 600 }}>{sec.name}</span>
                     <span className="kbd mono">{sec.hint}</span>
+                    {!sec.protected && <span className="meta">{copy.legacy}</span>}
                     {sec.scopes.length > 0 && <span className="meta ell">{sec.scopes.join(", ")}</span>}
                   </div>
                   {sec.description && <div className="meta">{sec.description}</div>}
@@ -396,8 +400,7 @@ export function ToolsAndSecretsSettings({
                   className="btn sm ghost"
                   aria-label={`Delete secret ${sec.name}`}
                   onClick={() =>
-                    void api
-                      .deleteSecret(sec.name)
+                    void removeSecret(sec)
                       .then(reload)
                       .catch((err) => fail(err))
                   }
@@ -408,6 +411,8 @@ export function ToolsAndSecretsSettings({
             </div>
           ))}
           <form className="setitem" onSubmit={(e) => void addSecret(e)} style={{ display: "grid", gap: 8 }}>
+            <strong style={{ overflowWrap: "anywhere" }}>{copy.target(scope || copy.global)}</strong>
+            <span className="meta">{copy.storage}</span>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <input
                 aria-label="Secret name"
@@ -436,7 +441,7 @@ export function ToolsAndSecretsSettings({
               />
               <button type="submit" className="btn sm white" disabled={!secretName.trim() || !secretValue}>
                 <Plus size={13} />
-                Save secret
+                {copy.save}
               </button>
             </div>
           </form>

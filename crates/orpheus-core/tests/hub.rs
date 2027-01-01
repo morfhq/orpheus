@@ -1,5 +1,8 @@
 //! End-to-end hub with fake agents (a script in place of claude).
 
+#[path = "support/credentials.rs"]
+mod credentials;
+
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -35,6 +38,7 @@ fn fixture() -> Fixture {
 
 /// `seed` writes into the data folder before the hub starts.
 fn fixture_with(seed: impl FnOnce(&std::path::Path)) -> Fixture {
+    credentials::install();
     let dir = tempfile::tempdir().unwrap();
     let root = canonical(dir.path()).unwrap();
     std::fs::create_dir_all(root.join("data")).unwrap();

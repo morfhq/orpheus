@@ -2,6 +2,16 @@
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const en = {
+  secrets: {
+    global: "All projects", legacy: "Legacy private file · replace to move to OS storage",
+    storage: "New values use the operating system credential store. Legacy values stay in the private file until replaced.",
+    target: (where: string) => `Available on future launches in ${where}`,
+    replace: (name: string, where: string) => `Replace ${name} in ${where}? The old value will be removed.`,
+    remove: (name: string, where: string) => `Delete ${name} from ${where}?`,
+    changed: "Refresh the app and daemon before editing this credential.",
+    saved: (name: string, where: string) => `Saved ${name} for future launches in ${where}`,
+    save: "Save secret", provide: "Provide secret", empty: "No stored secrets in this scope.",
+  },
   execution: {
     execution: "Execution mode",
     supervised: "Supervised",
@@ -439,7 +449,7 @@ export const en = {
     pages: {
       agents: { title: "Providers", hint: "Default models, accounts, launch commands, environment variables, and custom CLIs." },
       accounts: { title: "Accounts", hint: "CLI authentication and named provider account profiles." },
-      tools: { title: "MCP, Skills & Secrets", hint: "Manage MCP servers, reusable SKILL.md instructions, and encrypted-on-disk private secrets." },
+      tools: { title: "MCP, Skills & Secrets", hint: "Manage MCP servers, reusable SKILL.md instructions, and credentials in the operating system credential store." },
       reach: { title: "Orpheus Reach", hint: "Remote SSH/VPS hosts and authenticated daemon pairing." },
       templates: { title: "Templates", hint: "Texts to start tasks from, for one project or all of them." },
       saving: { title: "Token saving", hint: "For tasks started with “Save tokens”. The model and effort asked for a task still win; these come before the bot's." },

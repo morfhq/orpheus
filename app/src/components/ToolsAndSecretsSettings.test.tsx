@@ -52,7 +52,7 @@ it("renders, creates, and deletes MCP servers, skills, and masked secrets", asyn
     setInput('input[aria-label="Secret description"]', "Work key");
   });
 
-  listSecrets.mockResolvedValueOnce([
+  listSecrets.mockResolvedValueOnce([]).mockResolvedValueOnce([
     { name: "LINEAR_KEY", description: "Work key", scopes: [], updated_at: 1, hint: "sk-••••9999" },
   ]);
 
@@ -92,5 +92,27 @@ it("renders, creates, and deletes MCP servers, skills, and masked secrets", asyn
   listSecrets.mockRestore();
   saveMcp.mockRestore();
   setSecret.mockRestore();
+  vi.unstubAllGlobals();
+});
+
+it("clears unsubmitted values when switching from a project to all projects", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(api, "listMcp").mockResolvedValue([]);
+  vi.spyOn(api, "listSkills").mockResolvedValue([]);
+  vi.spyOn(api, "listSecrets").mockResolvedValue([]);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  await act(async () => root.render(<ToolsAndSecretsSettings scope="/repo" hit={null} />));
+  const field = () => el.querySelector<HTMLInputElement>('[aria-label="Secret value"]')!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), "temporary");
+    field().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(field().value).toBe("temporary");
+  await act(async () => root.render(<ToolsAndSecretsSettings hit={null} />));
+  expect(field().value).toBe("");
+  expect(el.textContent).toContain("All projects");
+  await act(() => root.unmount());
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

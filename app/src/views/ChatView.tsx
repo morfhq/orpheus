@@ -1,6 +1,7 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ChevronDown, ChevronRight, KeyRound, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { saveSecret } from "../lib/projectSecrets";
 import { extractSecret, quote, sensitive } from "../store/drafts";
 import { Dialog } from "../components/ui";
 import { useReferences } from "../components/References";
@@ -227,10 +228,10 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                       type="button"
                       className="btn sm"
                       onClick={() => {
-                        void api
-                          .setSecret(detected.suggestedName, detected.value, "Saved from chat draft", [`project:${agent.project}`])
+                        void saveSecret(detected.suggestedName, detected.value, "Saved from chat draft", agent.project)
                           .then((meta) => {
-                            editChat(id, (box) => ({ draft: box.draft.replace(detected.value, `{{secret:${meta.name}}}`) }));
+                            if (!meta) return;
+                            editChat(id, (box) => ({ draft: box.draft.replaceAll(detected.value, `{{secret:${meta.name}}}`) }));
                             toast({ text: `Saved ${meta.name} to Secrets and redacted draft` });
                           })
                           .catch((e) => fail(e));
@@ -281,7 +282,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                 className="btn sm ghost"
                 style={{ padding: "0 6px" }}
                 aria-label="Provide secret"
-                title="Save a project secret for future launches"
+                title={t.secrets.target(agent.project)}
                 onClick={() => setSecretModal(true)}
               >
                 <KeyRound size={15} />
@@ -355,14 +356,14 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               e.preventDefault();
               if (secBusy || !secName.trim() || !secVal) return;
               setSecBusy(true);
-              void api
-                .provideSecret(id, secName, secVal, secDesc, false)
+              void saveSecret(secName, secVal, secDesc, agent.project)
                 .then((meta) => {
+                  if (!meta) return;
                   setSecretModal(false);
                   setSecName("");
                   setSecVal("");
                   setSecDesc("");
-                  toast({ text: `Saved ${meta.name} for future launches in ${agent.project}` });
+                  toast({ text: t.secrets.saved(meta.name, agent.project) });
                 })
                 .catch((err) => fail(err))
                 .finally(() => setSecBusy(false));
@@ -372,7 +373,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               <strong>Provide secret privately</strong>
               <button type="button" className="btn sm ghost u-push" onClick={() => setSecretModal(false)}>Close</button>
             </div>
-            <p className="meta">Available to new launches in <strong>{agent.project}</strong>. Saving leaves the running process and pending questions unchanged.</p>
+            <p className="meta">{t.secrets.target(agent.project)}. {t.secrets.storage}</p>
             <input
               aria-label="Secret name"
               className="field mono"
