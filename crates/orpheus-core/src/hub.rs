@@ -34,6 +34,7 @@ mod auto_fix;
 mod automations;
 mod check;
 mod context;
+mod continuity;
 mod editor;
 mod editor_import;
 mod native;
@@ -622,6 +623,13 @@ impl Hub {
             tree.branch.is_some() || unmerged == 0,
             "Keep detached commits on a branch before removal"
         );
+        anyhow::ensure!(
+            !self
+                .agents()
+                .iter()
+                .any(|a| a.forked_from.is_some() && a.cwd == path),
+            "Archive forks sharing this worktree first"
+        );
         worktree::remove(Path::new(project), Path::new(path), force)
     }
 
@@ -895,7 +903,12 @@ impl Hub {
     /// The conversation of a Claude agent, or of one of its subagents, after
     /// what the client already has. An exited agent keeps it: it is read from
     /// the transcript.
-    pub fn chat(&self, id: &str, after: Option<Cursor>, subagent: Option<&str>) -> Result<Chat> {
+    fn provider_chat(
+        &self,
+        id: &str,
+        after: Option<Cursor>,
+        subagent: Option<&str>,
+    ) -> Result<Chat> {
         let a = self.agent(id)?;
         if a.native {
             return self.store.lock().unwrap().native_chat(id, after);
@@ -1230,6 +1243,8 @@ impl Hub {
         let has_prompt =
             !req.prompt.is_empty() && (kind != AgentKind::Shell || custom_def.is_some());
         let mut agent = Agent {
+            continuation: None,
+            forked_from: None,
             native: req.native
                 && matches!(kind, AgentKind::Codex | AgentKind::Claude)
                 && setup.is_none()
@@ -1492,6 +1507,7 @@ impl Hub {
             bail!("the folder {} no longer exists", agent.cwd);
         }
         let session = match agent.kind {
+            _ if agent.continuation.is_some() && agent.session_id.is_none() => None,
             AgentKind::Shell => None,
             _ => Some(
                 agent
@@ -1563,7 +1579,9 @@ impl Hub {
             .config
             .programs
             .configured(kind, cfg.command.as_deref());
+        let history = self.history_context(agent)?;
         let launch = Launch {
+            history: history.as_deref(),
             kind,
             agent_id: &id,
             prompt,
@@ -1853,6 +1871,13 @@ impl Hub {
         // Windows cannot delete the folder a process works in, so there the agent
         // stops first; `run_archive` has already refused a tree with changes.
         if remove_worktree && let Some(dir) = &agent.worktree {
+            anyhow::ensure!(
+                !self
+                    .agents()
+                    .iter()
+                    .any(|a| a.forked_from.is_some() && a.id != id && a.cwd == *dir),
+                "Archive forks sharing this worktree first"
+            );
             self.run_archive(&agent.project, Path::new(dir), force)?;
             if cfg!(windows) {
                 stop();

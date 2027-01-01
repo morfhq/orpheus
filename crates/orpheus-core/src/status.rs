@@ -118,6 +118,8 @@ mod tests {
     fn agent() -> Agent {
         Agent {
             native: false,
+            continuation: None,
+            forked_from: None,
             id: "a".into(),
             kind: AgentKind::Claude,
             bot: None,

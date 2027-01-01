@@ -1,6 +1,7 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ThreadActions, replay } from "../components/ThreadActions";
 import { TurnHistory } from "../components/TurnHistory";
 import { FileLinks } from "../components/FileLinks";
 import { Markdown } from "../components/Markdown";
@@ -145,7 +146,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               </div>
             )
           )}
-          <Items agentId={id} items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={working || agent.state === "needs_you"} onDiff={onDiff} onOpen={(sub, description) => setOpen({ sub, description })} />
+          <Items onReplay={(before,text,retry) => void replay(agent,before,text,retry)} agentId={id} items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={working || agent.state === "needs_you"} onDiff={onDiff} onOpen={(sub, description) => setOpen({ sub, description })} />
           {(working || starting) && (
             <div className="row" role="status">
               <span className="dot working" />
@@ -235,6 +236,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               <button className="btn sm ghost" style={{ padding: "0 6px" }} aria-label={t.newTask.attach} title={t.newTask.attach} onClick={() => void choose().catch((e) => fail(e))}>
                 <Paperclip size={15} />
               </button>
+              <ThreadActions agent={agent} />
               <TurnHistory agent={agent} />
               <VoiceButton
                 disabled={blocked || (exited && !canResume(agent))}
@@ -321,7 +323,8 @@ export function Scroll({ follow, children }: { follow: unknown[]; children: Reac
 
 type OpenSubagent = (sub: ChatSubagent, description: string) => void;
 
-export function Items({ agentId, items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
+export function Items({ onReplay, agentId, items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
+  onReplay?: (before: string, text: string, retry: boolean) => void;
   agentId?: string;
   items: Item[];
   subagents: ChatSubagent[];
@@ -353,7 +356,12 @@ export function Items({ agentId, items, subagents, cwd, live, onDiff, noDiff, on
       )}
       {groups.map((group) => {
         const [first] = group;
-        if (first.type === "user") return <div key={first.id} className="said">{first.text}</div>;
+        if (first.type === "user") return <div key={first.id} className="said">{first.text}
+          {onReplay && <div className="row">
+            <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, false)}>Edit from here</button>
+            <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, true)}>Retry</button>
+          </div>}
+        </div>;
         if (first.type === "agent") return <div key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} /></div>;
         return (
           <div key={first.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>

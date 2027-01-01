@@ -126,6 +126,13 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "pty_read" => reply(hub.terminal_output(&id()?, arg(p, "after")?)?),
         "pty_input" => reply(hub.input(&id()?, &arg::<String>(p, "data")?)?),
         "pty_resize" => reply(hub.resize(&id()?, arg(p, "cols")?, arg(p, "rows")?)?),
+        "continue_thread" => reply(hub.continue_thread(
+            &id()?,
+            arg(p, "fork")?,
+            arg(p, "before")?,
+            arg(p, "kind")?,
+            arg(p, "model")?,
+        )?),
         "turns" => reply(hub.turns(&id()?)?),
         "turn_diff" => reply(hub.turn_diff(&id()?, arg(p, "turn")?)?),
         "restore_turn" => reply(hub.restore_turn(&id()?, arg(p, "turn")?)?),

@@ -118,7 +118,8 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
   const t = useT();
   const all = useApp((s) => s.agents);
   const agents = Object.values(all).filter((a) => a.id !== currentId && hasChat(a.kind));
-  const [selectedId, setSelectedId] = useState<string>(() => agents[0]?.id ?? "");
+  const selectedId = useApp(s => s.sideThread);
+  const setSelectedId = (sideThread: string) => useApp.setState({sideThread});
   const target = agents.find((a) => a.id === selectedId) ?? agents[0];
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -165,7 +166,7 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
           </div>
           <div style={{ position: "relative", height: "calc(100% - 26px)" }}>
             <ChatView
-              key={target.id}
+              key={target.id + (target.continuation ?? "")}
               agent={target}
               now={Date.now()}
               covered={false}

@@ -118,6 +118,8 @@ export interface Check {
 }
 
 export interface Agent {
+  continuation?: string | null;
+  forked_from?: string | null;
   native?: boolean;
   check?: Check | null;
   /** Spent more than the settings warn about. */
@@ -655,6 +657,8 @@ export function editorClient(call: typeof rpc) {
 
 export interface Turn { id: number; prompt: string; created: number; complete: boolean }
 export const api = {
+  continueThread: (id: string, fork: boolean, before: string | null, kind: AgentKind, model: string | null) =>
+    rpc<Agent>("continue_thread", {id, fork, before, kind, model}),
   turns: (id: string) => rpc<Turn[]>("turns", { id }),
   turnDiff: (id: string, turn: number) => rpc<string>("turn_diff", { id, turn }),
   restoreTurn: (id: string, turn: number) => rpc<string>("restore_turn", { id, turn }),

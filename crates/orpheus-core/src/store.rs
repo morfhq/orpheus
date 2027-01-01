@@ -16,6 +16,7 @@ pub struct Store {
 }
 
 const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS continuations (id TEXT PRIMARY KEY, history TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, prompt TEXT NOT NULL,
     base TEXT NOT NULL, before_tree TEXT NOT NULL, after_tree TEXT, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS turns_agent ON turns(agent,id);

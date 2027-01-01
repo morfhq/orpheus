@@ -19,6 +19,7 @@ pub struct Launch<'a> {
     pub prompt: &'a str,
     /// A bot's identity and memory.
     pub system_prompt: Option<&'a str>,
+    pub history: Option<&'a str>,
     /// Ask for short answers.
     pub brief: bool,
     /// Claude: the `Explore` subagent runs on a cheap model.
@@ -225,6 +226,7 @@ const MESSAGING_GUIDE: &str = "\
 - See who is running: `orpheus ls`.";
 pub(crate) fn system_guide(l: &Launch<'_>) -> Option<String> {
     let parts: Vec<String> = [
+        l.history.map(String::from),
         l.system_prompt.map(|s| format!("{s}\n\n{MESSAGING_GUIDE}")),
         l.coordinator.then(|| COORDINATOR_GUIDE.to_string()),
         l.roster.filter(|_| l.coordinator).map(String::from),
@@ -829,6 +831,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let args = |kind, brief, system_prompt| {
             let launch = Launch {
+                history: None,
                 kind,
                 cheap_explore: false,
                 agent_id: "test",
@@ -869,6 +872,7 @@ mod tests {
                 cheap_explore: false,
                 agent_id: "test",
                 prompt: "",
+                history: None,
                 system_prompt: None,
                 brief: false,
                 coordinator,
@@ -982,6 +986,7 @@ mod new_provider_tests {
                 cheap_explore,
                 agent_id: "test",
                 prompt: "",
+                history: None,
                 system_prompt: None,
                 brief: false,
                 coordinator: false,
@@ -1015,6 +1020,7 @@ mod new_provider_tests {
             cheap_explore: false,
             agent_id: "agent-1",
             prompt: "fix it",
+            history: None,
             system_prompt: Some("You are a bot"),
             brief: false,
             coordinator: false,
@@ -1100,6 +1106,7 @@ mod new_provider_tests {
             cheap_explore: false,
             agent_id: "agent-2",
             prompt: "fix it",
+            history: None,
             system_prompt: None,
             brief: true,
             coordinator: true,

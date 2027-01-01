@@ -72,13 +72,27 @@ export function AgentView({ id, initialTab, quiet }: {
   // Part or all of the terminal is behind the panel.
   const covered = wide || (shown && narrow);
 
+  useEffect(() => {
+    const side = (event: Event) => {
+      const { from, to } = (event as CustomEvent).detail;
+      if (from !== id) return;
+      useApp.setState({ sideThread: to });
+      setTab("split");
+      setExpanded(false);
+      setDocked(true);
+      setFloated(true);
+    };
+    window.addEventListener("orpheus-side", side);
+    return () => window.removeEventListener("orpheus-side", side);
+  }, [id]);
+
   const [preferred, setPreferred] = useState(loadMode);
   // Set when there is no terminal left to show; it is not the user's choice.
   const [gone, setGone] = useState(false);
   const [forced, setForced] = useState(false);
   const chats = !!agent && hasChat(agent.kind);
   const stranded = !!agent && isStranded(agent, gone);
-  const mode: Mode = chats && (agent?.native || stranded || forced) ? "chat" : chats ? preferred : "terminal";
+  const mode: Mode = chats && (agent?.native || (agent?.continuation && !agent.session_id) || stranded || forced) ? "chat" : chats ? preferred : "terminal";
   // The web editor covers the chat and the terminal, which keep running under it.
   // Once opened it stays, so that coming back does not reload it.
   const [editing, setEditing] = useState(false);
@@ -287,7 +301,7 @@ export function AgentView({ id, initialTab, quiet }: {
           </div>
           {chat && (
             <ChatView
-              key={id}
+              key={id + (agent.continuation ?? "")}
               agent={agent}
               now={now}
               covered={covered || editing}

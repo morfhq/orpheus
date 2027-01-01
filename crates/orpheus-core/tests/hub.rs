@@ -2740,3 +2740,50 @@ fn turn_checkpoints_keep_the_real_index_and_refuse_shared_or_staged_restores() {
     assert!(f.hub.turn_diff(&other.id, turn).is_err());
     f.hub.shutdown();
 }
+
+#[test]
+fn conversation_forks_and_rewinds_keep_the_source_transcript_intact() {
+    use orpheus_core::agent::AgentKind;
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let path = f.dir.path().join("chat.jsonl");
+    let lines = [("u1", "hello"), ("u2", "again")]
+        .map(|(id, text)| {
+            json!({"type":"user","uuid":id,"message":{"role":"user","content":text}}).to_string()
+        })
+        .join("\n")
+        + "\n";
+    std::fs::write(&path, &lines).unwrap();
+    f.hub.handle_hook(
+        &a.id,
+        &HookEvent {
+            session_id: Some("original".into()),
+            transcript_path: Some(path.to_string_lossy().into()),
+            ..event("SessionStart")
+        },
+    );
+    let action = |fork| {
+        f.hub.continue_thread(
+            &a.id,
+            fork,
+            Some("u2".into()),
+            AgentKind::Codex,
+            Some("example".into()),
+        )
+    };
+    assert!(action(false).is_err());
+    let fork = action(true).unwrap();
+    assert_eq!(fork.forked_from.as_deref(), Some(a.id.as_str()));
+    assert_eq!(f.hub.chat(&fork.id, None, None).unwrap().entries.len(), 1);
+    assert_eq!(f.hub.chat(&a.id, None, None).unwrap().entries.len(), 2);
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    let switched = action(false).unwrap();
+    assert!(switched.session_id.is_none() && switched.bot.is_none());
+    assert_eq!(switched.kind, AgentKind::Codex);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), lines);
+    f.hub.shutdown();
+    let hub = Hub::start(test_config(&canonical(f.dir.path()).unwrap())).unwrap();
+    assert_eq!(hub.chat(&a.id, None, None).unwrap().entries.len(), 1);
+    hub.shutdown();
+}

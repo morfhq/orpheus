@@ -120,6 +120,10 @@ pub struct Agent {
     /// Structured provider session, without a terminal emulator.
     #[serde(default)]
     pub native: bool,
+    #[serde(default)]
+    pub continuation: Option<String>,
+    #[serde(default)]
+    pub forked_from: Option<String>,
     pub id: String,
     pub kind: AgentKind,
     pub bot: Option<String>,

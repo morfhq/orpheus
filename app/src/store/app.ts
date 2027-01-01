@@ -29,6 +29,7 @@ type Tab = "diff" | "pr";
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
+  sideThread?: string;
   loaded: boolean;
   projects: string[];
   bots: Bot[];
