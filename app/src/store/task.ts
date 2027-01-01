@@ -1,5 +1,5 @@
 // Rules of the new task dialog, without React so they can be tested.
-import type { Branches, IssueRef, Template } from "../lib/ipc";
+import type { Settings, Branches, IssueRef, Template } from "../lib/ipc";
 import { EFFORTS, slugify } from "./board";
 
 export type Mode = "one" | "race" | "coordinate";
@@ -30,12 +30,13 @@ function stored(text: string | null): Record<string, unknown> {
 }
 
 /** A project's choices, with the defaults in place of anything unusable or of a deleted bot. */
-export function parseChoices(text: string | null, project: string, fallback: string, bots: string[]): Choices {
+export function parseChoices(text: string | null, project: string, fallback: string, bots: string[], customIds: string[] = [], disabled: string[] = []): Choices {
   const all = stored(text);
   const value = record(Object.hasOwn(all, project) ? all[project] : undefined);
   const who =
     typeof value.who === "string" &&
-    (AGENTS.includes(value.who) || value.who.startsWith("custom:") || bots.some((b) => value.who === `bot:${b}`))
+    !disabled.includes(value.who) &&
+    (AGENTS.includes(value.who) || customIds.some(id => value.who === `custom:${id}`) || bots.some((b) => value.who === `bot:${b}`))
       ? value.who
       : undefined;
   return {
@@ -57,14 +58,37 @@ export function withChoices(text: string | null, project: string, change: Partia
 
 const KEY = "task_choices";
 
-export function loadChoices(project: string, fallback: string, bots: string[]): Choices {
+export function loadChoices(project: string, fallback: string, bots: string[], customIds: string[] = [], disabled: string[] = []): Choices {
   let text: string | null = null;
   try {
     text = localStorage.getItem(KEY);
   } catch {
     // No storage: the defaults.
   }
-  return parseChoices(text, project, fallback, bots);
+  return parseChoices(text, project, fallback, bots, customIds, disabled);
+}
+
+export function forgetProvider(id: string) {
+  try {
+    const all = stored(localStorage.getItem(KEY));
+    for (const project of Object.keys(all)) {
+      const row = record(all[project]);
+      if (row.who === `custom:${id}`) {
+        delete row.who;
+        delete row.model;
+        delete row.effort;
+      }
+    }
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch { /* Storage is optional. */ }
+}
+
+export function taskDefault(settings: Settings, custom: { id: string }[]) {
+  const enabled = (key: string) => settings.providers?.[key]?.enabled !== false;
+  const id = settings.default_custom_agent;
+  if (id && custom.some(c => c.id === id) && enabled(id)) return `custom:${id}`;
+  if (enabled(settings.default_agent)) return settings.default_agent;
+  return AGENTS.find(enabled) ?? "shell";
 }
 
 export function saveChoices(project: string, change: Partial<Choices>): void {

@@ -87,7 +87,9 @@ describe("templates", () => {
 
   it("preserves custom provider choices and models", () => {
     const saved = withChoices(null, "/repo", { who: "custom:openrouter", model: "xai/grok-4" });
-    const parsed = parseChoices(saved, "/repo", "claude", []);
+    const removed = parseChoices(saved, "/repo", "claude", []);
+    expect([removed.who, removed.model]).toEqual(["claude", ""]);
+    const parsed = parseChoices(saved, "/repo", "claude", [], ["openrouter"]);
     expect(parsed.who).toBe("custom:openrouter");
     expect(parsed.model).toBe("xai/grok-4");
   });

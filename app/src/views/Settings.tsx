@@ -1,3 +1,4 @@
+import { taskDefault } from "../store/task";
 import { exportPreferences, restorePreferences } from "../store/backup";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, Laptop, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, Upload, UserRound, Wrench, X } from "lucide-react";
@@ -301,18 +302,19 @@ export function SettingsView() {
 type Ctx = { settings: Settings; save: Save; hit: string | null };
 
 function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
+  const customAgents = useApp((s) => s.customAgents);
   const t = useT();
   const s = t.settings;
   const ctx = { settings, save, hit };
   const savingSave = (change: Partial<Settings["saving"]>) => save({ saving: { ...settings.saving, ...change } });
   switch (page) {
     case "agents": {
-      const defWho = settings.default_custom_agent ? `custom:${settings.default_custom_agent}` : settings.default_agent;
+      const defWho = taskDefault(settings, customAgents);
       const defFamily = settings.default_agent === "shell" ? "claude" : settings.default_agent;
-      const defModel = settings.default_custom_agent
+      const defModel = defWho.startsWith("custom:")
         ? (settings.custom_default_model ?? "")
         : (settings[defFamily]?.model ?? "");
-      const defEffort = settings.default_custom_agent ? "" : (settings[defFamily]?.effort ?? "");
+      const defEffort = defWho.startsWith("custom:") ? "" : (settings[defFamily]?.effort ?? "");
       return (
         <>
           <Card>
@@ -323,6 +325,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               desc="Chosen automatically when you start a new task — pick any built-in model, custom provider, or terminal."
             >
               <UnifiedPicker
+                allowBots={false} allowCustom
                 label="Default model & provider"
                 who={defWho}
                 model={defModel}

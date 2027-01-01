@@ -1,3 +1,4 @@
+import { forgetProvider } from "../store/task";
 import { Bot, LogIn, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type AccountProfile, type AgentKind, type CustomAgentDef, type ProviderConfig, type Settings, type Tool } from "../lib/ipc";
@@ -158,6 +159,7 @@ export function ProvidersSettings({
   const deleteCustom = async (id: string) => {
     try {
       await api.deleteCustomAgent(id);
+      forgetProvider(id);
       await reloadCustomAgents();
       setSelected("codex");
       toast({ text: `Removed ${id}` });

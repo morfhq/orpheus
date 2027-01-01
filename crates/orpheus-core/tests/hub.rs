@@ -2337,3 +2337,20 @@ fn disabled_providers_cannot_launch_even_when_requested_directly() {
     }).is_err());
     assert!(f.hub.agents().is_empty());
 }
+
+#[test]
+fn custom_definitions_stay_in_the_configured_home_and_deletion_clears_defaults() {
+    let f = fixture();
+    let def = f.hub.save_custom_agent(orpheus_core::custom_agents::CustomAgentDef {
+        id: "local".into(), name: "Local".into(), command: "local".into(), ..Default::default()
+    }).unwrap();
+    assert!(f.dir.path().join("agents/local.toml").exists());
+    let mut settings = f.hub.settings();
+    settings.default_custom_agent = Some(def.id.clone());
+    settings.custom_default_model = Some("model".into());
+    f.hub.save_settings(settings).unwrap();
+    f.hub.delete_custom_agent(&def.id).unwrap();
+    assert!(f.hub.list_custom_agents().is_empty());
+    assert!(f.hub.settings().default_custom_agent.is_none());
+    assert!(f.hub.settings().custom_default_model.is_none());
+}

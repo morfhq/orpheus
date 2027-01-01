@@ -1,3 +1,4 @@
+import { taskDefault } from "../store/task";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
@@ -70,10 +71,12 @@ export function NewTask() {
   const [asked] = useState(() => useApp.getState().newTaskBot);
   useEffect(() => useApp.setState({ newTaskBot: null }), []);
   const recall = (p: string): Choices => {
-    const { settings, bots } = useApp.getState();
-    const fallbackWho = settings.default_custom_agent ? `custom:${settings.default_custom_agent}` : settings.default_agent;
-    const last = loadChoices(p, fallbackWho, bots.map((b) => b.name));
-    if (!last.model && settings.default_custom_agent && last.who === fallbackWho && settings.custom_default_model) {
+    const { settings, bots, customAgents } = useApp.getState();
+    const fallbackWho = taskDefault(settings, customAgents);
+    const enabled = (id: string) => settings.providers?.[id]?.enabled !== false;
+    const last = loadChoices(p, fallbackWho, bots.filter(b => enabled(b.agent)).map(b => b.name),
+      customAgents.filter(c => enabled(c.id)).map(c => c.id), Object.keys(settings.providers ?? {}).filter(k => !enabled(k)));
+    if (!last.model && fallbackWho.startsWith("custom:") && last.who === fallbackWho && settings.custom_default_model) {
       last.model = settings.custom_default_model;
     }
     return asked ? { ...last, who: `bot:${asked}`, model: "", effort: "", mode: "coordinate" } : last;

@@ -479,9 +479,7 @@ impl Hub {
     }
 
     fn custom_agents_dir(&self) -> PathBuf {
-        crate::ai_info::Homes::from_env()
-            .user
-            .join(".orpheus/agents")
+        self.config.bots_dir.with_file_name("agents")
     }
 
     pub fn list_custom_agents(&self) -> Vec<crate::custom_agents::CustomAgentDef> {
@@ -495,8 +493,15 @@ impl Hub {
         crate::custom_agents::save(&self.custom_agents_dir(), def)
     }
 
-    pub fn delete_custom_agent(&self, id: &str) -> Result<()> {
-        crate::custom_agents::delete(&self.custom_agents_dir(), id)
+    pub fn delete_custom_agent(self: &Arc<Self>, id: &str) -> Result<()> {
+        crate::custom_agents::delete(&self.custom_agents_dir(), id)?;
+        let mut settings = self.settings();
+        if settings.default_custom_agent.as_deref() == Some(id) {
+            settings.default_custom_agent = None;
+            settings.custom_default_model = None;
+            self.save_settings(settings)?;
+        }
+        Ok(())
     }
 
     pub fn list_worktrees(&self) -> Result<Vec<WorktreeInfo>> {

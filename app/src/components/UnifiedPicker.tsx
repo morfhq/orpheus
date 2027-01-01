@@ -42,6 +42,7 @@ export interface UnifiedPickerProps {
   fallbackEffort?: string | null;
   allowShell?: boolean;
   allowBots?: boolean;
+  allowCustom?: boolean;
   lockWho?: boolean;
   saving?: { on: boolean; toggle: () => void; brief: boolean };
   onChange: (next: { who: string; model: string; effort: string }) => void;
@@ -69,7 +70,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
 
   const customDef = who.startsWith("custom:") ? customAgents.find((c) => c.id === who.slice(7)) : undefined;
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
-  const kind: AgentKind = bot?.agent ?? (customDef ? "shell" : (who as AgentKind));
+  const kind: AgentKind = bot?.agent ?? (PROVIDERS.some(p => p === who) ? who as AgentKind : "shell");
   const family: Family = kind === "shell" ? "claude" : kind;
   const catalog = catalogs[family];
 
@@ -127,6 +128,7 @@ function UnifiedPanel({
   fallbackEffort,
   allowShell = true,
   allowBots = true,
+  allowCustom = allowBots,
   lockWho = false,
   saving,
   bots,
@@ -299,8 +301,8 @@ function UnifiedPanel({
               </button>
             );
           })}
-        {allowBots && customAgents.length > 0 && <hr className="upick-sep" />}
-        {allowBots &&
+        {allowCustom && customAgents.length > 0 && <hr className="upick-sep" />}
+        {allowCustom &&
           customAgents.map((c) => {
             const id: RailTab = `custom:${c.id}`;
             return (

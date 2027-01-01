@@ -1,3 +1,4 @@
+import { taskDefault } from "../store/task";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowUp, FlaskConical, FolderOpen, GitBranch, GitCompareArrows, Paperclip, Settings, Sparkles } from "lucide-react";
@@ -36,10 +37,12 @@ export function Welcome() {
   }, [project, projects]);
 
   const recall = (p: string) => {
-    const { settings, bots } = useApp.getState();
-    const fallbackWho = settings.default_custom_agent ? `custom:${settings.default_custom_agent}` : settings.default_agent;
-    const loaded = loadChoices(p, fallbackWho, bots.map((b) => b.name));
-    if (!loaded.model && settings.default_custom_agent && loaded.who === fallbackWho && settings.custom_default_model) {
+    const { settings, bots, customAgents } = useApp.getState();
+    const fallbackWho = taskDefault(settings, customAgents);
+    const enabled = (id: string) => settings.providers?.[id]?.enabled !== false;
+    const loaded = loadChoices(p, fallbackWho, bots.filter(b => enabled(b.agent)).map(b => b.name),
+      customAgents.filter(c => enabled(c.id)).map(c => c.id), Object.keys(settings.providers ?? {}).filter(k => !enabled(k)));
+    if (!loaded.model && fallbackWho.startsWith("custom:") && loaded.who === fallbackWho && settings.custom_default_model) {
       loaded.model = settings.custom_default_model;
     }
     return loaded;
