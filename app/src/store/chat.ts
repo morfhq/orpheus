@@ -6,7 +6,7 @@ import type { Agent, AgentKind, ChatEntry } from "../lib/ipc";
 import { insertPaths } from "./board";
 
 /** The kinds whose conversation the daemon can read and resume. */
-export const hasChat = (kind: AgentKind) => kind === "claude" || kind === "opencode" || kind === "antigravity";
+export const hasChat = (kind: AgentKind) => kind === "claude" || kind === "codex" || kind === "opencode" || kind === "antigravity";
 
 /**
  * No terminal left (`gone`), only the conversation: it is found by its
@@ -118,13 +118,13 @@ export type Mode = "chat" | "terminal";
 
 const KEY = "agent-mode";
 
-export const parseMode = (stored: string | null): Mode => (stored === "chat" ? "chat" : "terminal");
+export const parseMode = (stored: string | null): Mode => (stored === "terminal" ? "terminal" : "chat");
 
 export function loadMode(): Mode {
   try {
     return parseMode(localStorage.getItem(KEY));
   } catch {
-    return "terminal";
+    return "chat";
   }
 }
 

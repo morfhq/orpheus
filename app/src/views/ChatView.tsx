@@ -2,9 +2,12 @@ import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "../components/Markdown";
+import { ModeSelector, type PermissionMode } from "../components/ModeSelector";
 import { AgentQuestion } from "../components/QuestionActions";
 import { useSlashMenu } from "../components/SlashMenu";
 import { Filo } from "../components/Sprite";
+import { UnifiedPicker } from "../components/UnifiedPicker";
+import { VoiceButton } from "../components/VoiceButton";
 import { type Agent, api, type ChatSubagent } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -226,20 +229,60 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               {...slash.field}
               onPaste={(e) => void takePastedImages(e, attach)}
             />
-            <div className="row">
+            <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
               <button className="btn sm ghost" style={{ padding: "0 6px" }} aria-label={t.newTask.attach} title={t.newTask.attach} onClick={() => void choose().catch((e) => fail(e))}>
                 <Paperclip size={15} />
               </button>
-              <span className="meta ell">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
-              <span className="u-push"/>
-              {working && (
-                <button className="btn sm" onClick={stop}>
-                  <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
-                </button>
+              <VoiceButton
+                disabled={blocked || (exited && !canResume(agent))}
+                onText={(spoken) => editChat(id, (box) => ({ draft: box.draft ? `${box.draft.trimEnd()} ${spoken}` : spoken }))}
+              />
+              {agent.kind !== "shell" && (
+                <ModeSelector
+                  value={agent.permission_mode}
+                  onPick={(permission_mode: PermissionMode) => {
+                    api
+                      .updateAgentConfig(id, {
+                        model: agent.model,
+                        effort: agent.effort,
+                        permission_mode,
+                      })
+                      .then((updated) => useApp.getState().apply({ type: "agent", agent: updated }))
+                      .catch((e) => fail(e));
+                  }}
+                />
               )}
-              <button className="btn sm white" disabled={!message || disabled || sending || !chat.loaded} onClick={send}>
-                {working ? t.chat.queue : t.chat.send}<span className="kbd">Enter</span>
-              </button>
+              <span className="meta ell">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
+              <span className="u-push row" style={{ gap: 6 }}>
+                {agent.kind !== "shell" && (
+                  <UnifiedPicker
+                    lockWho
+                    allowShell={false}
+                    allowBots={false}
+                    who={agent.bot ? `bot:${agent.bot}` : agent.kind}
+                    model={agent.model ?? ""}
+                    effort={agent.effort ?? ""}
+                    onChange={(next) => {
+                      api
+                        .updateAgentConfig(id, {
+                          model: next.model || null,
+                          effort: next.effort || null,
+                          permission_mode: agent.permission_mode ?? null,
+                        })
+                        .then((updated) => useApp.getState().apply({ type: "agent", agent: updated }))
+                        .catch((e) => fail(e));
+                    }}
+                  />
+                )}
+                {working && (
+                  <button className="btn sm" onClick={stop}>
+                    <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
+                  </button>
+                )}
+                <button className="btn sm white" disabled={!message || disabled || sending || !chat.loaded} onClick={send}>
+                  {working ? t.chat.queue : t.chat.send}<span className="kbd">Enter</span>
+                </button>
+              </span>
             </div>
           </div>
         </div>

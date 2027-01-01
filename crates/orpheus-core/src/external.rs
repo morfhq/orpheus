@@ -11,6 +11,8 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agent::AgentKind;
+use crate::ai_info::Homes;
 use crate::chat::{self, Head};
 use crate::platform;
 
@@ -18,10 +20,16 @@ use crate::platform;
 const RECENT_MS: u64 = 7 * 24 * 60 * 60 * 1000;
 const MAX_RECENT: usize = 50;
 
+fn default_claude() -> AgentKind {
+    AgentKind::Claude
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Session {
-    /// Claude Code's session id.
+    /// Provider session id.
     pub id: String,
+    #[serde(default = "default_claude")]
+    pub kind: AgentKind,
     pub cwd: String,
     /// Empty when nothing was said yet.
     pub title: String,
@@ -49,6 +57,8 @@ struct Running {
 pub struct Finder {
     /// Claude Code's configuration folder.
     home: PathBuf,
+    codex_home: Option<PathBuf>,
+    antigravity_home: Option<PathBuf>,
     /// The start of each transcript already read, with its length then.
     heads: HashMap<String, (u64, Head)>,
 }
@@ -62,6 +72,17 @@ impl Finder {
     pub fn new(home: PathBuf) -> Self {
         Finder {
             home,
+            codex_home: None,
+            antigravity_home: None,
+            heads: HashMap::new(),
+        }
+    }
+
+    pub fn from_homes(claude_home: PathBuf, homes: &Homes) -> Self {
+        Finder {
+            home: claude_home,
+            codex_home: Some(homes.codex.clone()),
+            antigravity_home: Some(homes.antigravity.clone()),
             heads: HashMap::new(),
         }
     }
@@ -124,6 +145,7 @@ impl Finder {
                 started,
                 Session {
                     id: r.id,
+                    kind: AgentKind::Claude,
                     cwd: cwd.to_string(),
                     title,
                     open: true,
@@ -175,7 +197,7 @@ impl Finder {
             }
         }
         files.sort_by_key(|f| std::cmp::Reverse(f.0));
-        files
+        let mut results: Vec<Session> = files
             .into_iter()
             .filter_map(|(changed, id, path)| {
                 let head = self.head(&id, &path)?;
@@ -185,6 +207,7 @@ impl Finder {
                     || ours.iter().any(|dir| Path::new(&head.cwd).starts_with(dir));
                 (!skip).then_some(Session {
                     id,
+                    kind: AgentKind::Claude,
                     cwd: head.cwd,
                     title: head.title,
                     open: false,
@@ -193,7 +216,17 @@ impl Finder {
                 })
             })
             .take(MAX_RECENT)
-            .collect()
+            .collect();
+
+        if let Some(codex_home) = self.codex_home.clone() {
+            results.extend(recent_codex(&codex_home, own, ours, now));
+        }
+        if let Some(ag_home) = self.antigravity_home.clone() {
+            results.extend(recent_antigravity(&ag_home, own, ours, now));
+        }
+        results.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
+        results.truncate(MAX_RECENT);
+        results
     }
 
     /// The transcript of a session, if it has one yet.
@@ -212,9 +245,27 @@ impl Finder {
             return Some(usual);
         }
         // The folder's name is lossy and long ones are cut.
-        folders(&projects)
+        if let Some(found) = folders(&projects)
             .map(|dir| dir.join(&file))
             .find(|path| path.is_file())
+        {
+            return Some(found);
+        }
+        if let Some(codex) = &self.codex_home
+            && let Some(found) = chat::codex_transcript(codex, id)
+        {
+            return Some(found);
+        }
+        if let Some(ag) = &self.antigravity_home {
+            let candidate = ag
+                .join("brain")
+                .join(id)
+                .join(".system_generated/logs/transcript.jsonl");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
     }
 
     /// Read once: again only while there is no message yet and the file grows.
@@ -261,6 +312,171 @@ fn useful_name(name: &str, cwd: &str) -> bool {
         .and_then(|rest| rest.strip_prefix('-'))
         .is_some_and(|hex| !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit()));
     !name.trim().is_empty() && !placeholder
+}
+
+fn recent_codex(codex_home: &Path, own: &Own, ours: &[PathBuf], now: u64) -> Vec<Session> {
+    use std::io::{BufRead, BufReader};
+    let mut stack = vec![codex_home.join("sessions")];
+    let mut out = Vec::new();
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|e| e != "jsonl") {
+                continue;
+            }
+            let changed = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |d| d.as_millis() as u64);
+            if now.saturating_sub(changed) > RECENT_MS {
+                continue;
+            }
+            let Ok(file) = fs::File::open(&path) else {
+                continue;
+            };
+            let mut id = String::new();
+            let mut cwd = String::new();
+            let mut title = String::new();
+            for line in BufReader::new(file).lines().take(80).map_while(Result::ok) {
+                let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                    continue;
+                };
+                if v["type"] == "session_meta" {
+                    if let Some(sid) = v["payload"]["id"].as_str() {
+                        id = sid.to_string();
+                    }
+                    if let Some(c) = v["payload"]["cwd"].as_str() {
+                        cwd = c.to_string();
+                    }
+                } else if v["type"] == "response_item"
+                    && v["payload"]["type"] == "message"
+                    && v["payload"]["role"] == "user"
+                    && title.is_empty()
+                    && let Some(arr) = v["payload"]["content"].as_array()
+                {
+                    let text: String = arr
+                        .iter()
+                        .filter(|b| b["type"] == "input_text")
+                        .filter_map(|b| b["text"].as_str())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let t = text.trim();
+                    if !t.is_empty()
+                        && !t.starts_with("<environment_context>")
+                        && !t.starts_with("<permissions instructions>")
+                    {
+                        title = t.lines().next().unwrap_or(t).chars().take(80).collect();
+                    }
+                }
+                if !id.is_empty() && !cwd.is_empty() && !title.is_empty() {
+                    break;
+                }
+            }
+            if !valid_id(&id)
+                || own.ids.contains(&id)
+                || cwd.is_empty()
+                || title.is_empty()
+                || ours.iter().any(|d| Path::new(&cwd).starts_with(d))
+            {
+                continue;
+            }
+            out.push(Session {
+                id,
+                kind: AgentKind::Codex,
+                cwd,
+                title,
+                open: false,
+                busy: false,
+                updated_at: changed,
+            });
+        }
+    }
+    out
+}
+
+fn recent_antigravity(ag_home: &Path, own: &Own, ours: &[PathBuf], now: u64) -> Vec<Session> {
+    use std::io::{BufRead, BufReader};
+    let mut out = Vec::new();
+    for dir in folders(&ag_home.join("brain")) {
+        let Some(id) = dir.file_name().and_then(|n| n.to_str()).map(String::from) else {
+            continue;
+        };
+        if !valid_id(&id) || own.ids.contains(&id) {
+            continue;
+        }
+        let transcript = dir.join(".system_generated/logs/transcript.jsonl");
+        let Ok(meta) = fs::metadata(&transcript) else {
+            continue;
+        };
+        let changed = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis() as u64);
+        if now.saturating_sub(changed) > RECENT_MS {
+            continue;
+        }
+        let Ok(file) = fs::File::open(&transcript) else {
+            continue;
+        };
+        let mut cwd = String::new();
+        let mut title = String::new();
+        for line in BufReader::new(file).lines().take(40).map_while(Result::ok) {
+            let Ok(v) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if v["type"] == "USER_INPUT" && title.is_empty() {
+                let raw = v["content"].as_str().unwrap_or_default();
+                let extracted = if let Some(s) = raw.find("<USER_REQUEST>") {
+                    let rest = &raw[s + "<USER_REQUEST>".len()..];
+                    rest.find("</USER_REQUEST>").map_or(rest, |e| &rest[..e])
+                } else {
+                    raw
+                };
+                title = extracted
+                    .trim()
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .chars()
+                    .take(80)
+                    .collect();
+            }
+            if cwd.is_empty()
+                && let Some(ws) = v["workspace"].as_str().or_else(|| v["cwd"].as_str())
+            {
+                cwd = ws.to_string();
+            }
+            if !title.is_empty() && !cwd.is_empty() {
+                break;
+            }
+        }
+        if title.is_empty()
+            || cwd.is_empty()
+            || ours.iter().any(|d| Path::new(&cwd).starts_with(d))
+        {
+            continue;
+        }
+        out.push(Session {
+            id,
+            kind: AgentKind::Antigravity,
+            cwd,
+            title,
+            open: false,
+            busy: false,
+            updated_at: changed,
+        });
+    }
+    out
 }
 
 #[cfg(test)]

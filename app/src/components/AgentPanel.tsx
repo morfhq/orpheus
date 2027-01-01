@@ -9,7 +9,11 @@ import { DEFAULT_PREFS, loadPrefs, type PanelTab, savePrefs, widthKey } from "..
 import { DiffView } from "./DiffView";
 import { Divider } from "./Divider";
 import { InfoView } from "./InfoView";
+import { PreviewPane } from "./PreviewPane";
 import { PrView } from "./PrView";
+import { AgentIcon } from "./AgentIcon";
+import { ChatView } from "../views/ChatView";
+import { useRef } from "react";
 
 export const Changes = ({ agent }: { agent: Agent }) =>
   agent.added > 0 || agent.removed > 0 ? (
@@ -97,10 +101,83 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
         ) : tab === "pr" ? (
           // Loads again once a pull request has just been opened.
           <PrView key={prUrl} agent={agent} onOpen={onPropose} />
+        ) : tab === "preview" ? (
+          <PreviewPane />
+        ) : tab === "split" ? (
+          <SplitAgentPane currentId={agent.id} />
         ) : (
           <InfoView agent={agent} />
         )}
       </aside>
     </>
+  );
+}
+
+function SplitAgentPane({ currentId }: { currentId: string }) {
+  const agents = useApp((s) => Object.values(s.agents).filter((a) => a.id !== currentId));
+  const [selectedId, setSelectedId] = useState<string>(() => agents[0]?.id ?? "");
+  const target = useApp((s) => s.agents[selectedId]) ?? agents[0];
+  const field = useRef<HTMLTextAreaElement>(null);
+
+  if (agents.length === 0) {
+    return (
+      <div className="empty" style={{ margin: 16 }}>
+        <span>No other tasks to show side-by-side yet.</span>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <div className="row" style={{ padding: "8px 12px", gap: 8, borderBottom: "1px solid var(--line)" }}>
+        <span className="meta">Split task:</span>
+        <select
+          aria-label="Choose task for split pane"
+          className="field"
+          style={{ flex: 1, height: 28, fontSize: 12 }}
+          value={target?.id ?? ""}
+          onChange={(e) => setSelectedId(e.target.value)}
+        >
+          {agents.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.title || a.id} ({a.bot ?? a.kind})
+            </option>
+          ))}
+        </select>
+        {target && (
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={() => useApp.getState().open({ name: "agent", id: target.id })}
+          >
+            Focus
+          </button>
+        )}
+      </div>
+      {target && (
+        <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
+          <div className="row" style={{ padding: "4px 12px", gap: 6, borderBottom: "1px solid var(--line)", background: "var(--bg)" }}>
+            <AgentIcon kind={target.kind} size={13} />
+            <span className="meta ell">{target.branch || target.cwd}</span>
+          </div>
+          <div style={{ position: "relative", height: "calc(100% - 26px)" }}>
+            <ChatView
+              key={target.id}
+              agent={target}
+              now={Date.now()}
+              covered={false}
+              autoFocus={false}
+              drops={false}
+              keys={false}
+              field={field}
+              footer={null}
+              screen={() => ""}
+              onTerminal={() => useApp.getState().open({ name: "agent", id: target.id })}
+              onDiff={() => useApp.getState().open({ name: "agent", id: target.id, tab: "diff" })}
+            />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import type { Agent } from "../lib/ipc";
 
-export type PanelTab = "info" | "diff" | "pr";
+export type PanelTab = "info" | "diff" | "pr" | "preview" | "split";
 
 /** Below this window width the panel opens over the terminal. */
 export const NARROW = "(max-width: 1099px)";
@@ -15,7 +15,7 @@ export const MIN_TERMINAL = 320;
 
 /** The diff needs more room, so it has a width of its own. */
 export type WidthKey = "info" | "diff";
-export const widthKey = (tab: PanelTab): WidthKey => (tab === "diff" ? "diff" : "info");
+export const widthKey = (tab: PanelTab): WidthKey => (tab === "diff" || tab === "preview" || tab === "split" ? "diff" : "info");
 
 export interface PanelPrefs {
   info: number;
@@ -27,8 +27,8 @@ export const DEFAULT_PREFS: PanelPrefs = { info: 380, diff: 640, open: true };
 
 /** A plain terminal has nothing to compare; only a worktree has a branch to propose. */
 export function tabsOf(agent: Pick<Agent, "kind" | "worktree">): PanelTab[] {
-  if (agent.kind === "shell") return ["info"];
-  return agent.worktree ? ["info", "diff", "pr"] : ["info", "diff"];
+  if (agent.kind === "shell") return ["info", "preview", "split"];
+  return agent.worktree ? ["info", "diff", "pr", "preview", "split"] : ["info", "diff", "preview", "split"];
 }
 
 /** The width while the divider, on the panel's left, is at `x`. `room` is the width both sides share. */

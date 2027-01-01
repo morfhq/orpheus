@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { append, type Item } from "../store/chat";
 import { api, type Chat, type ChatCursor, type ChatSubagent } from "./ipc";
 
-const EVERY = 700;
+const EVERY = 250;
 
 export interface Conversation {
   items: Item[];

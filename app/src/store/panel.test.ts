@@ -3,9 +3,9 @@ import { DEFAULT_PREFS, MIN_PANEL, parsePrefs, resized, tabsOf, widthKey } from 
 
 describe("panel", () => {
   it("has the tabs the task can fill", () => {
-    expect(tabsOf({ kind: "claude", worktree: "/w" })).toEqual(["info", "diff", "pr"]);
-    expect(tabsOf({ kind: "codex", worktree: null })).toEqual(["info", "diff"]);
-    expect(tabsOf({ kind: "shell", worktree: "/w" })).toEqual(["info"]);
+    expect(tabsOf({ kind: "claude", worktree: "/w" })).toEqual(["info", "diff", "pr", "preview", "split"]);
+    expect(tabsOf({ kind: "codex", worktree: null })).toEqual(["info", "diff", "preview", "split"]);
+    expect(tabsOf({ kind: "shell", worktree: "/w" })).toEqual(["info", "preview", "split"]);
   });
 
   it("keeps one width for the diff and one for the rest", () => {

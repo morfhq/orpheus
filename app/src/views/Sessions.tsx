@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AgentIcon } from "../components/AgentIcon";
 import { Filo } from "../components/Sprite";
 import { Skeleton } from "../components/ui";
 import { locale } from "../i18n";
@@ -59,7 +60,7 @@ function Row({ session }: { session: ExternalSession }) {
   const state = !session.open ? t.external.ended : session.busy ? t.external.busy : t.external.idle;
   return (
     <button className="botcard" style={{ flex: "none", textAlign: "left" }} onClick={() => useApp.getState().open({ name: "session", session })}>
-      <ExternalLink size={16} />
+      {session.kind ? <AgentIcon kind={session.kind} size={16} /> : <ExternalLink size={16} />}
       <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
         <span className="ell u-bold">{session.title || t.common.untitled}</span>
         <span className="meta ell" title={session.cwd}>{project ? `${pname(project)} · ` : ""}{session.cwd}</span>

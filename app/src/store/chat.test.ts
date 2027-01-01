@@ -58,16 +58,16 @@ describe("composer and lines", () => {
     expect(relative("/w/tx/a.rs", "/w/t")).toBe("/w/tx/a.rs");
   });
 
-  it("shows the terminal unless chat was chosen", () => {
-    expect(parseMode(null)).toBe("terminal");
-    expect(parseMode("nonsense")).toBe("terminal");
-    expect(parseMode("chat")).toBe("chat");
+  it("shows the chat unless terminal was chosen", () => {
+    expect(parseMode(null)).toBe("chat");
+    expect(parseMode("nonsense")).toBe("chat");
+    expect(parseMode("terminal")).toBe("terminal");
   });
 });
 
 describe("chat by kind", () => {
   it("is for the agents whose conversation can be read", () => {
-    expect((["claude", "opencode", "antigravity", "codex", "shell"] as const).filter(hasChat)).toEqual(["claude", "opencode", "antigravity"]);
+    expect((["claude", "opencode", "antigravity", "codex", "shell"] as const).filter(hasChat)).toEqual(["claude", "opencode", "antigravity", "codex"]);
   });
 
   it("stays when the terminal is gone and there is only a session id", () => {
@@ -76,6 +76,7 @@ describe("chat by kind", () => {
     expect(isStranded(agent, false)).toBe(false);
     expect(isStranded({ ...agent, session_id: null }, true)).toBe(false);
     expect(isStranded({ ...agent, state: "working" }, true)).toBe(false);
-    expect(isStranded({ ...agent, kind: "codex" }, true)).toBe(false);
+    expect(isStranded({ ...agent, kind: "codex" }, true)).toBe(true);
+    expect(isStranded({ ...agent, kind: "shell" }, true)).toBe(false);
   });
 });

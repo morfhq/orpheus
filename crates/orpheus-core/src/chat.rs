@@ -571,6 +571,190 @@ fn truncate_chat(text: &str) -> String {
     cut(text, true)
 }
 
+fn codex_message_text(content: &Value, block_type: &str) -> String {
+    content
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b["type"] == block_type)
+        .filter_map(|b| b["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim()
+        .to_string()
+}
+
+fn is_codex_boilerplate(text: &str) -> bool {
+    let trimmed = text.trim_start();
+    trimmed.starts_with("<environment_context>")
+        || trimmed.starts_with("<permissions instructions>")
+        || trimmed.starts_with("<collaboration_mode>")
+        || trimmed.starts_with("<turn_aborted>")
+}
+
+fn codex_patch_file(input: &str) -> Option<String> {
+    for line in input.lines() {
+        for prefix in ["*** Update File: ", "*** Add File: ", "*** Delete File: "] {
+            if let Some(rest) = line.strip_prefix(prefix) {
+                let p = rest.trim();
+                if !p.is_empty() {
+                    return Some(p.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Locates a Codex rollout JSONL file by session ID under `codex_home/sessions`.
+pub fn codex_transcript(codex_home: &Path, session_id: &str) -> Option<PathBuf> {
+    let suffix = format!("-{session_id}.jsonl");
+    let mut stack = vec![codex_home.join("sessions")];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.ends_with(&suffix))
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// Reads a Codex rollout JSONL transcript from `offset`.
+pub fn read_codex(transcript: &Path, offset: u64) -> Result<(Vec<Entry>, u64)> {
+    let mut file = File::open(transcript).context("opening the Codex transcript")?;
+    file.seek(SeekFrom::Start(offset))?;
+    let mut reader = BufReader::new(file);
+    let (mut entries, mut offset) = (Vec::new(), offset);
+    let mut seq = 0u64;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = reader.read_until(b'\n', &mut line)?;
+        if read == 0 || line.last() != Some(&b'\n') {
+            return Ok((entries, offset));
+        }
+        let line_offset = offset;
+        offset += read as u64;
+        seq += 1;
+        let Ok(v) = serde_json::from_slice::<Value>(&line) else {
+            continue;
+        };
+        if v["type"] != "response_item" {
+            continue;
+        }
+        let payload = &v["payload"];
+        let id_base = payload["id"]
+            .as_str()
+            .map(String::from)
+            .unwrap_or_else(|| format!("cx-{line_offset}-{seq}"));
+        match payload["type"].as_str().unwrap_or_default() {
+            "message" => match payload["role"].as_str().unwrap_or_default() {
+                "user" => {
+                    let text = codex_message_text(&payload["content"], "input_text");
+                    if !text.is_empty() && !is_codex_boilerplate(&text) {
+                        entries.push(Entry::User { id: id_base, text });
+                    }
+                }
+                "assistant" => {
+                    let text = codex_message_text(&payload["content"], "output_text");
+                    if !text.is_empty() {
+                        entries.push(Entry::Agent { id: id_base, text });
+                    }
+                }
+                _ => {}
+            },
+            "function_call" => {
+                let id = payload["call_id"]
+                    .as_str()
+                    .map(String::from)
+                    .unwrap_or(id_base);
+                let name = payload["name"].as_str().unwrap_or("tool").to_string();
+                let args_raw = payload["arguments"].as_str().unwrap_or_default();
+                let args_val: Value = serde_json::from_str(args_raw).unwrap_or(Value::Null);
+                let summary = args_val["cmd"]
+                    .as_str()
+                    .or_else(|| args_val["command"].as_str())
+                    .or_else(|| args_val["path"].as_str())
+                    .or_else(|| args_val["file_path"].as_str())
+                    .unwrap_or(args_raw);
+                let file = args_val["file_path"]
+                    .as_str()
+                    .or_else(|| args_val["path"].as_str())
+                    .map(String::from);
+                entries.push(Entry::Tool {
+                    id,
+                    name,
+                    summary: first_line(summary, SUMMARY_CHARS),
+                    file,
+                });
+            }
+            "function_call_output" => {
+                let id = payload["call_id"]
+                    .as_str()
+                    .map(String::from)
+                    .unwrap_or(id_base);
+                let output = payload["output"].as_str().unwrap_or_default();
+                let ok = !output.contains("Exit code:") || output.contains("Exit code: 0");
+                entries.push(Entry::Result {
+                    id,
+                    ok,
+                    output: cut(output, true),
+                    note: None,
+                    added: 0,
+                    removed: 0,
+                });
+            }
+            "custom_tool_call" => {
+                let id = payload["call_id"]
+                    .as_str()
+                    .map(String::from)
+                    .unwrap_or(id_base);
+                let name = payload["name"].as_str().unwrap_or("tool").to_string();
+                let input = payload["input"].as_str().unwrap_or_default();
+                let file = codex_patch_file(input);
+                let summary = first_line(
+                    file.as_deref()
+                        .unwrap_or_else(|| input.lines().next().unwrap_or(&name)),
+                    SUMMARY_CHARS,
+                );
+                entries.push(Entry::Tool {
+                    id,
+                    name,
+                    summary,
+                    file,
+                });
+            }
+            "custom_tool_call_output" => {
+                let id = payload["call_id"]
+                    .as_str()
+                    .map(String::from)
+                    .unwrap_or(id_base);
+                let output = payload["output"].as_str().unwrap_or_default();
+                entries.push(Entry::Result {
+                    id,
+                    ok: !output.contains("\"exit_code\":1") && !output.starts_with("Error:"),
+                    output: cut(output, true),
+                    note: None,
+                    added: 0,
+                    removed: 0,
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
 fn opencode_db_path() -> PathBuf {
     if let Some(path) = std::env::var_os("OPENCODE_DB") {
         return PathBuf::from(path);
@@ -959,5 +1143,30 @@ mod antigravity_tests {
         assert!(matches!(&entries[1], Entry::Tool { name, .. } if name == "run_command"));
         assert!(matches!(&entries[2], Entry::Result { ok: true, .. }));
         assert!(matches!(&entries[3], Entry::Agent { text, .. } if text == "Done"));
+    }
+
+    #[test]
+    fn reads_codex_transcript() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rollout-01.jsonl");
+        let lines = [
+            r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>skip</environment_context>"}]}}"#,
+            r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix the bug"}]}}"#,
+            r#"{"type":"response_item","payload":{"type":"function_call","call_id":"call_1","name":"exec_command","arguments":"{\"cmd\":\"cargo test\"}"}}"#,
+            r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"call_1","output":"ok"}}"#,
+            r#"{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"call_2","name":"apply_patch","input":"*** Begin Patch\n*** Update File: src/lib.rs\n@@"}}"#,
+            r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call_2","output":"Success"}}"#,
+            r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Fixed!"}]}}"#,
+        ]
+        .join("\n")
+            + "\n";
+        std::fs::write(&path, lines).unwrap();
+        let (entries, _) = read_codex(&path, 0).unwrap();
+        assert_eq!(entries.len(), 6);
+        assert!(matches!(&entries[0], Entry::User { text, .. } if text == "Fix the bug"));
+        assert!(matches!(&entries[1], Entry::Tool { name, summary, .. } if name == "exec_command" && summary == "cargo test"));
+        assert!(matches!(&entries[2], Entry::Result { id, ok: true, .. } if id == "call_1"));
+        assert!(matches!(&entries[3], Entry::Tool { file: Some(f), .. } if f == "src/lib.rs"));
+        assert!(matches!(&entries[5], Entry::Agent { text, .. } if text == "Fixed!"));
     }
 }

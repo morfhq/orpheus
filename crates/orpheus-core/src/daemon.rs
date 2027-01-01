@@ -91,6 +91,7 @@ pub fn serve(config: Config) -> Result<()> {
         subscribers,
         stopping: AtomicBool::new(false),
     });
+    spawn_reach_listener(&daemon);
     for stream in listener.incoming() {
         if daemon.stopping.load(Ordering::SeqCst) {
             break;
@@ -221,4 +222,63 @@ fn shutdown(daemon: &Daemon, mut stream: UnixStream) -> Result<()> {
         bail!("could not stop the daemon");
     }
     Ok(())
+}
+
+/// Optional loopback listener for Orpheus Reach (`ssh -L <port>:127.0.0.1:<port>`).
+/// Requires a matching Bearer pairing token configured in `Settings::reach`.
+fn spawn_reach_listener(daemon: &Arc<Daemon>) {
+    let reach = daemon.hub.settings().reach;
+    if !reach.enabled || reach.token_hash.is_none() {
+        return;
+    }
+    let daemon = daemon.clone();
+    std::thread::spawn(move || {
+        let addr = format!("127.0.0.1:{}", reach.port);
+        let Ok(listener) = std::net::TcpListener::bind(&addr) else {
+            eprintln!("orpheus reach: could not bind {addr}");
+            return;
+        };
+        for stream in listener.incoming() {
+            if daemon.stopping.load(Ordering::SeqCst) {
+                break;
+            }
+            let Ok(mut stream) = stream else { continue };
+            let daemon = daemon.clone();
+            std::thread::spawn(move || {
+                let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
+                let Ok(cloned) = stream.try_clone() else {
+                    return;
+                };
+                let mut reader = BufReader::new(cloned);
+                let mut line = String::new();
+                if reader
+                    .by_ref()
+                    .take(MAX_REQUEST)
+                    .read_line(&mut line)
+                    .is_err()
+                    || line.is_empty()
+                {
+                    return;
+                }
+                let Ok(req) = serde_json::from_str::<Value>(&line) else {
+                    let _ = stream.write_all(b"{\"error\":\"invalid json\"}\n");
+                    return;
+                };
+                let expected = daemon.hub.settings().reach.token_hash.unwrap_or_default();
+                let token = req["token"].as_str().unwrap_or_default();
+                if !crate::reach::verify_token(token, &expected) {
+                    let _ = stream.write_all(b"{\"error\":\"unauthorized\"}\n");
+                    return;
+                }
+                let method = req["method"].as_str().unwrap_or_default();
+                let answer = match rpc::dispatch(&daemon.hub, method, &req["params"]) {
+                    Ok(result) => json!({ "result": result }),
+                    Err(e) => json!({ "error": format!("{e:#}") }),
+                };
+                let mut out = answer.to_string();
+                out.push('\n');
+                let _ = stream.write_all(out.as_bytes());
+            });
+        }
+    });
 }

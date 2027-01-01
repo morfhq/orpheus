@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { AgentIcon } from "../components/AgentIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useT } from "../i18n/useT";
 import { api, type ChatCursor, type ChatSubagent, type ExternalSession } from "../lib/ipc";
@@ -40,6 +41,7 @@ export function SessionView({ session: opened }: { session: ExternalSession }) {
   return (
     <main className="shell">
       <header className="top">
+        {session.kind && <AgentIcon kind={session.kind} size={18} />}
         <h1 className="ell">{title}</h1>
         <span className="meta ell" title={session.cwd}>{baseName(session.cwd)}</span>
         {session.open && <span className={`dot ${session.busy ? "working" : "idle"}`} />}

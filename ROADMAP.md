@@ -64,7 +64,7 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 - [ ] 11. Worktree cleanup (S/M). List the worktrees of archived and merged tasks with size and git state, preview, then remove. Branches with unmerged commits are never deleted.
 - [ ] 12. Several accounts per provider (M, needs 8). Choose one per task and optionally move to the next when a limit is reached.
 
-## Phase 5: Accounts and reach
+## Phase 5: Orpheus Reach — Accounts and remote
 
 - [ ] Sign in with an Orpheus account (M/L).
 - [ ] Sync across machines (L). Start with settings and bots; memories and history later.

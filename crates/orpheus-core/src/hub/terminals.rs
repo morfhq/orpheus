@@ -83,6 +83,75 @@ impl Hub {
         Ok(info)
     }
 
+    /// Launches an interactive CLI authentication flow inside a live terminal.
+    pub fn auth_login(
+        self: &Arc<Self>,
+        tool: &str,
+        config_dir: Option<&str>,
+    ) -> Result<ProjectTerminal> {
+        let mut open = self.terminals.lock().unwrap();
+        anyhow::ensure!(
+            !self.closing.load(Ordering::Relaxed),
+            "Orpheus is shutting down"
+        );
+        let p = &self.config.programs;
+        let (program, args, label): (&str, Vec<&str>, &str) = match tool {
+            "gh" => (p.gh.as_str(), vec!["auth", "login"], "Sign in · GitHub CLI"),
+            "antigravity" => (p.antigravity.as_str(), vec!["login"], "Sign in · Antigravity"),
+            "codex" => (p.codex.as_str(), vec!["login"], "Sign in · Codex"),
+            "claude" => (p.claude.as_str(), vec![], "Sign in · Claude Code"),
+            "opencode" => (p.opencode.as_str(), vec!["auth", "login"], "Sign in · OpenCode"),
+            other => bail!("unsupported login tool: {other}"),
+        };
+        let cwd = crate::platform::home_dir()
+            .filter(|d| d.is_dir())
+            .unwrap_or_else(|| self.config.data_dir.clone());
+        let cwd_str = cwd.to_string_lossy().into_owned();
+        let mut env: Vec<(String, String)> = Vec::new();
+        if let Some(dir) = config_dir.filter(|s| !s.trim().is_empty()) {
+            std::fs::create_dir_all(dir)?;
+            match tool {
+                "claude" => env.push(("CLAUDE_CONFIG_DIR".into(), dir.to_string())),
+                "codex" => env.push(("CODEX_HOME".into(), dir.to_string())),
+                "opencode" => env.push(("XDG_CONFIG_HOME".into(), dir.to_string())),
+                "antigravity" => env.push(("ANTIGRAVITY_HOME".into(), dir.to_string())),
+                _ => {}
+            }
+        }
+        let info = ProjectTerminal {
+            id: uuid::Uuid::new_v4().to_string(),
+            project: cwd_str.clone(),
+            name: label.to_string(),
+        };
+        let (weak, id) = (Arc::downgrade(self), info.id.clone());
+        let arg_strings: Vec<String> = args.into_iter().map(String::from).collect();
+        let pty = Pty::spawn(
+            Spawn {
+                program,
+                args: &arg_strings,
+                cwd: &cwd_str,
+                env: &env,
+            },
+            || {},
+            move |_| {
+                if let Some(hub) = weak.upgrade() {
+                    hub.forget_terminal(&id);
+                }
+            },
+        )?;
+        open.insert(
+            info.id.clone(),
+            OpenTerminal {
+                info: info.clone(),
+                pty,
+            },
+        );
+        self.emit(HubEvent::TerminalOpened {
+            terminal: info.clone(),
+        });
+        Ok(info)
+    }
+
     /// Ends the shell and whatever runs in it. One that already ended is fine.
     pub fn close_terminal(&self, id: &str) {
         if let Some(pty) = self.forget_terminal(id) {
