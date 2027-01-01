@@ -70,6 +70,12 @@ export const en = {
     delSecret: "Delete secret",
     confirm: (name: string, scope: string) => `Remove ${name} from ${scope}?`,
   },
+  referenceMenu: {
+    label: "References",
+    file: "File",
+    thread: "Thread",
+    empty: "This conversation has no readable messages.",
+  },
   secrets: {
     global: "All projects", legacy: "Legacy private file · replace to move to OS storage",
     storage: "New values use the operating system credential store. Legacy values stay in the private file until replaced.",

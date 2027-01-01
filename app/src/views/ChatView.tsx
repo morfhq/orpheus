@@ -271,6 +271,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               onSelect={e => refs.move(e.currentTarget.selectionStart)}
               onKeyDown={onKey}
               {...slash.field}
+              {...refs.attributes}
               onPaste={(e) => void takePastedImages(e, attach)}
             />
             <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>

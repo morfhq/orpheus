@@ -71,6 +71,12 @@ export const pt: Copy = {
     delSecret: "Excluir segredo",
     confirm: (name, scope) => `Remover ${name} de ${scope}?`,
   },
+  referenceMenu: {
+    label: "Referências",
+    file: "Arquivo",
+    thread: "Conversa",
+    empty: "Esta conversa não tem mensagens legíveis.",
+  },
   secrets: {
     global: "Todos os projetos", legacy: "Arquivo privado antigo · substitua para mover ao cofre do sistema",
     storage: "Novos valores usam o cofre do sistema operacional. Os antigos ficam no arquivo privado até a substituição.",

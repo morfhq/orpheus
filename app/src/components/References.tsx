@@ -1,10 +1,14 @@
-import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { api, type Agent } from "../lib/ipc";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { mention, quote } from "../store/drafts";
 
 type Suggestion = {label:string; type:string; value:string; thread?:string};
 export function useReferences(agent: Agent, text: string, field: RefObject<HTMLTextAreaElement|null>, enabled:boolean) {
+  const copy = useT().referenceMenu;
+  const id = useId();
+  const active = useRef<HTMLDivElement>(null);
   const [caret, move] = useState(0);
   const [at, select] = useState(0);
   const [options, set] = useState<Suggestion[]>([]);
@@ -22,11 +26,11 @@ export function useReferences(agent: Agent, text: string, field: RefObject<HTMLT
     let stale = false;
     const threads = Object.values(useApp.getState().agents)
       .filter(a => a.id !== agent.id && a.kind !== "shell" && a.project === agent.project)
-      .map(a => ({label:a.title, type:"Thread", thread:a.id, value:a.title}));
+      .map(a => ({label:a.title, type:copy.thread, thread:a.id, value:a.title}));
     if (kind === "@") {
       set(threads);
       api.editorTree(agent.id).then(tree => {
-        if (!stale) set([...threads,...tree.files.map(f => ({label:f.path, type:"File", value:JSON.stringify(f.path)}))]);
+        if (!stale) set([...threads,...tree.files.map(f => ({label:f.path, type:copy.file, value:JSON.stringify(f.path)}))]);
       }).catch(() => {});
     } else {
       api.pullRequests(agent.id).then(prs => {
@@ -34,7 +38,7 @@ export function useReferences(agent: Agent, text: string, field: RefObject<HTMLT
       }).catch(() => {});
     }
     return () => { stale = true; };
-  },[kind,agent.id,agent.project]);
+  },[kind,agent.id,agent.project,copy]);
   const matches = token && !closed ? options.filter(s => s.label.toLowerCase().includes(token.query)) : [];
   const list = [...matches.filter(m=>m.thread).slice(0,4),...matches.filter(m=>!m.thread).slice(0,10)];
   const pick = async (option:Suggestion) => {
@@ -45,7 +49,7 @@ export function useReferences(agent: Agent, text: string, field: RefObject<HTMLT
       if (option.thread) {
         const {entries} = await api.chat(option.thread,null,null);
         const excerpt = entries.flatMap(e => "text" in e ? [e.type+" — "+e.text] : []).join("\n").slice(-3000);
-        if (!excerpt) throw new Error("This conversation has no readable messages.");
+        if (!excerpt) throw new Error(copy.empty);
         insert = "\n"+quote("Thread “"+option.label+"”\n"+excerpt);
       }
       if (field.current?.value !== text) return;
@@ -64,8 +68,15 @@ export function useReferences(agent: Agent, text: string, field: RefObject<HTMLT
     e.preventDefault();
     return true;
   };
-  return {move,onKey,menu:!!list.length && <div role="listbox" className="pop slash" aria-label="References">
-    {list.map((o,i) => <div key={i} role="option" aria-selected={i === index} className="item" onMouseDown={e=>{ e.preventDefault(); void pick(o); }}>
+  useLayoutEffect(() => {
+    active.current?.scrollIntoView?.({ block: "nearest" });
+  }, [index, list.length, text]);
+  const attributes = list.length ? {
+    "aria-haspopup": "listbox" as const, "aria-autocomplete": "list" as const,
+    "aria-controls": id, "aria-activedescendant": `${id}-${index}`,
+  } : {};
+  return {move,onKey,attributes,menu:!!list.length && <div id={id} role="listbox" className="pop slash" aria-label={copy.label}>
+    {list.map((o,i) => <div key={i} ref={i === index ? active : null} id={`${id}-${i}`} role="option" aria-selected={i === index} className="item" onMouseDown={e=>{ e.preventDefault(); void pick(o); }}>
       <span className="meta">{o.type}</span><span className="ell">{o.label}</span>
     </div>)}
   </div>};
