@@ -8,6 +8,7 @@ import { EditorIcon } from "../components/EditorIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ProvidersSettings } from "../components/ProvidersSettings";
+import { ToolsAndSecretsSettings } from "../components/ToolsAndSecretsSettings";
 import { UnifiedPicker } from "../components/UnifiedPicker";
 import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ProjectSettings, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { defaultEditorPrefs } from "../store/settingsUtils";
@@ -27,6 +28,7 @@ type Page = { id: PageId; icon: LucideIcon; soon?: boolean };
 const PAGES: Page[] = [
   { id: "agents", icon: Bot },
   { id: "accounts", icon: UserRound },
+  { id: "tools", icon: KeyRound },
   { id: "reach", icon: Radio },
   { id: "templates", icon: FileText },
   { id: "saving", icon: MinusCircle },
@@ -41,7 +43,7 @@ const PAGES: Page[] = [
 ];
 
 const GROUPS: [keyof Copy["settings"]["groups"], PageId[]][] = [
-  ["agents", ["agents", "accounts", "reach"]],
+  ["agents", ["agents", "accounts", "tools", "reach"]],
   ["tasks", ["templates", "saving", "autofix", "workers", "worktrees", "editor"]],
   ["app", ["language", "notifications", "shortcuts", "prices"]],
 ];
@@ -63,6 +65,9 @@ function indexOf(t: Copy): Row[] {
     row("antigravity-effort", "agents"),
     row("custom-agents", "agents"),
     row("accounts", "accounts"),
+    row("mcp-servers", "tools"),
+    row("skills", "tools"),
+    row("secrets", "tools"),
     row("reach", "reach"),
     row("templates", "templates"),
     row("saving-default", "saving"),
@@ -645,6 +650,8 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
       return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":
       return <ProvidersSettings settings={settings} save={save} hit="accounts" />;
+    case "tools":
+      return <ToolsAndSecretsSettings scope={scope} hit={hit} />;
     case "reach":
       return <ReachPage settings={settings} save={save} hit={hit} />;
     case "saving":

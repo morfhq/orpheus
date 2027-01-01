@@ -191,7 +191,7 @@ impl Hub {
         }
     }
 
-    fn forget_terminal(&self, id: &str) -> Option<Arc<Pty>> {
+    pub(super) fn forget_terminal(&self, id: &str) -> Option<Arc<Pty>> {
         let mut open = self.terminals.lock().unwrap();
         let terminal = open.remove(id)?;
         self.emit(HubEvent::TerminalClosed { id: id.to_string() });

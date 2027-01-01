@@ -244,6 +244,58 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             hub.delete_custom_agent(&id()?)?;
             reply(())
         }
+        "list_secrets" => reply(hub.list_secrets()?),
+        "set_secret" => reply(hub.set_secret(
+            &arg::<String>(p, "name")?,
+            &arg::<String>(p, "value")?,
+            &arg::<String>(p, "description").unwrap_or_default(),
+            arg::<Vec<String>>(p, "scopes").unwrap_or_default(),
+        )?),
+        "delete_secret" => {
+            hub.delete_secret(&arg::<String>(p, "name")?)?;
+            reply(())
+        }
+        "detect_secrets" => {
+            let project: Option<String> = arg(p, "project").unwrap_or(None);
+            reply(hub.detect_secrets(&arg::<String>(p, "text")?, project.as_deref())?)
+        }
+        "provide_secret" => reply(hub.provide_secret(
+            &id()?,
+            &arg::<String>(p, "name")?,
+            &arg::<String>(p, "value")?,
+            &arg::<String>(p, "description").unwrap_or_default(),
+            arg::<bool>(p, "notify").unwrap_or(true),
+        )?),
+        "list_mcp" => reply(hub.list_mcp()?),
+        "save_mcp" => reply(hub.save_mcp(arg(p, "server")?)?),
+        "delete_mcp" => {
+            hub.delete_mcp(&id()?)?;
+            reply(())
+        }
+        "toggle_mcp" => reply(hub.toggle_mcp(&id()?, arg(p, "enabled")?)?),
+        "auth_mcp" => reply(hub.auth_mcp(&id()?)?),
+        "list_skills" => {
+            let project: Option<String> = arg(p, "project").unwrap_or(None);
+            reply(hub.list_skills(project.as_deref())?)
+        }
+        "save_skill" => {
+            let project: Option<String> = arg(p, "project").unwrap_or(None);
+            reply(hub.save_skill(
+                &arg::<String>(p, "name")?,
+                &arg::<String>(p, "description").unwrap_or_default(),
+                &arg::<String>(p, "content")?,
+                project.as_deref(),
+            )?)
+        }
+        "delete_skill" => {
+            let project: Option<String> = arg(p, "project").unwrap_or(None);
+            hub.delete_skill(&id()?, project.as_deref())?;
+            reply(())
+        }
+        "toggle_skill" => {
+            hub.toggle_skill(&id()?, &arg::<String>(p, "scope")?, arg(p, "enabled")?)?;
+            reply(())
+        }
         _ => bail!("unknown method: {method}"),
     }
 }

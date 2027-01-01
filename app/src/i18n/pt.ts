@@ -440,6 +440,7 @@ export const pt: Copy = {
     pages: {
       agents: { title: "Provedores", hint: "Modelos padrão, contas, comandos de abertura, variáveis de ambiente e CLIs personalizadas." },
       accounts: { title: "Contas", hint: "Login nas CLIs e perfis de conta por provedor." },
+      tools: { title: "MCP, Skills e Segredos", hint: "Gerencie servidores MCP, instruções SKILL.md e credenciais privadas." },
       reach: { title: "Orpheus Reach", hint: "Hosts remotos SSH/VPS e pareamento autenticado do daemon." },
       templates: { title: "Modelos", hint: "Textos para começar tarefas, de um projeto ou de todos." },
       saving: { title: "Economia de tokens", hint: "Para tarefas iniciadas com “Economizar tokens”. O modelo e o esforço pedidos na tarefa continuam valendo; estes vêm antes dos do bot." },
@@ -463,6 +464,9 @@ export const pt: Copy = {
       "codex-effort": ["Esforço, Codex", "effort reasoning raciocínio"],
       "custom-agents": ["Agentes personalizados", "toml aider goose comando args env"],
       "accounts": ["Contas e login nas CLIs", "perfil autenticação pasta config"],
+      "mcp-servers": ["Servidores MCP", "model context protocol stdio http auth"],
+      "skills": ["Skills", "skill.md instruções prompts agentes"],
+      "secrets": ["Segredos e credenciais", "api key token senha cofre segredo"],
       "reach": ["Orpheus Reach e hosts remotos", "ssh tcp vps token remoto"],
       "saving-default": ["Economizar tokens por padrão", "save tokens default"],
       "saving-brief": ["Pedir respostas curtas", "short answers brief"],

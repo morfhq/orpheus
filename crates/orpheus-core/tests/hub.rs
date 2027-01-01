@@ -2960,3 +2960,120 @@ fn project_scoped_settings_override_defaults_permissions_and_launch_env() {
     f.hub.kill_agent(&scoped.id);
     f.hub.kill_agent(&inherited.id);
 }
+
+#[test]
+fn mcp_skills_and_secrets_inject_into_launches_and_mask_values() {
+    use orpheus_core::AgentKind;
+    use orpheus_core::extensions::McpServerDef;
+    use std::collections::BTreeMap;
+
+    let f = fixture();
+    let project_key = canonical(&f.repo).unwrap().to_string_lossy().into_owned();
+    let fake_claude = canonical(f.dir.path()).unwrap().join("fake-claude-ext");
+    let launch_log = f.dir.path().join("claude-ext.log");
+    script(
+        &fake_claude,
+        &format!(
+            "#!/bin/sh\nprintf 'ENV=%s|ARGS=%s\\n' \"$TEAM_API_KEY\" \"$*\" >> '{}'\nstty -echo\nexec cat\n",
+            launch_log.display()
+        ),
+    );
+
+    let mut settings = f.hub.settings();
+    settings.providers.insert(
+        "claude".into(),
+        orpheus_core::settings::ProviderConfig {
+            enabled: true,
+            command: Some(fake_claude.to_string_lossy().into_owned()),
+            ..Default::default()
+        },
+    );
+    f.hub.save_settings(settings).unwrap();
+
+    let meta = f
+        .hub
+        .set_secret(
+            "TEAM_API_KEY",
+            "sk-ant-api03-very-secret-9999",
+            "Anthropic key",
+            vec![format!("project:{project_key}")],
+        )
+        .unwrap();
+    assert!(!meta.hint.contains("very-secret"));
+    assert!(meta.hint.ends_with("9999"));
+
+    f.hub
+        .save_mcp(McpServerDef {
+            id: "linear".into(),
+            name: "Linear".into(),
+            transport: "stdio".into(),
+            command: Some("npx".into()),
+            args: vec!["-y".into(), "linear-mcp".into()],
+            env: BTreeMap::from([("LINEAR_TOKEN".into(), "{{secret:TEAM_API_KEY}}".into())]),
+            enabled: true,
+            project: Some(project_key.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+
+    f.hub
+        .save_skill(
+            "Strict Diffs",
+            "Review diffs carefully",
+            "Always inspect every hunk before replying.",
+            Some(&project_key),
+        )
+        .unwrap();
+
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: project_key.clone(),
+            kind: Some(AgentKind::Claude),
+            prompt: "check tools".into(),
+            ..Default::default()
+        })
+        .unwrap();
+
+    until(|| {
+        launch_log.exists()
+            && std::fs::read_to_string(&launch_log)
+                .unwrap()
+                .contains("--mcp-config")
+    });
+    let log = std::fs::read_to_string(&launch_log).unwrap();
+    assert!(log.contains("ENV=sk-ant-api03-very-secret-9999|"));
+    assert!(log.contains("Always inspect every hunk before replying."));
+
+    let mcp_file = f.dir.path().join("data").join(format!("mcp-{}.json", a.id));
+    let mcp_json = std::fs::read_to_string(&mcp_file).unwrap();
+    assert!(mcp_json.contains("sk-ant-api03-very-secret-9999"));
+
+    let info = f.hub.ai_info(&a.id).unwrap();
+    assert!(
+        info.mcp
+            .iter()
+            .any(|m| m.scope == "orpheus" && m.name == "Linear")
+    );
+    assert!(
+        info.skills
+            .iter()
+            .any(|s| s.scope == "orpheus" && s.name == "Strict Diffs")
+    );
+
+    let provided = f
+        .hub
+        .provide_secret(
+            &a.id,
+            "EXTRA_TOKEN",
+            "ghp_1234567890abcdefghijklmnop",
+            "",
+            true,
+        )
+        .unwrap();
+    assert_eq!(provided.name, "EXTRA_TOKEN");
+    let listed = f.hub.list_secrets().unwrap();
+    assert_eq!(listed.len(), 2);
+
+    f.hub.kill_agent(&a.id);
+}

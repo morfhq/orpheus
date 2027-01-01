@@ -1,7 +1,8 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, KeyRound, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { quote, sensitive } from "../store/drafts";
+import { extractSecret, quote, sensitive } from "../store/drafts";
+import { Dialog } from "../components/ui";
 import { useReferences } from "../components/References";
 import { Outbox } from "../components/Outbox";
 import { ThreadActions, replay } from "../components/ThreadActions";
@@ -54,7 +55,13 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
   const who = agent.bot ?? agent.kind;
   const editChat = useApp((s) => s.editChat);
   const fail = useApp((s) => s.fail);
+  const toast = useApp((s) => s.toast);
   const usage = useApp((s) => s.usage);
+  const [secretModal, setSecretModal] = useState(false);
+  const [secName, setSecName] = useState("");
+  const [secVal, setSecVal] = useState("");
+  const [secDesc, setSecDesc] = useState("");
+  const [secBusy, setSecBusy] = useState(false);
   const { draft, files, pending } = useApp((s) => s.chats[id] ?? EMPTY_BOX);
   // Another session: what was sent to the old one will not show up.
   const chat = useChat(id, null, !covered, () => editChat(id, () => ({ pending: [] })));
@@ -210,7 +217,31 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
           )}
           <div className={`chatbox ${over ? "dropping" : ""}`}>
             {slash.menu}{refs.menu}
-            {sensitive(draft) && <div role="alert" className="pending">Possible secret. This draft won’t be saved. Sending shares it with the provider and transcript.</div>}
+            {sensitive(draft) && (() => {
+              const detected = extractSecret(draft);
+              return (
+                <div role="alert" className="pending" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ flex: 1 }}>Possible secret. This draft won’t be saved. Sending shares it with the provider and transcript.</span>
+                  {detected && (
+                    <button
+                      type="button"
+                      className="btn sm"
+                      onClick={() => {
+                        void api
+                          .setSecret(detected.suggestedName, detected.value, "Saved from chat draft", [`project:${agent.project}`])
+                          .then((meta) => {
+                            editChat(id, (box) => ({ draft: box.draft.replace(detected.value, `{{secret:${meta.name}}}`) }));
+                            toast({ text: `Saved ${meta.name} to Secrets and redacted draft` });
+                          })
+                          .catch((e) => fail(e));
+                      }}
+                    >
+                      Store as {detected.suggestedName} & redact
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             {files.length > 0 && (
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
                 {files.map((f) => (
@@ -244,6 +275,16 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
               <button className="btn sm ghost" style={{ padding: "0 6px" }} aria-label={t.newTask.attach} title={t.newTask.attach} onClick={() => void choose().catch((e) => fail(e))}>
                 <Paperclip size={15} />
+              </button>
+              <button
+                type="button"
+                className="btn sm ghost"
+                style={{ padding: "0 6px" }}
+                aria-label="Provide secret"
+                title="Store a secret privately for this task without pasting it in chat"
+                onClick={() => setSecretModal(true)}
+              >
+                <KeyRound size={15} />
               </button>
               <ThreadActions agent={agent} />
               <TurnHistory agent={agent} />
@@ -305,6 +346,63 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             </div>
           </div>
         </div>
+      )}
+      {secretModal && (
+        <Dialog width={460} label="Provide private secret" onClose={() => setSecretModal(false)}>
+          <form
+            className="task-sheet"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (secBusy || !secName.trim() || !secVal) return;
+              setSecBusy(true);
+              void api
+                .provideSecret(id, secName, secVal, secDesc, !exited)
+                .then((meta) => {
+                  setSecretModal(false);
+                  setSecName("");
+                  setSecVal("");
+                  setSecDesc("");
+                  toast({ text: `Secret ${meta.name} saved privately (${meta.hint})` });
+                })
+                .catch((err) => fail(err))
+                .finally(() => setSecBusy(false));
+            }}
+          >
+            <div className="row">
+              <strong>Provide secret privately</strong>
+              <button type="button" className="btn sm ghost u-push" onClick={() => setSecretModal(false)}>Close</button>
+            </div>
+            <p className="meta">Stored in Orpheus Secrets (`0600`) for this project and never written to the chat transcript.</p>
+            <input
+              aria-label="Secret name"
+              className="field mono"
+              placeholder="SECRET_NAME"
+              autoFocus
+              value={secName}
+              onChange={(e) => setSecName(e.target.value)}
+            />
+            <input
+              aria-label="Secret value"
+              type="password"
+              className="field mono"
+              placeholder="Secret value"
+              value={secVal}
+              onChange={(e) => setSecVal(e.target.value)}
+            />
+            <input
+              aria-label="Secret note"
+              className="field"
+              placeholder="Optional note"
+              value={secDesc}
+              onChange={(e) => setSecDesc(e.target.value)}
+            />
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button type="submit" className="btn sm white" disabled={secBusy || !secName.trim() || !secVal}>
+                {secBusy ? "Saving…" : "Save privately"}
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
     </div>
   );

@@ -37,6 +37,7 @@ mod context;
 mod continuity;
 mod editor;
 mod editor_import;
+mod extensions;
 mod native;
 mod outbox;
 mod sessions;
@@ -900,12 +901,34 @@ impl Hub {
                 AgentKind::Shell => {}
             }
         }
-        Ok(ai_info::collect(
-            &a,
-            &self.config.bots_dir,
-            &homes,
-            &orpheus,
-        ))
+        let mut info = ai_info::collect(&a, &self.config.bots_dir, &homes, &orpheus);
+        if a.kind != AgentKind::Shell {
+            if let Ok(servers) = crate::extensions::list_mcp(&self.config.data_dir) {
+                for s in servers.into_iter().filter(|s| {
+                    s.enabled && s.project.as_deref().is_none_or(|p| p == a.project.as_str())
+                }) {
+                    info.mcp.push(ai_info::McpServer {
+                        scope: "orpheus",
+                        name: s.name,
+                        transport: s.transport,
+                        target: s.url.or(s.command).unwrap_or_default(),
+                    });
+                }
+            }
+            if let Ok(skills) =
+                crate::extensions::list_skills(&self.config.data_dir, Some(&a.project))
+            {
+                for sk in skills.into_iter().filter(|s| s.enabled) {
+                    info.skills.push(ai_info::Skill {
+                        scope: "orpheus",
+                        name: sk.name,
+                        description: sk.description,
+                        path: sk.path,
+                    });
+                }
+            }
+        }
+        Ok(info)
     }
 
     /// The conversation of a Claude agent, or of one of its subagents, after
@@ -1599,12 +1622,20 @@ impl Hub {
             .programs
             .configured(kind, cfg.command.as_deref());
         let history = self.history_context(agent)?;
+        let skills_block =
+            crate::extensions::skills_prompt(&self.config.data_dir, Some(&agent.project));
+        let combined_system = match (system_prompt, skills_block.as_deref()) {
+            (Some(a), Some(b)) => Some(format!("{a}\n\n{b}")),
+            (Some(a), None) => Some(a.to_string()),
+            (None, Some(b)) => Some(b.to_string()),
+            (None, None) => None,
+        };
         let launch = Launch {
             history: history.as_deref(),
             kind,
             agent_id: &id,
             prompt,
-            system_prompt,
+            system_prompt: combined_system.as_deref(),
             brief: agent.saving && settings.saving.brief,
             cheap_explore: settings.cheap_explore,
             coordinator: agent.coordinator,
@@ -1635,11 +1666,13 @@ impl Hub {
             let (p, a) = launch::command(&programs, launch)?;
             (p, a, None)
         };
-        if !cfg.args.is_empty() {
-            let pos = args.iter().position(|a| a == "--").unwrap_or(args.len());
-            args.splice(pos..pos, cfg.args);
-        }
         let provider_env = launch::environment(&launch)?;
+        let mcp_args = self.prepare_mcp_launch(agent, &provider_env)?;
+        let extra_args: Vec<String> = cfg.args.into_iter().chain(mcp_args).collect();
+        if !extra_args.is_empty() {
+            let pos = args.iter().position(|a| a == "--").unwrap_or(args.len());
+            args.splice(pos..pos, extra_args);
+        }
         let token = uuid::Uuid::new_v4().to_string();
         let path = agent_path(&self.config.data_dir.join("bin"));
         let (program, args) = match setup {
@@ -1657,7 +1690,7 @@ impl Hub {
                 env.push((k, v));
             }
         }
-        env.extend(cfg.env);
+        env.extend(self.resolved_secret_env(agent, &cfg.env)?);
         // Profile paths must win over generic environment overrides.
         env.extend(provider_env);
         if let Some(command) = setup {

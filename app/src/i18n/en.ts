@@ -439,6 +439,7 @@ export const en = {
     pages: {
       agents: { title: "Providers", hint: "Default models, accounts, launch commands, environment variables, and custom CLIs." },
       accounts: { title: "Accounts", hint: "CLI authentication and named provider account profiles." },
+      tools: { title: "MCP, Skills & Secrets", hint: "Manage MCP servers, reusable SKILL.md instructions, and encrypted-on-disk private secrets." },
       reach: { title: "Orpheus Reach", hint: "Remote SSH/VPS hosts and authenticated daemon pairing." },
       templates: { title: "Templates", hint: "Texts to start tasks from, for one project or all of them." },
       saving: { title: "Token saving", hint: "For tasks started with “Save tokens”. The model and effort asked for a task still win; these come before the bot's." },
@@ -463,6 +464,9 @@ export const en = {
       "codex-effort": ["Effort, Codex", "reasoning"],
       "custom-agents": ["Custom CLI agents", "toml aider goose command args env"],
       "accounts": ["Accounts & CLI login", "profile login auth config dir"],
+      "mcp-servers": ["MCP servers", "model context protocol stdio http auth"],
+      "skills": ["Skills", "skill.md instructions prompts agents"],
+      "secrets": ["Secrets & credentials", "api key token password vault redact"],
       "reach": ["Orpheus Reach remote hosts", "ssh tcp vps pairing token remote"],
       "saving-default": ["Save tokens by default", "tokens"],
       "saving-brief": ["Ask for short answers", "brief"],
@@ -498,7 +502,7 @@ export const en = {
       templates: ["Prompt templates", "template snippet text modelo"],
       "prices-custom": ["Set a price", "usd million tokens cost spend input output cache"],
     } as Record<
-      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "opencode-model" | "antigravity-model" | "antigravity-effort" | "codex-effort" | "custom-agents" | "accounts" | "reach"
+      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "opencode-model" | "antigravity-model" | "antigravity-effort" | "codex-effort" | "custom-agents" | "accounts" | "mcp-servers" | "skills" | "secrets" | "reach"
       | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-antigravity-model" | "saving-antigravity-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "compact-at" | "spend-warning" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"

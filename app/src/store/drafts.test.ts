@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
-import { loadDrafts, mention, quote, saveDraft } from "./drafts";
+import { extractSecret, loadDrafts, mention, quote, saveDraft } from "./drafts";
 
 it("restores unsent content while excluding optimistic messages and credentials",()=>{
   saveDraft("one",{draft:"hello",files:["one.txt"],pending:[{id:1,text:"sent",after:0}]});
@@ -13,4 +13,8 @@ it("recognizes references at the caret and quotes multiline replies",()=>{
   expect(mention("a@b",3)).toBeNull();
   expect(mention("#32",3)).toMatchObject({kind:"#",query:"32"});
   expect(quote("one\ntwo")).toEqual("> one\n> two\n\n");
+  expect(extractSecret("use sk-ant-1234567890abcdef1234 now")).toEqual({
+    value: "sk-ant-1234567890abcdef1234",
+    suggestedName: "ANTHROPIC_API_KEY",
+  });
 });

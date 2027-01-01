@@ -439,6 +439,45 @@ export interface Settings {
   project_overrides?: Record<string, ProjectSettings>;
 }
 
+export interface SecretMeta {
+  name: string;
+  description: string;
+  scopes: string[];
+  updated_at: number;
+  hint: string;
+}
+
+export interface SecretFinding {
+  kind: string;
+  preview: string;
+  start: number;
+  end: number;
+}
+
+export interface McpServerDef {
+  id: string;
+  name: string;
+  transport: "stdio" | "http" | string;
+  command: string | null;
+  args: string[];
+  url: string | null;
+  env: Record<string, string>;
+  headers: Record<string, string>;
+  auth_command: string | null;
+  enabled: boolean;
+  project: string | null;
+}
+
+export interface SkillDef {
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  scope: "orpheus" | "project" | string;
+  path: string;
+  enabled: boolean;
+}
+
 export interface ProjectProviderOverride {
   enabled?: boolean | null;
   show_in_usage?: boolean | null;
@@ -799,6 +838,26 @@ export const api = {
   aiInfo: (id: string) => rpc<AgentInfo>("ai_info", { id }),
   bots: () => rpc<Bot[]>("list_bots"),
   messages: () => rpc<Message[]>("list_messages"),
+  listSecrets: () => rpc<SecretMeta[]>("list_secrets"),
+  setSecret: (name: string, value: string, description = "", scopes: string[] = []) =>
+    rpc<SecretMeta>("set_secret", { name, value, description, scopes }),
+  deleteSecret: (name: string) => rpc<void>("delete_secret", { name }),
+  detectSecrets: (text: string, project?: string | null) =>
+    rpc<SecretFinding[]>("detect_secrets", { text, project: project ?? null }),
+  provideSecret: (id: string, name: string, value: string, description = "", notify = true) =>
+    rpc<SecretMeta>("provide_secret", { id, name, value, description, notify }),
+  listMcp: () => rpc<McpServerDef[]>("list_mcp"),
+  saveMcp: (server: McpServerDef) => rpc<McpServerDef>("save_mcp", { server }),
+  deleteMcp: (id: string) => rpc<void>("delete_mcp", { id }),
+  toggleMcp: (id: string, enabled: boolean) => rpc<McpServerDef>("toggle_mcp", { id, enabled }),
+  authMcp: (id: string) => rpc<ProjectTerminal>("auth_mcp", { id }),
+  listSkills: (project?: string | null) => rpc<SkillDef[]>("list_skills", { project: project ?? null }),
+  saveSkill: (name: string, description: string, content: string, project?: string | null) =>
+    rpc<SkillDef>("save_skill", { name, description, content, project: project ?? null }),
+  deleteSkill: (id: string, project?: string | null) =>
+    rpc<void>("delete_skill", { id, project: project ?? null }),
+  toggleSkill: (id: string, scope: string, enabled: boolean) =>
+    rpc<void>("toggle_skill", { id, scope, enabled }),
   reachStatus: () => rpc<{ enabled: boolean; device_name: string; port: number; has_token: boolean; hosts: ReachHost[] }>("reach_status"),
   reachPairToken: () => rpc<{ token: string; fingerprint: string; ssh_tunnel: string }>("reach_pair_token"),
   reachAddHost: (name: string, target: string, ssh: boolean, token?: string | null, port?: number) =>

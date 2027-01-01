@@ -167,10 +167,13 @@ impl Hub {
                     .is_none_or(|v| v.state == AgentState::Exited),
             "Task already running"
         );
+        let mcp_args = self.prepare_mcp_launch(a, &[])?;
+        let secret_env = self.resolved_secret_env(a, &cfg.env)?;
         let mut child = cmd
             .args(&cfg.args)
+            .args(&mcp_args)
             .current_dir(&a.cwd)
-            .envs(&cfg.env)
+            .envs(secret_env)
             .envs(launch::account_environment(a.kind, l.account_dir))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
