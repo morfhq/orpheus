@@ -336,7 +336,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                   />
                 )}
                 {working && (
-                  <button className="btn sm" onClick={stop}>
+                  <button className="btn sm" onClick={stop} title={t.agent.stopHint}>
                     <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
                   </button>
                 )}

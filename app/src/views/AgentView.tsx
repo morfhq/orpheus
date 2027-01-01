@@ -1,13 +1,12 @@
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { ArrowLeft, Code, Laptop, MessageSquare, PanelRight, Pause, SquareTerminal } from "lucide-react";
+import { ArrowLeft, Code, MessageSquare, PanelRight, Square, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AgentAvatar } from "../components/AgentAvatar";
-import { AgentIcon } from "../components/AgentIcon";
-import { AgentPanel, Changes } from "../components/AgentPanel";
+import { AgentPanel } from "../components/AgentPanel";
 import { CheckBar } from "../components/CheckBar";
 import { EditorView } from "../components/EditorView";
-import { OpenInEditor } from "../components/OpenInEditor";
+import { TaskActions } from "../components/TaskActions";
 import { TerminalDrawer } from "../components/TerminalDrawer";
 import { MergeDialog } from "../components/MergeDialog";
 import { PullRequestDialog } from "../components/PullRequestDialog";
@@ -21,8 +20,8 @@ import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
 import { acted } from "../store/queueState";
 import { hasChat, isStranded, loadMode, type Mode, saveMode } from "../store/chat";
-import { canResume, columnOf, elapsed, machineName, modelsUsed, providerOfModel } from "../store/board";
-import { loadPrefs, NARROW, type PanelTab, QUEUE_TIGHT, savePrefs, tabsOf } from "../store/panel";
+import { canResume, columnOf, elapsed } from "../store/board";
+import { loadPrefs, NARROW, type PanelTab, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
 import { ChatView } from "./ChatView";
 import { useProjectName } from "../lib/useProjectName";
@@ -45,13 +44,10 @@ export function AgentView({ id, initialTab, quiet }: {
   const pname = useProjectName();
   const agent = useApp((s) => s.agents[id]);
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
-  const deviceName = useApp((s) => s.settings.reach?.device_name);
   const combo = useApp(useShallow((s) => bindings(s.settings.shortcuts))).toggle_panel;
   const { open, fail } = useApp.getState();
 
   const narrow = useMedia(NARROW);
-  // Beside the list of the queue the header runs out of room sooner.
-  const tight = useMedia(quiet ? QUEUE_TIGHT : NARROW);
   const [tab, setTab] = useState<PanelTab>(initialTab ?? "info");
   // Beside the terminal the choice is remembered; over it, it starts closed.
   const [docked, setDocked] = useState(() => !!initialTab || loadPrefs().open);
@@ -219,9 +215,7 @@ export function AgentView({ id, initialTab, quiet }: {
   const exited = agent.state === "exited";
   const shell = agent.kind === "shell";
   const time = elapsed(agent.state_since, now);
-  const who = agent.bot ?? agent.kind;
-  const machine = machineName(agent, deviceName);
-  const models = modelsUsed(agent);
+  const destination = [pname(agent.project), agent.branch, agent.saving && t.card.saving].filter(Boolean).join(" · ");
 
   const requestChanges = () => {
     setEditing(false);
@@ -238,62 +232,44 @@ export function AgentView({ id, initialTab, quiet }: {
   };
 
   return (
-    <main className="shell">
-      <header className="top">
+    <main className="shell task-shell">
+      <header className="top task-header">
         <button className="btn" aria-label={t.agent.backToBoard} style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
           <ArrowLeft size={16} />
         </button>
-        <AgentAvatar agent={agent} />
-        <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
-          <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || t.common.untitled}</h1>
-          <div className="row meta" style={{ gap: 8, flexWrap: "nowrap" }}>
-            <span className="ell">{who} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
-            <span className="row u-nowrap" style={{ gap: 4 }}>
-              <Laptop size={11} />
-              <span>{machine}</span>
-            </span>
-            {models.map((m) => (
-              <span key={m} className="row u-nowrap" style={{ gap: 4, color: "var(--muted)" }} title={m}>
-                <AgentIcon kind={providerOfModel(m, agent.kind)} size={12} />
-                <span>{m}</span>
-              </span>
-            ))}
-          </div>
+        <div className="task-avatar"><AgentAvatar agent={agent} /></div>
+        <div className="task-identity">
+          <h1 className="ell" title={agent.title}>{agent.title || t.common.untitled}</h1>
+          <div className="meta ell" title={agent.cwd}>{destination}</div>
         </div>
-        <span className="u-push"/>
         <div className="switch" role="group" aria-label={t.agent.view}>
           {chats && (
             <button aria-pressed={chat && !editing} aria-label={t.agent.chat} onClick={() => choose("chat")}>
               <MessageSquare size={13} />
-              {!tight && t.agent.chat}
+              <span className="task-label">{t.agent.chat}</span>
             </button>
           )}
           <button aria-pressed={!chat && !editing} aria-label="Terminal" disabled={stranded || agent.native} title={stranded ? t.agent.noTerminalLeft : undefined} onClick={toTerminal}>
             <SquareTerminal size={13} />
-            {!tight && "Terminal"}
+            <span className="task-label">Terminal</span>
           </button>
           <button aria-pressed={editing} aria-label={t.agent.editor} onClick={() => showEditor(true)}>
             <Code size={13} />
-            {!tight && t.agent.editor}
+            <span className="task-label">{t.agent.editor}</span>
           </button>
         </div>
-        <span className="row" style={{ gap: 6, flex: "none", height: 26, padding: "0 10px", borderRadius: 99, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", ...CHIP[column] }}>
+        <span className="row task-status" title={time} style={CHIP[column]}>
           <span className={`dot ${column}`} />
-          {/* Beside the switch of a tight header the colour and the dot say the state. */}
-          {exited ? t.common.exited(agent.exit_code) : tight && chats ? time : `${t.columns[column].title} · ${column === "turn" ? t.time.ago(time) : time}`}
+          <span className="ell">{exited ? t.common.exited(agent.exit_code) : t.columns[column].title}</span>
+          <span className="task-time">{column === "turn" ? t.time.ago(time) : time}</span>
         </span>
-        {agent.race && rivals > 0 && (
-          <button className="btn sm" onClick={() => open({ name: "race", id: agent.race! })}>{t.agent.compareRunners(rivals + 1)}</button>
+        {column === "working" && !shell && (!chat || editing) && (
+          <button className="btn sm" aria-label={t.agent.stop} title={t.agent.stopHint}
+            onClick={() => api.pause(id).catch(e => fail(e))}><Square size={13}/><span className="task-label">{t.agent.stop}</span></button>
         )}
-        {/* A narrow chat has its own Stop, by the composer. */}
-        {column === "working" && !shell && !(narrow && chat) && (
-          <button className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}><Pause size={14} />{t.agent.pause}</button>
-        )}
-        {!exited && <button className="btn sm ghost" onClick={() => setEnding(true)}>{t.agent.end}</button>}
         {ending && (
           <ConfirmDialog title={t.agent.endTitle} hint={t.agent.endHint} action={t.agent.end} onClose={() => setEnding(false)} onConfirm={() => (setEnding(false), api.kill(id).catch((e) => fail(e)))} />
         )}
-        <OpenInEditor agent={id} narrow={tight} />
         <button
           type="button"
           className={`btn sm ${shellDrawer ? "pressed" : ""}`}
@@ -303,14 +279,14 @@ export function AgentView({ id, initialTab, quiet }: {
           onClick={() => shellDrawer ? closeDrawer() : setShellDrawer(true)}
         >
           <SquareTerminal size={14} />
-          {!tight && <span>Shell</span>}
-          {drawerCount > 0 && <span className="kbd">{drawerCount}</span>}
+          <span className="task-label">Shell</span>
+          {drawerCount > 0 && <span className="kbd task-label">{drawerCount}</span>}
         </button>
         <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label={t.agent.sidebar} aria-pressed={shown} title={t.agent.toggleSidebar(shown, combo)} onClick={() => show(!shown)}>
           <PanelRight size={15} />
-          {!shown && <Changes agent={agent} />}
-          {!shown && !tight && <span className="kbd">{combo}</span>}
         </button>
+        <TaskActions agent={id} onEnd={exited ? undefined : () => setEnding(true)}
+          race={agent.race ?? undefined} runners={rivals + 1} />
       </header>
       <CheckBar agent={agent} />
       <div style={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>

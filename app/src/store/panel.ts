@@ -7,8 +7,6 @@ export type PanelTab = "info" | "diff" | "pr" | "preview" | "split";
 /** Below this window width the panel opens over the terminal. */
 export const NARROW = "(max-width: 1099px)";
 
-/** In the queue, below this width the header of a task shows icons without words. */
-export const QUEUE_TIGHT = "(max-width: 1439px)";
 export const MIN_PANEL = 300;
 /** What a docked panel leaves to the terminal when it is dragged. */
 export const MIN_TERMINAL = 320;

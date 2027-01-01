@@ -56,8 +56,7 @@ h1,h2,p,pre{margin:0}
 .thread-top{display:flex;align-items:center;gap:7px;min-width:0}
 .thread-name{flex:1;min-width:0;font-size:var(--fs-sm);font-weight:500;color:inherit}
 .thread-meta{display:flex;align-items:center;gap:6px;min-width:0;font-family:var(--font-mono);font-size:11px;color:var(--faint)}
-.thread-models{margin-left:auto;display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:125px}
-/* The footer dot already pulses; one animated element is enough. */
+/* The footer already indicates activity. */
 .sessions .dot.working{animation:none}
 .pmark{width:16px;height:16px;border-radius:var(--r-xs);background:var(--s3);font-family:var(--font-mono);font-size:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
 .shell{flex:1;min-width:0;margin:8px 8px 8px 0;background:var(--s1);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;position:relative}
@@ -517,11 +516,11 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 
 /* Settings scope badge & T3 Code master-detail Providers panel */
 .setscope{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--s1);font-size:12px;color:var(--text)}
-.prov-shell{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-xl);overflow:hidden;display:flex;flex-direction:column}
+.prov-shell{container:providers / inline-size;background:var(--s1);border:1px solid var(--line);border-radius:var(--r-xl);overflow:hidden;display:flex;flex-direction:column}
 .prov-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--s1)}
 .prov-add{padding:12px 14px;border-bottom:1px solid var(--line);background:var(--s2)}
 .prov-grid{display:grid;grid-template-columns:244px minmax(0,1fr);min-height:420px}
-@media (max-width:780px){.prov-grid{grid-template-columns:1fr}}
+
 .prov-list{display:flex;flex-direction:column;gap:2px;padding:8px;border-right:1px solid var(--line);background:var(--bg);overflow-y:auto}
 .prov-item{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:var(--r-md);text-align:left;color:var(--muted)}
 .prov-item:hover{background:var(--s2);color:var(--text)}
@@ -540,3 +539,36 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .task-sheet{display:flex;flex-direction:column;gap:12px;padding:18px;overflow:auto;max-height:75vh}
 .task-sheet>.row{gap:8px;flex-wrap:wrap}
 .task-patch{overflow:auto;min-height:110px;max-height:42vh;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:12px;line-height:1.55;user-select:text}
+
+/* Allocate space according to the pane, including the review queue and collapsed rail. */
+.task-shell{container:task / inline-size}
+.task-header{gap:9px;padding-inline:14px}
+.task-header>*:not(.task-identity){flex-shrink:0}
+.task-identity{flex:1;min-width:0}
+.task-identity h1{font-size:16px;line-height:1.35}
+.task-status{padding:4px 9px;border-radius:99px;gap:6px;max-width:196px;font-size:13px;font-weight:600;white-space:nowrap}
+.task-time{font-weight:400}
+@container task (max-width:1000px){
+  .task-header .task-label,.task-header .task-time{display:none}
+  .task-header{gap:7px;padding-inline:10px}
+  .task-status{max-width:110px}
+}
+@container task (max-width:700px){
+  .task-header .task-avatar{display:none}
+  .task-header .btn,.task-header .switch button{padding-inline:7px}
+  .task-status{max-width:90px}
+}
+@container task (max-width:510px){
+  .task-header{height:auto;min-height:60px;flex-wrap:wrap;padding-block:6px}
+  .task-identity{min-width:calc(100% - 50px)}
+}
+.compact-side{width:50px;padding:20px 6px;align-items:center;gap:12px}
+.compact-side .btn{width:36px;padding:0;justify-content:center;margin:0}
+.sethead>div>.row,.prov-bar,.prov-row{flex-wrap:wrap}
+.setscope,.setscope select{max-width:100%;min-width:0}
+@container providers (max-width:730px){
+  .prov-grid{grid-template-columns:minmax(0,1fr)}
+  .prov-list{max-height:180px;border-right:none;border-bottom:1px solid var(--line)}
+  .prov-detail{padding:12px}
+  .prov-row>.row{flex-wrap:wrap}
+}

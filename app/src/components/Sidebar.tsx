@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Laptop, MessageSquare, Plus, Radio, RefreshCw, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
+import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Laptop, MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadLayout, saveLayout } from "../store/layout";
 import { useShallow } from "zustand/react/shallow";
@@ -9,7 +9,7 @@ import { useT } from "../i18n/useT";
 import { queueCounts, useQueue } from "../store/queueState";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { columnOf, machineName, modelsUsed, nested, pickSessions, providerOfModel, sessionsOf, terminalsOf } from "../store/board";
+import { columnOf, machineName, modelsUsed, nested, pickSessions, sessionsOf, terminalsOf } from "../store/board";
 import { folderOf, SIDEBAR_SESSIONS } from "../store/external";
 import { orchestrations } from "../store/orchestration";
 import { AgentIcon } from "./AgentIcon";
@@ -73,6 +73,7 @@ export function Sidebar() {
   const keys = useApp(useShallow((s) => bindings(s.settings.shortcuts)));
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [more, setMore] = useState(() => loadLayout().more);
+  const [compact, setCompact] = useState(() => loadLayout().railCollapsed);
   const [listed, setListed] = useState(() => loadLayout().sessions);
   /** Projects showing all their tasks. */
   const [all, setAll] = useState<Record<string, boolean>>({});
@@ -85,11 +86,29 @@ export function Sidebar() {
   const working = count("working");
   const botsWorking = new Set(agents.filter((a) => a.bot && columnOf(a.state) === "working").map((a) => a.bot)).size;
 
+  const toggleRail = () => {
+    saveLayout({ railCollapsed: !compact });
+    setCompact(!compact);
+  };
+  const toggle = <button className="btn sm ghost u-push" aria-expanded={!compact}
+    aria-label={compact ? t.sidebar.expand : t.sidebar.collapse} title={compact ? t.sidebar.expand : t.sidebar.collapse}
+    onClick={toggleRail}>{compact ? <PanelLeftOpen size={16}/> : <PanelLeftClose size={16}/>}</button>;
+  if (compact) return <nav className="side compact-side" aria-label={t.sidebar.navigation}>
+    {toggle}
+    <button className="btn white" aria-label={t.sidebar.newTask} title={t.sidebar.newTask} onClick={() => useApp.setState({modal:"new"})}><Plus size={16}/></button>
+    <button className="btn ghost" aria-label={t.sidebar.search} title={t.sidebar.search} onClick={() => useApp.setState({modal:"palette"})}><Search size={16}/></button>
+    <button className="btn ghost" aria-label={t.sidebar.board} title={t.sidebar.board} onClick={() => open({ name: "board" })}><Columns3 size={16}/></button>
+    <button className="btn ghost" aria-label={t.sidebar.yourTurn} title={t.sidebar.queueSummary(questions, reviews)} onClick={jumpOldest}>
+      <span className={`dot ${questions ? "turn" : reviews ? "done" : "idle"}`} />{turns}
+    </button>
+  </nav>;
+
   return (
     <nav aria-label={t.sidebar.navigation} className="side">
       <div className="row" style={{ gap: 10, padding: "0 6px", height: 36, flex: "none" }}>
         <Logo waiting={questions > 0} />
         <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.03em" }}>orpheus</span>
+        {toggle}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <button className={fresh || view.name === "home" ? "btn" : "btn white"} style={{ justifyContent: "space-between", width: "100%" }} onClick={() => useApp.setState({ modal: "new" })}>
@@ -191,7 +210,7 @@ export function Sidebar() {
                     const on = view.name === "agent" && view.id === a.id;
                     const machine = machineName(a, deviceName);
                     const models = modelsUsed(a);
-                    const providers = Array.from(new Set(models.map((m) => providerOfModel(m, a.kind))));
+                    const showMachine = reachHosts.length > 0 || !!(a.machine && a.machine !== deviceName);
                     return (
                       <button
                         key={a.id}
@@ -220,18 +239,9 @@ export function Sidebar() {
                           <span className="thread-name ell">{marks[a.id]?.pin && "★ "}{(marks[a.id]?.until??0)>clock && "◷ "}{marks[a.id]?.group && marks[a.id].group+" / "}{title}</span>
                           <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         </div>
-                        <div className="thread-meta">
-                          <span className="thread-machine ell">
-                            <Laptop size={11} />
-                            <span className="ell">{machine}</span>
-                          </span>
-                          <span className="thread-models">
-                            {models[0] && <span className="ell">{models[0]}{models.length > 1 ? ` +${models.length - 1}` : ""}</span>}
-                            {(providers.length ? providers : [a.kind]).map((pk) => (
-                              <AgentIcon key={pk} kind={pk} size={12} />
-                            ))}
-                          </span>
-                        </div>
+                        {showMachine && <div className="thread-meta">
+                          <Laptop size={11} /><span className="ell">{machine}</span>
+                        </div>}
                       </button>
                     );
                   })}

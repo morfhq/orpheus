@@ -5,6 +5,7 @@ export type Density = "comfortable" | "compact";
 export interface Layout {
   /** The Idle column; `null` until the user says, and then the width decides. */
   idle: boolean | null;
+  railCollapsed: boolean;
   density: Density;
   /** The sidebar's "More" group. */
   more: boolean;
@@ -12,7 +13,7 @@ export interface Layout {
   sessions: boolean;
 }
 
-export const DEFAULT_LAYOUT: Layout = { idle: null, density: "compact", more: false, sessions: true };
+export const DEFAULT_LAYOUT: Layout = { idle: null, railCollapsed: false, density: "compact", more: false, sessions: true };
 
 /** Below this window width the four columns of the board don't fit. */
 export const TIGHT_BOARD = "(max-width: 1289px)";
@@ -26,6 +27,7 @@ export function parseLayout(stored: string | null): Layout {
     // Not JSON: start over.
   }
   return {
+    railCollapsed: value.railCollapsed === true,
     idle: typeof value.idle === "boolean" ? value.idle : DEFAULT_LAYOUT.idle,
     density: value.density === "comfortable" ? "comfortable" : DEFAULT_LAYOUT.density,
     more: typeof value.more === "boolean" ? value.more : DEFAULT_LAYOUT.more,

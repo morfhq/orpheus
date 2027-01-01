@@ -69,7 +69,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
         className={`agent-panel ${expanded ? "expanded" : floating ? "floating" : ""}`}
         style={expanded ? undefined : { width: widths[key] }}
       >
-        <div className="row" style={{ gap: 4, height: 44, flex: "none", padding: "0 12px", borderBottom: "1px solid var(--line)" }}>
+        <div className="row" style={{ gap: 4, minHeight: 44, flex: "none", padding: "4px 10px", flexWrap: "wrap", borderBottom: "1px solid var(--line)" }}>
           {tabs.map((id) => (
             <button key={id} className={`tab ${id === tab ? "on" : ""}`} aria-pressed={id === tab} onClick={() => onTab(id)}>
               {t.panel.tabs[id]}
