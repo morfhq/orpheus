@@ -610,6 +610,7 @@ impl Hub {
         target: &str,
         ssh: bool,
         token: Option<&str>,
+        port: Option<u16>,
     ) -> Result<crate::settings::ReachHost> {
         let target = target.trim();
         anyhow::ensure!(!target.is_empty(), "host target is required");
@@ -619,6 +620,7 @@ impl Hub {
             name.trim().to_string()
         };
         let clean_token = token.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        anyhow::ensure!(clean_token.is_some() && port != Some(0), "A pairing token and valid port are required");
         let token_fingerprint = clean_token
             .as_deref()
             .map(|t| crate::reach::sha256_hex(t.as_bytes()).chars().take(8).collect())
@@ -628,6 +630,7 @@ impl Hub {
             name,
             target: target.to_string(),
             ssh,
+            port,
             token_fingerprint,
             token: clean_token,
             last_seen: None,

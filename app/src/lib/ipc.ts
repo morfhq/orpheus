@@ -450,6 +450,7 @@ export interface ReachHost {
   name: string;
   target: string;
   ssh: boolean;
+  port?: number | null;
   token_fingerprint: string;
   token?: string | null;
   last_seen: number | null;
@@ -745,8 +746,8 @@ export const api = {
   messages: () => rpc<Message[]>("list_messages"),
   reachStatus: () => rpc<{ enabled: boolean; device_name: string; port: number; has_token: boolean; hosts: ReachHost[] }>("reach_status"),
   reachPairToken: () => rpc<{ token: string; fingerprint: string; ssh_tunnel: string }>("reach_pair_token"),
-  reachAddHost: (name: string, target: string, ssh: boolean, token?: string | null) =>
-    rpc<ReachHost>("reach_add_host", { name, target, ssh, token: token ?? null }),
+  reachAddHost: (name: string, target: string, ssh: boolean, token?: string | null, port?: number) =>
+    rpc<ReachHost>("reach_add_host", { name, target, ssh, token: token ?? null, port: port ?? null }),
   reachRemoveHost: (id: string) => rpc<void>("reach_remove_host", { id }),
   reachTestHost: (id: string) => rpc<{ id: string; ok: boolean; latency_ms: number; detail: string }>("reach_test_host", { id }),
   reachRemoteCall: <T = unknown>(hostId: string, method: string, params: unknown = null) =>

@@ -153,6 +153,8 @@ pub struct ReachHost {
     pub target: String,
     #[serde(default)]
     pub ssh: bool,
+    /// Remote loopback port for SSH. TCP uses the port in target.
+    pub port: Option<u16>,
     #[serde(default)]
     pub token_fingerprint: String,
     #[serde(default)]

@@ -1222,6 +1222,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
   const [copied, setCopied] = useState(false);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
+  const [port, setPort] = useState(4180);
   const [hostToken, setHostToken] = useState("");
   const [ssh, setSsh] = useState(true);
   const [results, setResults] = useState<Record<string, { ok: boolean; latency_ms: number; detail: string }>>({});
@@ -1241,7 +1242,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
   const addHost = () => {
     if (!target.trim()) return;
     api
-      .reachAddHost(name.trim(), target.trim(), ssh, hostToken.trim() || null)
+      .reachAddHost(name.trim(), target.trim(), ssh, hostToken.trim(), ssh ? port : undefined)
       .then((host: ReachHost) => {
         void updateReach({ hosts: [...reach.hosts, host] });
         setName("");
@@ -1343,7 +1344,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
                         </span>
                       )}
                     </div>
-                    <div className="meta mono ell">{h.target}</div>
+                    <div className="meta mono ell">{h.target}{h.ssh && ` · ${h.port ?? 4180}`}</div>
                   </div>
                   <button type="button" className="btn sm" onClick={() => testHost(h.id)}>Test</button>
                   <button type="button" className="btn sm ghost" onClick={() => removeHost(h.id)}>
@@ -1357,9 +1358,11 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
             <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
               <input className="field" style={{ flex: 1, minWidth: 120 }} placeholder="Label (e.g. Dev VPS)" value={name} onChange={(e) => setName(e.target.value)} />
               <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} placeholder={ssh ? "user@host" : "127.0.0.1:4180"} value={target} onChange={(e) => setTarget(e.target.value)} />
-              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} type="password" placeholder="Pairing token (optional)" value={hostToken} onChange={(e) => setHostToken(e.target.value)} />
+              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} type="password" placeholder="Pairing token" value={hostToken} onChange={(e) => setHostToken(e.target.value)} />
+              {ssh && <input className="field mono" style={{ width: 90 }} type="number" min={1} max={65535}
+                aria-label="Remote Reach port" value={port} onChange={(e) => setPort(Number(e.target.value))} />}
               <Switch look="chip" on={ssh} onClick={() => setSsh(!ssh)}>SSH</Switch>
-              <button type="button" className="btn sm white" disabled={!target.trim()} onClick={addHost}>
+              <button type="button" className="btn sm white" disabled={!target.trim() || !hostToken.trim() || (ssh && (!Number.isInteger(port) || port < 1 || port > 65535))} onClick={addHost}>
                 <Plus size={13} />
                 Add host
               </button>

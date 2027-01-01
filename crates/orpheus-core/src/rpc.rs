@@ -178,6 +178,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
                 &arg::<String>(p, "target")?,
                 arg(p, "ssh")?,
                 token.as_deref(),
+                arg(p, "port")?,
             )?)
         }
         "reach_remove_host" => {

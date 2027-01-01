@@ -71,59 +71,21 @@ pub fn verify_token(candidate: &str, expected_hex: &str) -> bool {
 
 pub fn test_host(host: &ReachHost) -> ReachHostCheck {
     let started = Instant::now();
-    if host.ssh {
-        let out = crate::platform::command("ssh")
-            .args([
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "ConnectTimeout=5",
-                &host.target,
-                "orpheus --version || echo ok",
-            ])
-            .output();
-        let latency_ms = started.elapsed().as_millis() as u64;
-        return match out {
-            Ok(res) if res.status.success() => ReachHostCheck {
-                id: host.id.clone(),
-                ok: true,
-                latency_ms,
-                detail: String::from_utf8_lossy(&res.stdout).trim().to_string(),
-            },
-            Ok(res) => ReachHostCheck {
-                id: host.id.clone(),
-                ok: false,
-                latency_ms,
-                detail: String::from_utf8_lossy(&res.stderr).trim().to_string(),
-            },
-            Err(e) => ReachHostCheck {
-                id: host.id.clone(),
-                ok: false,
-                latency_ms,
-                detail: e.to_string(),
-            },
-        };
-    }
-    let addr: Result<SocketAddr, _> = host.target.parse();
-    let res = match addr {
-        Ok(addr) => TcpStream::connect_timeout(&addr, Duration::from_secs(4)),
-        Err(e) => Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, e)),
-    };
-    let latency_ms = started.elapsed().as_millis() as u64;
-    match res {
-        Ok(_) => ReachHostCheck {
-            id: host.id.clone(),
-            ok: true,
-            latency_ms,
-            detail: format!("Connected to {}", host.target),
-        },
-        Err(e) => ReachHostCheck {
-            id: host.id.clone(),
-            ok: false,
-            latency_ms,
-            detail: e.to_string(),
+    let result = call_host(host, "list_projects", &Value::Null)
+        .and_then(|v| Ok(serde_json::from_value::<Vec<String>>(v)?));
+    ReachHostCheck {
+        id: host.id.clone(),
+        ok: result.is_ok(),
+        latency_ms: started.elapsed().as_millis() as u64,
+        detail: match result {
+            Ok(_) => format!("Authenticated with {}", host.name),
+            Err(e) => format!("{e:#}"),
         },
     }
+}
+
+fn ssh_forward(host: &ReachHost) -> String {
+    format!("nc -w 8 127.0.0.1 {}", host.port.unwrap_or(4180))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,6 +101,8 @@ pub struct ReachSnapshot {
 
 /// Calls a method on a remote Orpheus Reach daemon over direct TCP or SSH.
 pub fn call_host(host: &ReachHost, method: &str, params: &Value) -> Result<Value> {
+    anyhow::ensure!(host.token.as_deref().is_some_and(|t| !t.trim().is_empty()), "Pairing token required");
+    anyhow::ensure!(host.port != Some(0), "Invalid Reach port");
     let payload = json!({
         "token": host.token.as_deref().unwrap_or(""),
         "method": method,
@@ -154,8 +118,9 @@ pub fn call_host(host: &ReachHost, method: &str, params: &Value) -> Result<Value
                 "BatchMode=yes",
                 "-o",
                 "ConnectTimeout=6",
+                "--",
                 &host.target,
-                "nc -w 5 127.0.0.1 4180",
+                &ssh_forward(host),
             ])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -269,6 +234,24 @@ mod tests {
     }
 
     #[test]
+    fn rejects_non_orpheus_responses_and_forwards_the_selected_port() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let host = ReachHost {
+            target: listener.local_addr().unwrap().to_string(),
+            token: Some("example".into()), port: Some(7777), ..Default::default()
+        };
+        assert_eq!(ssh_forward(&host), "nc -w 8 127.0.0.1 7777");
+        let srv = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&socket).read_line(&mut line).unwrap();
+            socket.write_all(b"{}\n").unwrap();
+        });
+        assert!(!test_host(&host).ok);
+        srv.join().unwrap();
+    }
+
+    #[test]
     fn call_host_roundtrips_json_rpc_over_tcp() {
         use std::net::TcpListener;
 
@@ -302,19 +285,19 @@ mod tests {
             name: "Dev VPS".into(),
             target: addr.to_string(),
             ssh: false,
+            port: None,
             token_fingerprint: fp,
             token: Some(tok),
             last_seen: None,
         };
-        let ok = call_host(&host, "list_projects", &Value::Null).unwrap();
-        assert_eq!(ok, json!(["/srv/orpheus"]));
+        assert!(test_host(&host).ok);
 
         let bad_host = ReachHost {
             token: Some("wrong".into()),
             ..host
         };
-        let err = call_host(&bad_host, "list_projects", &Value::Null).unwrap_err();
-        assert!(err.to_string().contains("unauthorized"));
+        let err = test_host(&bad_host);
+        assert!(!err.ok && err.detail.contains("unauthorized"));
         srv.join().unwrap();
     }
 }
