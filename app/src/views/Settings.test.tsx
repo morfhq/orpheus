@@ -108,6 +108,10 @@ it("keeps local edits through slow saves and serializes changes to different fie
   expect(save.mock.calls[1][0].project_overrides?.["/a"].providers?.codex)
     .toMatchObject({ command: "codex-work", config_dir: "/tmp/a" });
   expect(field("config dir").value).toBe("/tmp/a");
+  await act(() => useApp.setState({ settings: { ...useApp.getState().settings, default_agent: "codex" } }));
+  const permission = el.querySelector('[data-setting="project-permission"]')!;
+  expect(permission.textContent).toContain("Read only");
+  expect(permission.textContent).not.toContain("Plan");
   await act(() => root.unmount());
   el.remove();
   vi.restoreAllMocks();

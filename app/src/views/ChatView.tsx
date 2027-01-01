@@ -315,6 +315,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                 {exited && !question && agent.kind !== "shell" && <span className="meta">{t.execution.onResume}</span>}
                 {agent.kind !== "shell" && exited && !question && (
                   <UnifiedPicker
+                    project={agent.project}
                     account={agent.account ?? undefined}
                     lockWho
                     allowShell={false}

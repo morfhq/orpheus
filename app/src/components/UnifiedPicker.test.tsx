@@ -45,3 +45,21 @@ it("recovers from a removed custom provider while open and when reopening a proj
     vi.unstubAllGlobals();
   }
 });
+
+it("uses the chosen project's enabled list in both the rail and quick pick", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const settings = { ...useApp.getState().settings, providers: {},
+    project_overrides: { "/a": { providers: { claude: { enabled: false } } } } };
+  useApp.setState({ settings, loadModels: vi.fn() });
+  const render = (project: string) => root.render(<UnifiedPicker project={project} who="codex" model="" effort="" onChange={vi.fn()} />);
+  await act(() => render("/a"));
+  expect(el.querySelector('[title="Claude Code"]')).toBeNull();
+  await act(() => el.querySelector<HTMLButtonElement>(".upick-tab")!.click());
+  expect(el.textContent).not.toContain("Claude Code");
+  await act(() => render("/b"));
+  expect(el.querySelector('[title="Claude Code"]')).toBeTruthy();
+  await act(() => root.unmount());
+  vi.unstubAllGlobals();
+});

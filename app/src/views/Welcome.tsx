@@ -287,7 +287,8 @@ export function Welcome() {
                 onClick={() => setNative(!native)}>{native ? "Streaming chat" : "Interactive CLI"}</button>}
               <span className="u-push row" style={{ gap: 8 }}>
                 <UnifiedPicker
-                  who={who}
+                  project={project}
+                who={who}
                   model={model}
                   effort={effort}
                   fallbackModel={fallbackModel}

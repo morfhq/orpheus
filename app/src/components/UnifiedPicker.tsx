@@ -1,7 +1,8 @@
 import { Bot, Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search, Star } from "lucide-react";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { type AgentKind, type Bot as BotType, type CustomAgentDef } from "../lib/ipc";
 import { useT } from "../i18n/useT";
+import { settingsForProject } from "../store/task";
 import { catalogKey, useApp } from "../store/app";
 import { KINDS, takesModel } from "../store/board";
 import { effortsFor, type Family, findModel, modelName, modelRows } from "../store/models";
@@ -35,6 +36,7 @@ export function effortLabel(level: string, fallback?: string | null): string {
 }
 
 export interface UnifiedPickerProps {
+  project?: string;
   account?: string;
   who: string;
   model: string;
@@ -66,7 +68,8 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
   const bots = useApp((s) => s.bots);
   const customAgents = useApp((s) => s.customAgents);
   const catalogs = useApp((s) => s.catalogs);
-  const providers = useApp((s) => s.settings.providers);
+  const raw = useApp(s => s.settings);
+  const providers = useMemo(() => settingsForProject(raw, props.project).providers, [raw, props.project]);
   const { who, model, effort, fallbackModel, fallbackEffort } = props;
 
   const customDef = who.startsWith("custom:") ? customAgents.find((c) => c.id === who.slice(7)) : undefined;
@@ -122,6 +125,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
 type RailTab = "favorites" | AgentKind | `bot:${string}` | `custom:${string}`;
 
 function UnifiedPanel({
+  project,
   account,
   who,
   model,
@@ -140,7 +144,8 @@ function UnifiedPanel({
 }: UnifiedPickerProps & { bots: BotType[]; customAgents: CustomAgentDef[]; close: () => void }) {
   const t = useT();
   const catalogs = useApp((s) => s.catalogs);
-  const settings = useApp((s) => s.settings);
+  const raw = useApp(s => s.settings);
+  const settings = useMemo(() => settingsForProject(raw, project), [raw, project]);
 
   const providers = PROVIDERS.filter(p => settings.providers?.[p]?.enabled !== false);
   const name = (p: Family) => settings.providers?.[p]?.display_name || CLI_NAMES[p];
@@ -599,7 +604,7 @@ function UnifiedPanel({
         <div className="upick-rhead">
           <span>Reasoning</span>
           <span className="meta ell">
-            {rail === "shell"
+            {rail === "favorites" ? null : rail === "shell"
               ? "Terminal"
               : !takesModel(railKind)
                 ? "Auto"

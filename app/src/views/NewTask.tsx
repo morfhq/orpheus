@@ -22,7 +22,7 @@ import { useProjectName } from "../lib/useProjectName";
 
 type Entry = { who: string; model: string; effort: string };
 
-const NEW_ENTRY: Entry = { who: "claude", model: "", effort: "" };
+
 
 const toRunner = ({ who, model, effort }: Entry): Runner => ({
   ...(who.startsWith("bot:") ? { bot: who.slice(4) }
@@ -107,6 +107,7 @@ export function NewTask() {
     if (!project) claimPrompt(next);
     setProject(next);
     setTyped(null);
+    setEntries([firstRunner(next), firstRunner(next)]);
     setMissing(false);
     setAccount("");
     const eff = settingsForProject(settings, next);
@@ -121,7 +122,13 @@ export function NewTask() {
     setAutoFix(eff.auto_fix.enabled);
   };
   const [autoFix, setAutoFix] = useState(effectiveSettings.auto_fix.enabled);
-  const [entries, setEntries] = useState<Entry[]>([NEW_ENTRY, NEW_ENTRY]);
+  const firstRunner = (where: string): Entry => {
+    const eff = settingsForProject(settings, where);
+    const preferred = recall(where).who;
+    const who = preferred === "shell" ? KINDS.find(([k]) => k !== "shell" && eff.providers?.[k]?.enabled !== false)?.[0] ?? "" : preferred;
+    return { who, model: "", effort: "" };
+  };
+  const [entries, setEntries] = useState<Entry[]>(() => [firstRunner(project), firstRunner(project)]);
   const maxRunners = saving ? 2 : 4;
   const runners = entries.slice(0, maxRunners);
   const [missing, setMissing] = useState(false);
@@ -341,6 +348,7 @@ export function NewTask() {
           {!racing && (
             <>
               <UnifiedPicker
+                project={project}
                 account={account || undefined}
                 who={who}
                 model={model}
@@ -433,6 +441,7 @@ export function NewTask() {
           <>
             {runners.map((entry, i) => (
               <RunnerRow
+                project={project}
                 key={i}
                 n={i + 1}
                 entry={entry}
@@ -443,7 +452,7 @@ export function NewTask() {
             ))}
             <div className="line">
               {entries.length < maxRunners && (
-                <button type="button" className="pick" onClick={() => setEntries([...entries, NEW_ENTRY])}><Plus size={14} />{t.newTask.addRunner}</button>
+                <button type="button" className="pick" onClick={() => setEntries([...entries, firstRunner(project)])}><Plus size={14} />{t.newTask.addRunner}</button>
               )}
               <span className="meta">{t.newTask.upTo(maxRunners)}</span>
             </div>
@@ -813,13 +822,14 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
   );
 }
 
-function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Entry; saving: boolean; change: (e: Entry) => void; remove?: () => void }) {
+function RunnerRow({ project, n, entry, saving, change, remove }: { project: string; n: number; entry: Entry; saving: boolean; change: (e: Entry) => void; remove?: () => void }) {
   const t = useT();
-  const agent = useAgent(entry.who, saving);
+  const agent = useAgent(entry.who, saving, project);
   return (
     <div className="line runner">
       <span className="meta" style={{ width: 14, flex: "none" }}>{n}</span>
       <UnifiedPicker
+        project={project}
         label={t.newTask.agentOfRunner(n)}
         allowShell={false}
         who={entry.who}

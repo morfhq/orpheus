@@ -9,6 +9,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ProvidersSettings } from "../components/ProvidersSettings";
 import { ToolsAndSecretsSettings } from "../components/ToolsAndSecretsSettings";
+import { modesFor } from "../components/ModeSelector";
 import { UnifiedPicker } from "../components/UnifiedPicker";
 import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ProjectSettings, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { defaultEditorPrefs } from "../store/settingsUtils";
@@ -464,7 +465,8 @@ function ProjectOverridesView({
       ? (effective.custom_default_model ?? "")
       : (effective[defFamily]?.model ?? "");
     const defEffort = defWho.startsWith("custom:") ? "" : (effective[defFamily]?.effort ?? "");
-    const mode = override.permission_mode ?? "";
+    const modes = modesFor(defWho.startsWith("custom:") ? "shell" : defWho as AgentKind, t.execution);
+    const mode = modes.find(m => m.id === override.permission_mode)?.id ?? "";
     return (
       <>
         {banner}
@@ -476,6 +478,7 @@ function ProjectOverridesView({
             <UnifiedPicker
               allowBots={false}
               allowCustom
+              project={scope}
               label={s.projectModel}
               who={defWho}
               model={defModel}
@@ -484,15 +487,17 @@ function ProjectOverridesView({
                 if (nextWho.startsWith("custom:")) {
                   void patchOverride({
                     default_agent: null,
+                    permission_mode: null,
                     default_custom_agent: nextWho.slice(7),
                     custom_default_model: nextModel || null,
                   });
                 } else if (nextWho === "shell") {
-                  void patchOverride({ default_agent: "shell", default_custom_agent: null, custom_default_model: null });
+                  void patchOverride({ default_agent: "shell", permission_mode: null, default_custom_agent: null, custom_default_model: null });
                 } else {
                   const f = nextWho as Exclude<AgentKind, "shell">;
                   void patchOverride({
                     default_agent: f,
+                    permission_mode: nextWho === defWho ? mode || null : null,
                     default_custom_agent: null,
                     custom_default_model: null,
                     [f]: { model: nextModel || null, effort: nextEffort || null },
@@ -501,27 +506,18 @@ function ProjectOverridesView({
               }}
             />
           </Item>
-          <Item
+          {modes.length > 0 && <Item
             id="project-permission" hit={hit} title={s.permission}
             desc={s.permissionHint}
             stack
           >
-            {[
-              ["", "Inherit (CLI default)"],
-              ["default", t.execution.supervised],
-              ["accept-edits", t.execution.accept],
-              ["auto", t.execution.automatic],
-              ["plan", t.execution.plan],
-            ].map(([value, label]) => (
-              <Option
-                key={value || "inherit"}
-                on={mode === value}
-                onClick={() => void patchOverride({ permission_mode: value || null })}
-              >
+            {[{ id: "", label: s.inherit }, ...modes].map(({ id, label }) => (
+              <Option key={id} on={mode === id} onClick={() => void patchOverride({ permission_mode: id || null })}>
                 {label}
               </Option>
             ))}
-          </Item>
+            <span className="meta">{(modes.find(m => m.id === mode) ?? modes[0]).hint}</span>
+          </Item>}
         </Card>
         <Group title={s.providerOverrides}>
           <Card>

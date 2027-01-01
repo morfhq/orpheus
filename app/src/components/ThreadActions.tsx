@@ -3,6 +3,7 @@ import { GitFork } from "lucide-react";
 import { useState } from "react";
 import { api, type Agent, type AgentKind } from "../lib/ipc";
 import { useApp } from "../store/app";
+import { settingsForProject } from "../store/task";
 import { KINDS } from "../store/board";
 import { Dialog } from "./ui";
 
@@ -29,8 +30,11 @@ export function ThreadActions({ agent }: { agent: Agent }) {
   const [kind, pick] = useState(agent.kind);
   const [model, setModel] = useState(agent.model ?? "");
   const [busy, setBusy] = useState(false);
-  const providers = useApp(s => s.settings.providers);
+  const providers = settingsForProject(useApp(s => s.settings), agent.project).providers;
+  const choices = KINDS.filter(([id]) => id !== "shell" && providers?.[id]?.enabled !== false);
+  const enabled = choices.some(([id]) => id === kind);
   const start = async (how: "switch" | "fork" | "side") => {
+    if (!enabled) return;
     const { apply, open, fail } = useApp.getState();
     setBusy(true);
     try {
@@ -48,15 +52,16 @@ export function ThreadActions({ agent }: { agent: Agent }) {
       <div className="task-sheet">
         <strong>Continue conversation</strong>
         <select className="field" aria-label="Provider" value={kind} onChange={e => {pick(e.target.value as AgentKind); setModel("");}}>
-          {KINDS.filter(([id]) => id !== "shell" && providers?.[id]?.enabled !== false).map(([id,name]) =>
+          {!enabled && <option disabled value={kind}>{kind}</option>}
+          {choices.map(([id,name]) =>
             <option key={id} value={id}>{name}</option>)}
         </select>
         <input className="field" placeholder="Model ID or CLI default" aria-label="Model" value={model} onChange={e => setModel(e.target.value)}/>
         <span className="meta">The next message starts a fresh session with recent conversation text. Files stay in this folder. Reattach any attachments. Changing provider uses its default account.</span>
         <div className="row">
-          <button disabled={busy} className="btn sm" onClick={() => void start("side")}>Side chat</button>
-          <button disabled={busy} className="btn sm" onClick={() => void start("fork")}>Fork thread</button>
-          <button disabled={busy || agent.state !== "exited" || !!agent.parent || agent.coordinator} title="End the running task before switching" className="btn sm white u-push" onClick={() => void start("switch")}>Switch in place</button>
+          <button disabled={busy || !enabled} className="btn sm" onClick={() => void start("side")}>Side chat</button>
+          <button disabled={busy || !enabled} className="btn sm" onClick={() => void start("fork")}>Fork thread</button>
+          <button disabled={busy || !enabled || agent.state !== "exited" || !!agent.parent || agent.coordinator} title="End the running task before switching" className="btn sm white u-push" onClick={() => void start("switch")}>Switch in place</button>
         </div>
       </div>
     </Dialog>}
