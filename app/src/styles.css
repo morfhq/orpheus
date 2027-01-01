@@ -469,6 +469,8 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .zed-tabbar{display:flex;align-items:center;height:36px;background:var(--s1);border-bottom:1px solid var(--line);flex:none;min-width:0}
 .zed-tabs{flex:1;min-width:0;display:flex;align-items:stretch;overflow-x:auto;height:100%}
 .zed-tab{display:inline-flex;align-items:center;gap:7px;padding:0 10px 0 11px;min-width:100px;max-width:190px;border-right:1px solid var(--line);font-size:12px;color:var(--muted);cursor:pointer;user-select:none;flex:none}
+.zed-tab [role="tab"]{display:flex;align-items:center;gap:7px;min-width:0;flex:1;height:100%}
+.zed-tab [role="tab"]:focus-visible,.upick-tab:focus-visible{outline-offset:-2px}
 .zed-tab:hover{background:var(--s2);color:var(--text)}
 .zed-tab.on{background:var(--bg);color:var(--text);box-shadow:inset 0 2px 0 #61afef}
 .zed-dirty-dot{width:6px;height:6px;border-radius:50%;background:#e5c07b;flex:none}
@@ -512,7 +514,7 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .zed-file-wrap{padding-right:8px}
 .zed-tree-btn{display:flex;align-items:center;gap:6px;min-width:0;height:100%;color:inherit}
 .zed-tree-ops{display:none;align-items:center;gap:2px}
-.zed-file-wrap:hover .zed-tree-ops{display:inline-flex}
+.zed-file-wrap:hover .zed-tree-ops,.zed-file-wrap:focus-within .zed-tree-ops{display:inline-flex}
 
 /* Settings scope badge & T3 Code master-detail Providers panel */
 .setscope{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--s1);font-size:12px;color:var(--text)}

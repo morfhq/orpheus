@@ -1,6 +1,7 @@
 import { Bot, Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search, Star } from "lucide-react";
 import { type KeyboardEvent, useEffect, useMemo, useState } from "react";
 import { type AgentKind, type Bot as BotType, type CustomAgentDef } from "../lib/ipc";
+import { tabKeys } from "./tabKeys";
 import { useT } from "../i18n/useT";
 import { settingsForProject } from "../store/task";
 import { catalogKey, useApp } from "../store/app";
@@ -259,12 +260,12 @@ function UnifiedPanel({
   return (
     <div className="upick" onKeyDown={onPanelKeyDown} style={lockWho ? { gridTemplateColumns: "minmax(0,1fr) 186px" } : undefined}>
       {/* Left provider rail */}
-      {!lockWho && <div className="upick-rail" role="tablist" aria-label="Providers" aria-orientation="vertical">
+      {!lockWho && <div className="upick-rail" role="tablist" onKeyDown={tabKeys} aria-label={t.providerSettings.providers} aria-orientation="vertical">
         <button
           type="button"
           className={`upick-tab ${rail === "favorites" ? "on" : ""}`}
-          title="Quick pick across providers"
-          aria-selected={rail === "favorites"}
+          title={t.tabLabels.quick} aria-label={t.tabLabels.quick}
+          role="tab" tabIndex={rail === "favorites" ? 0 : -1} aria-selected={rail === "favorites"}
           onClick={() => (setRail("favorites"), setExpanded(false))}
         >
           <Star size={16} />
@@ -274,8 +275,8 @@ function UnifiedPanel({
             key={p}
             type="button"
             className={`upick-tab ${rail === p ? "on" : ""}`}
-            title={name(p)}
-            aria-selected={rail === p}
+            title={name(p)} aria-label={name(p)}
+            role="tab" tabIndex={rail === p ? 0 : -1} aria-selected={rail === p}
             onClick={() => (setRail(p), setExpanded(false))}
           >
             <AgentIcon kind={p} size={17} />
@@ -285,8 +286,8 @@ function UnifiedPanel({
           <button
             type="button"
             className={`upick-tab ${rail === "shell" ? "on" : ""}`}
-            title="Terminal"
-            aria-selected={rail === "shell"}
+            title="Terminal" aria-label="Terminal"
+            role="tab" tabIndex={rail === "shell" ? 0 : -1} aria-selected={rail === "shell"}
             onClick={() => (setRail("shell"), setExpanded(false))}
           >
             <AgentIcon kind="shell" size={16} />
@@ -301,8 +302,8 @@ function UnifiedPanel({
                 key={id}
                 type="button"
                 className={`upick-tab ${rail === id ? "on" : ""}`}
-                title={b.role ? `${b.name} · ${b.role}` : b.name}
-                aria-selected={rail === id}
+                aria-label={b.name} title={b.role ? `${b.name} · ${b.role}` : b.name}
+                role="tab" tabIndex={rail === id ? 0 : -1} aria-selected={rail === id}
                 onClick={() => (setRail(id), setExpanded(false))}
               >
                 <Avatar bot={b.name} size={16} />
@@ -318,8 +319,8 @@ function UnifiedPanel({
                 key={id}
                 type="button"
                 className={`upick-tab ${rail === id ? "on" : ""}`}
-                title={`${c.name} (${c.command})`}
-                aria-selected={rail === id}
+                aria-label={c.name} title={`${c.name} (${c.command})`}
+                role="tab" tabIndex={rail === id ? 0 : -1} aria-selected={rail === id}
                 onClick={() => (setRail(id), setExpanded(false))}
               >
                 <Bot size={16} />
@@ -329,7 +330,7 @@ function UnifiedPanel({
         <button
           type="button"
           className="upick-tab u-push-v"
-          title="Agent settings & CLI status"
+          title={t.tabLabels.settings}
           onClick={() => {
             close();
             useApp.getState().open({ name: "settings", page: "agents" });

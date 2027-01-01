@@ -77,6 +77,12 @@ export const pt: Copy = {
     thread: "Conversa",
     empty: "Esta conversa não tem mensagens legíveis.",
   },
+  tabLabels: {
+    files: "Arquivos abertos",
+    unsaved: "Alterações não salvas",
+    quick: "Seleção rápida entre provedores",
+    settings: "Configurações de agentes e estado das CLIs",
+  },
   secrets: {
     global: "Todos os projetos", legacy: "Arquivo privado antigo · substitua para mover ao cofre do sistema",
     storage: "Novos valores usam o cofre do sistema operacional. Os antigos ficam no arquivo privado até a substituição.",

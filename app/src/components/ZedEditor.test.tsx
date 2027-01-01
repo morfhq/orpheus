@@ -201,3 +201,22 @@ it("retains edits made while a confirmed delete is in flight", async () => {
   await act(async () => finish());
   expect(input().value).toBe("unsaved");
 });
+
+it("switches tabs with arrows and keeps Close and file actions separately focusable", async () => {
+  document.body.appendChild(el);
+  vi.mocked(api.editorTree).mockResolvedValue({ ...tree, files: [...tree.files, { path: "b.ts", status: null }] });
+  await mount();
+  await act(async () => el.querySelector<HTMLButtonElement>('.zed-tree-btn[title="b.ts"]')!.click());
+  const tabs = el.querySelectorAll<HTMLButtonElement>('button[role="tab"]');
+  expect(tabs).toHaveLength(2);
+  expect(tabs[1].tabIndex).toBe(0);
+  tabs[1].focus();
+  await act(() => { tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); });
+  expect(document.activeElement).toBe(tabs[0]);
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+  expect(tabs[1].tabIndex).toBe(-1);
+  expect(tabs[0].querySelector("button")).toBeNull();
+  expect(tabs[0].nextElementSibling?.getAttribute("aria-label")).toBe("Close a.ts");
+  expect(el.querySelector('[aria-label="Rename b.ts"]')).toBeTruthy();
+  el.remove();
+});

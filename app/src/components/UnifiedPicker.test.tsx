@@ -60,6 +60,15 @@ it("uses the chosen project's enabled list in both the rail and quick pick", asy
   expect(el.textContent).not.toContain("Claude Code");
   await act(() => render("/b"));
   expect(el.querySelector('[title="Claude Code"]')).toBeTruthy();
+  document.body.appendChild(el);
+  const favorite = el.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
+  favorite.focus();
+  await act(() => { favorite.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+  const selected = el.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')!;
+  expect(document.activeElement).toBe(selected);
+  expect(selected.getAttribute("aria-label")).toBe("Codex");
+  expect(favorite.tabIndex).toBe(-1);
+  el.remove();
   await act(() => root.unmount());
   vi.unstubAllGlobals();
 });

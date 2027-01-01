@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { ask } from "@tauri-apps/plugin-dialog";
+import { tabKeys } from "./tabKeys";
 import { useT } from "../i18n/useT";
 import {
   AlertCircle,
@@ -569,29 +570,30 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
         <div className="zed-workspace">
           {/* Tab Strip */}
           <div className="zed-tabbar">
-            <div className="zed-tabs" role="tablist">
+            <div className="zed-tabs" role="tablist" aria-label={t.tabLabels.files} onKeyDown={tabKeys}>
               {tabs.map((tab) => {
                 const badge = fileBadge(tab.path);
                 const isSelected = tab.path === activePath;
                 const isDirty = tab.content !== tab.savedContent;
                 const name = tab.path.split("/").pop() ?? tab.path;
                 return (
-                  <div
-                    key={tab.path}
-                    role="tab"
-                    aria-selected={isSelected}
-                    className={`zed-tab ${isSelected ? "on" : ""}`}
-                    title={tab.path}
-                    onClick={() => setActivePath(tab.path)}
-                  >
-                    <span className="zed-lang-tag" style={{ color: badge.color }}>{badge.tag}</span>
-                    <span className="ell">{name}</span>
-                    {isDirty && <span className="zed-dirty-dot" title="Unsaved changes" />}
+                  <div key={tab.path} className={`zed-tab ${isSelected ? "on" : ""}`} title={tab.path}>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      onClick={() => setActivePath(tab.path)}
+                    >
+                      <span className="zed-lang-tag" aria-hidden style={{ color: badge.color }}>{badge.tag}</span>
+                      <span className="ell">{name}</span>
+                      {isDirty && <span className="zed-dirty-dot" title={t.tabLabels.unsaved} />}
+                    </button>
                     <button
                       type="button"
                       className="zed-tab-close"
                       disabled={tab.saving}
-                      aria-label={`Close ${name}`}
+                      aria-label={`${t.common.close} ${name}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         closeTab(tab.path);
@@ -998,6 +1000,7 @@ function TreeBranch({
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
 }) {
+  const t = useT();
   const isOpen = forceExpand || Boolean(expanded[node.path]);
   if (node.dir) {
     return (
@@ -1069,10 +1072,10 @@ function TreeBranch({
         <span className="ell u-fill" style={{ textAlign: "left" }}>{node.name}</span>
       </button>
       <span className="zed-tree-ops">
-        <button type="button" className="zed-icon-btn" title="Rename" onClick={() => onStartRename(node.path)}>
+        <button type="button" className="zed-icon-btn" title={t.menu.rename} aria-label={`${t.menu.rename} ${node.name}`} onClick={() => onStartRename(node.path)}>
           <Pencil size={11} />
         </button>
-        <button type="button" className="zed-icon-btn" title="Delete" onClick={() => onDelete(node.path)}>
+        <button type="button" className="zed-icon-btn" title={t.common.delete} aria-label={`${t.common.delete} ${node.name}`} onClick={() => onDelete(node.path)}>
           <Trash2 size={11} />
         </button>
       </span>

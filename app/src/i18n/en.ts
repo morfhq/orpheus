@@ -76,6 +76,12 @@ export const en = {
     thread: "Thread",
     empty: "This conversation has no readable messages.",
   },
+  tabLabels: {
+    files: "Open files",
+    unsaved: "Unsaved changes",
+    quick: "Quick pick across providers",
+    settings: "Agent settings & CLI status",
+  },
   secrets: {
     global: "All projects", legacy: "Legacy private file · replace to move to OS storage",
     storage: "New values use the operating system credential store. Legacy values stay in the private file until replaced.",

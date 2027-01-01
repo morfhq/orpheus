@@ -81,7 +81,7 @@ export function Popover(props: {
       items[at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length]?.focus();
     } else if (e.key === "Tab") {
       // The panel is at the end of the page: tabbing past it goes back to the chip.
-      const all = [...inside.querySelectorAll<HTMLElement>("input, button:not(:disabled)")];
+      const all = [...inside.querySelectorAll<HTMLElement>('input, button:not(:disabled):not([tabindex="-1"])')];
       if (e.target === (e.shiftKey ? all[0] : all[all.length - 1])) {
         stop();
         close();
