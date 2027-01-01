@@ -5,7 +5,7 @@ import { VoiceButton } from "../components/VoiceButton";
 import { saveMode } from "../store/chat";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowUp, Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, MessageSquare, Paperclip, Pencil, Plus, Search, Shield, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { Popover } from "../components/Popover";
@@ -14,12 +14,12 @@ import { Avatar } from "../components/Sprite";
 import { ModeSelector, type PermissionMode } from "../components/ModeSelector";
 import { UnifiedPicker } from "../components/UnifiedPicker";
 import { CloseButton, Dialog, Switch } from "../components/ui";
-import { type AgentKind, api, type Branches, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
+import { type AgentKind, api, type Branches, type Issue, type IssueRef, type ProjectRepo, type ProjectSetup, type Runner } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
+import { clock, KINDS, nearlyOut, PROVIDERS, scratch } from "../store/board";
 import { type Family } from "../store/models";
 import { baseRows, type Choices, insertText, loadChoices, type Mode, projectPermissionMode, proposedBranch, saveChoices, settingsForProject, taskDefault, teamChoice, templatesFor, withTemplate } from "../store/task";
 import { useProjectName } from "../lib/useProjectName";
@@ -100,7 +100,21 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   const effectiveSettings = settingsForProject(settings, project);
   const [first] = useState(() => recall(project));
   const [who, setWho] = useState(first.who);
-  const [worktree, setWorktree] = useState(!!issue || first.worktree);
+  const [wantsTree, setWorktree] = useState(!!issue || first.worktree);
+  // There is no repository to branch from without a project.
+  const noProject = !!project && project === scratch.path;
+  const worktree = wantsTree && !noProject;
+  const [repos, setRepos] = useState<ProjectRepo[]>([]);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  useEffect(() => {
+    let stale = false;
+    setRepos([]);
+    setSkipped([]);
+    if (project) api.projectRepos(project).then((list) => !stale && setRepos(list ?? [])).catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [project]);
   const [branches, setBranches] = useState<Branches | null>();
   /** `undefined` is the main branch, `""` the current commit. */
   const [base, setBase] = useState<string>();
@@ -296,6 +310,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
         base_branch: from,
         issue: shell ? undefined : issue,
         auto_fix: fixing,
+        repos: repos.length ? repos.map((r) => r.name).filter((n) => !skipped.includes(n)) : undefined,
       });
       // A terminal is not the agent to start the next task with.
       saveChoices(project, shell ? { worktree } : { who, model, effort, worktree, mode: coordinating ? "coordinate" : "one", ...(mates.length ? { unchecked } : {}) });
@@ -394,6 +409,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     onChange={e => write(() => e.target.value)} />;
   const home = inline && <Welcome project={project} projectPicker={!advanced && projectPicker}
     choose={() => void addProject().then(next => { if (next) pickProject(next); })}
+    skip={() => void withoutProject().then(next => { if (next) pickProject(next); })}
     terminal={terminal} gitMissing={gitMissing} status={status} checks={checks}
 >
     {!advanced && <>
@@ -405,8 +421,8 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
             <VoiceButton disabled={busy} onText={text => write(cur => appendPrompt(cur, text))} />
             {issue && <span className="meta">#{issue.number}</span>}
           </>}
-          <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
-          <span className="meta ell launch-destination" title={location}>{location}</span>
+          {!noProject && <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>}
+          {!noProject && <span className="meta ell launch-destination" title={location}>{location}</span>}
           {providerControls}
           <span className="row u-push">
             {modelPicker}
@@ -544,7 +560,21 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
         )}
       </div>
 
-      <div className="options">
+      {repos.length > 0 && (
+        <div className="options">
+          <div className="line" role="group" aria-label={t.repos.title}>
+            <span className="what">{t.repos.title}</span>
+            {repos.map((r) => (
+              <Switch key={r.name} look="chip" title={r.path} on={!skipped.includes(r.name)}
+                onClick={() => setSkipped(skipped.includes(r.name) ? skipped.filter((n) => n !== r.name) : [...skipped, r.name])}>
+                {r.name}
+              </Switch>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {!noProject && <div className="options">
         <div className="line">
           <span className="what">{t.newTask.in}</span>
           {racing ? (
@@ -579,7 +609,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
             </>
           )}
         </div>
-      </div>
+      </div>}
 
       {untrusted && (
         <div className="options">
@@ -668,6 +698,11 @@ export function ProjectChip({ projects, value, onPick }: { projects: string[]; v
             </Item>
           ))}
           <hr />
+          {scratch.path && value !== scratch.path && (
+            <Item onClick={() => (close(), void withoutProject().then((p) => p && onPick(p)))}>
+              <MessageSquare size={14} />{t.sidebar.noProject}
+            </Item>
+          )}
           <Item
             onClick={async () => {
               close();
@@ -681,6 +716,18 @@ export function ProjectChip({ projects, value, onPick }: { projects: string[]; v
       )}
     </Popover>
   );
+}
+
+/** Lists the folder of the chats without a project, and gives it back. */
+export async function withoutProject(): Promise<string | null> {
+  try {
+    const path = await api.addProject(await api.scratch());
+    useApp.setState({ projects: await api.projects() });
+    return path;
+  } catch (e) {
+    useApp.getState().fail(e);
+    return null;
+  }
 }
 
 const MODES: Mode[] = ["one", "race", "coordinate"];

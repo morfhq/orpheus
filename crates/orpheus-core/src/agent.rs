@@ -115,8 +115,24 @@ pub struct IssueRef {
     pub url: String,
 }
 
+/// Another repository a task works in, besides its project's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TaskRepo {
+    pub name: String,
+    /// The repository itself.
+    pub project: String,
+    /// Where the task works: its worktree, or the repository.
+    pub cwd: String,
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
+    pub base: Option<String>,
+    pub base_branch: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Agent {
+    #[serde(default)]
+    pub repos: Vec<TaskRepo>,
     /// Structured provider session, without a terminal emulator.
     #[serde(default)]
     pub native: bool,

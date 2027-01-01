@@ -3,7 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { api, type Source } from "../lib/ipc";
+import { type Agent, api, type Source } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { SourceControl } from "./SourceControl";
 
@@ -45,7 +45,7 @@ it("stages, unstages, commits, inspects history, and confirms branch switches", 
   document.body.appendChild(el);
   const root = createRoot(el);
 
-  await act(() => root.render(<SourceControl id="task-1" refresh={refresh} />));
+  await act(() => root.render(<SourceControl agent={{ id: "task-1", repos: [{ name: "web", branch: "topic", worktree: null }] } as unknown as Agent} refresh={refresh} />));
   const openBtn = el.querySelector("button")!;
   await act(async () => {
     openBtn.click();
@@ -96,7 +96,15 @@ it("stages, unstages, commits, inspects history, and confirms branch switches", 
     branchSelect.value = "topic";
     branchSelect.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  expect(source).toHaveBeenNthCalledWith(5, "task-1", "switch", "topic");
+  expect(source).toHaveBeenNthCalledWith(5, "task-1", "switch", "topic", "");
+  // Another repository of the same task.
+  source.mockResolvedValue({ ...initial, branch: "topic" });
+  const repo = dialog.querySelector<HTMLSelectElement>('select[aria-label="Repositório"]')!;
+  await act(async () => {
+    repo.value = "web";
+    repo.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(source).toHaveBeenLastCalledWith("task-1", "list", "", "web");
   expect(refresh).toHaveBeenCalledTimes(3);
   expect(ask).toHaveBeenLastCalledWith(expect.stringContaining("As correções automáticas de PR serão desativadas"));
   await act(() => useApp.setState({ settings }));

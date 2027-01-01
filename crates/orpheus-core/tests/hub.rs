@@ -385,22 +385,22 @@ fn local_merge_needs_a_clean_tree_and_aborts_on_conflict() {
     let a = new_dev(&f, true);
     let tree = PathBuf::from(a.worktree.clone().unwrap());
     assert_eq!(
-        f.hub.merge_plan(&a.id).unwrap().blocker,
+        f.hub.merge_plan(&a.id, None).unwrap().blocker,
         Some(Blocker::Empty)
     );
     std::fs::write(tree.join("b.txt"), "new\n").unwrap();
     assert_eq!(
-        f.hub.merge_plan(&a.id).unwrap().blocker,
+        f.hub.merge_plan(&a.id, None).unwrap().blocker,
         Some(Blocker::Dirty)
     );
 
     commit(&tree, "a.txt", "from the agent\n");
     commit(&f.repo, "a.txt", "from the base\n");
-    let plan = f.hub.merge_plan(&a.id).unwrap();
+    let plan = f.hub.merge_plan(&a.id, None).unwrap();
     assert_eq!(plan.blocker, None);
     let err = f
         .hub
-        .merge(&a.id, None, &plan.head, Method::Merge)
+        .merge(&a.id, None, None, &plan.head, Method::Merge)
         .unwrap_err();
     assert!(err.to_string().contains("conflict"), "{err}");
     assert_eq!(
@@ -416,14 +416,14 @@ fn local_merge_brings_the_branch_in() {
     let f = fixture();
     let a = new_dev(&f, true);
     commit(Path::new(a.worktree.as_deref().unwrap()), "c.txt", "c\n");
-    let plan = f.hub.merge_plan(&a.id).unwrap();
+    let plan = f.hub.merge_plan(&a.id, None).unwrap();
     assert!(
         f.hub
-            .merge(&a.id, None, "other-commit", Method::Merge)
+            .merge(&a.id, None, None, "other-commit", Method::Merge)
             .is_err()
     );
     f.hub
-        .merge(&a.id, plan.pr, &plan.head, Method::Merge)
+        .merge(&a.id, None, plan.pr, &plan.head, Method::Merge)
         .unwrap();
     assert!(f.repo.join("c.txt").exists());
     f.hub.shutdown();
@@ -754,7 +754,7 @@ fn a_pull_request_needs_commits_a_clean_tree_and_a_remote() {
     let tree = PathBuf::from(a.worktree.clone().unwrap());
     let open = || {
         f.hub
-            .create_pr(&a.id, "Title", "", false)
+            .create_pr(&a.id, None, "Title", "", false)
             .unwrap_err()
             .to_string()
     };
@@ -764,9 +764,9 @@ fn a_pull_request_needs_commits_a_clean_tree_and_a_remote() {
     assert!(open().contains("commit the changes"));
     commit(&tree, "b.txt", "new\n");
     assert!(open().contains("origin"));
-    assert!(f.hub.create_pr(&a.id, "  ", "", false).is_err());
+    assert!(f.hub.create_pr(&a.id, None, "  ", "", false).is_err());
 
-    let draft = f.hub.pr_draft(&a.id).unwrap();
+    let draft = f.hub.pr_draft(&a.id, None).unwrap();
     assert_eq!(draft.base, "main");
     // The agent's last message leads the body, and the startup timer can
     // replace it on a slow machine, so only the commit list is checked.
@@ -1308,7 +1308,7 @@ fn a_task_from_an_issue_names_the_branch_and_closes_it() {
         })
         .unwrap();
     assert_eq!(agent.branch.as_deref(), Some("issue-12-fix-the-login"));
-    let draft = f.hub.pr_draft(&agent.id).unwrap();
+    let draft = f.hub.pr_draft(&agent.id, None).unwrap();
     assert!(draft.body.ends_with("Closes #12"));
 }
 
@@ -2842,7 +2842,7 @@ fn source_controls_stage_literal_paths_switch_and_sync_to_a_bare_remote() {
     git(&["init", "--bare", "../upstream.git"]);
     git(&["remote", "add", "origin", "../upstream.git"]);
     git(&["branch", "topic"]);
-    let run = |op, v| f.hub.source(&a.id, op, v);
+    let run = |op, v| f.hub.source(&a.id, None, op, v);
     std::fs::write(f.repo.join("[a].txt"), "new\n").unwrap();
     std::fs::write(f.repo.join("a.txt"), "edited\n").unwrap();
     assert!(run("stage", ".").is_err());
@@ -3393,5 +3393,127 @@ fn live_provider_streams_asks_and_resumes() {
     slow(&|| matches!(state().state, AgentState::Done));
     println!("{:?} spent {:?}", said(&f, &a.id).last(), state().total);
     assert!(said(&f, &a.id).last().unwrap().contains("made.txt"));
+    f.hub.shutdown();
+}
+
+fn commit_repo(dir: &Path, file: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join(file), "one\n").unwrap();
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.email", "test@example.com"],
+        &["config", "user.name", "Test"],
+        &["config", "commit.gpgsign", "false"],
+        &["config", "core.autocrlf", "false"],
+        &["add", "."],
+        &["commit", "-q", "-m", "init"],
+    ] {
+        worktree::git(dir, args).unwrap();
+    }
+}
+
+#[test]
+fn a_task_over_several_repositories_branches_each_and_cleans_them_all() {
+    let f = fixture();
+    let shop = f.repo.parent().unwrap().join("shop");
+    commit_repo(&shop.join("api"), "a.rs");
+    commit_repo(&shop.join("apps/web"), "w.ts");
+    std::fs::write(shop.join("notes.md"), "shared").unwrap();
+    let docs = f.repo.parent().unwrap().join("docs");
+    commit_repo(&docs, "d.md");
+    let project = f.hub.add_project(&shop.to_string_lossy()).unwrap();
+    let mut settings = f.hub.settings();
+    settings
+        .project_overrides
+        .entry(project.clone())
+        .or_default()
+        .folders = vec![docs.to_string_lossy().into()];
+    f.hub.save_settings(settings).unwrap();
+    let names: Vec<_> = f
+        .hub
+        .project_repos(&project)
+        .into_iter()
+        .map(|r| (r.name, r.added))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("api".into(), false),
+            ("apps/web".into(), false),
+            ("docs".into(), true)
+        ]
+    );
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: project.clone(),
+            bot: Some("dev".into()),
+            prompt: "Rename the field".into(),
+            worktree: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let branch = a.branch.clone().unwrap();
+    let tree = PathBuf::from(&a.cwd);
+    assert!(a.repos.iter().all(|r| r.branch.as_ref() == Some(&branch)));
+    assert_eq!(
+        std::fs::read_to_string(tree.join("notes.md")).unwrap(),
+        "shared"
+    );
+    std::fs::write(tree.join("api/a.rs"), "two\n").unwrap();
+    std::fs::write(Path::new(&a.repos[2].cwd).join("new.md"), "x\n").unwrap();
+    let paths: Vec<_> = f
+        .hub
+        .diff_stats(&a.id)
+        .unwrap()
+        .into_iter()
+        .map(|s| s.path)
+        .collect();
+    assert_eq!(paths, ["api/a.rs", "docs/new.md"]);
+    let patch = f.hub.diff_patch(&a.id).unwrap();
+    assert!(patch.contains("+++ b/api/a.rs") && patch.contains("b/docs/new.md"));
+    // Each repository has its own history.
+    let run = |op: &str, v: &str| f.hub.source(&a.id, Some("api"), op, v);
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    run("stage", "a.rs").unwrap();
+    assert_eq!(run("commit", "Rename").unwrap().history[0].1, "Rename");
+    let plan = f.hub.merge_plan(&a.id, Some("api")).unwrap();
+    assert_eq!((plan.commits, plan.blocker), (1, None));
+    assert!(f.hub.source(&a.id, Some("nope"), "list", "").is_err());
+
+    assert!(f.hub.archive_agent(&a.id, true, false).is_err());
+    std::fs::remove_file(Path::new(&a.repos[2].cwd).join("new.md")).unwrap();
+    f.hub.archive_agent(&a.id, true, false).unwrap();
+    assert!(!tree.exists() && a.repos.iter().all(|r| !Path::new(&r.cwd).exists()));
+    assert!(shop.join("notes.md").is_file());
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_chat_without_a_project_has_a_folder_that_can_become_one() {
+    let f = fixture();
+    let scratch = f.hub.scratch().unwrap();
+    let start = || {
+        f.hub
+            .create_agent(CreateAgent {
+                project: scratch.clone(),
+                bot: Some("dev".into()),
+                prompt: "Plot the sales".into(),
+                ..Default::default()
+            })
+            .unwrap()
+    };
+    let (a, b) = (start(), start());
+    assert_eq!(a.project, scratch);
+    assert!(a.cwd != b.cwd && a.cwd.ends_with("-plot-the-sales"));
+    assert!(f.hub.adopt_scratch(&a.id).is_err());
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    let project = f.hub.adopt_scratch(&a.id).unwrap();
+    assert_eq!(f.hub.agent(&a.id).unwrap().project, project);
+    assert!(f.hub.projects().unwrap().contains(&project));
+    assert!(Path::new(&project).join(".git").is_dir());
+    assert!(f.hub.adopt_scratch(&a.id).is_err());
     f.hub.shutdown();
 }

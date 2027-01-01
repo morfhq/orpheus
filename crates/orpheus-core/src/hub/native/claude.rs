@@ -1,7 +1,12 @@
 //! Claude Code's `stream-json`.
 use super::*;
 
-pub(super) fn program(programs: &Programs, a: &Agent, guide: Option<&str>) -> Command {
+pub(super) fn program(
+    programs: &Programs,
+    a: &Agent,
+    guide: Option<&str>,
+    dirs: &[String],
+) -> Command {
     let mut c = crate::platform::command(&programs.claude);
     c.args([
         "-p",
@@ -23,6 +28,9 @@ pub(super) fn program(programs: &Programs, a: &Agent, guide: Option<&str>) -> Co
         if let Some(value) = value {
             c.args([flag, value]);
         }
+    }
+    for dir in dirs {
+        c.args(["--add-dir", dir]);
     }
     c.args([
         "--permission-mode",

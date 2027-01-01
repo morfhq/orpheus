@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { setLanguage, t } from "../i18n";
 import { api, type Bot, type Catalog, type CustomAgentDef, type ExternalSession, type HubEvent, type ProjectTerminal, type ReachSnapshot, type Settings } from "../lib/ipc";
-import { type Comment, type Data, reduce, sameLine } from "./board";
+import { type Comment, type Data, reduce, sameLine, scratch } from "./board";
 import { goNext } from "./queueState";
 import type { MenuItem } from "../lib/menu";
 import { loadDrafts, saveDraft } from "./drafts";
@@ -267,6 +267,7 @@ export const useApp = create<AppState>((set, get) => ({
       api.terminals().catch(() => []),
       api.sessions().catch(() => []),
       api.listCustomAgents().catch(() => []),
+      api.scratch().then((path) => void (scratch.path = path)).catch(() => {}),
     ]);
     set((s) => ({
       agents: Object.fromEntries(agents.map((a) => [a.id, a])),

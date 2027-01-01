@@ -6,6 +6,7 @@ import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { acted } from "../store/queueState";
 import { CheckNote } from "./CheckNote";
+import { firstRepo, RepoSelect } from "./RepoSelect";
 import { CloseButton, Dialog, Skeleton } from "./ui";
 
 const METHODS: MergeMethod[] = ["squash", "merge", "rebase"];
@@ -13,15 +14,23 @@ const METHODS: MergeMethod[] = ["squash", "merge", "rebase"];
 export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const t = useT();
   const { toast, fail, open } = useApp.getState();
+  const [repo, setRepo] = useState(() => firstRepo(agent));
   const [plan, setPlan] = useState<MergePlan>();
   const [error, setError] = useState("");
   const [method, setMethod] = useState<MergeMethod>("squash");
-  const [cleanup, setCleanup] = useState(true);
+  // With several repositories there is more to merge before the task is over.
+  const [cleanup, setCleanup] = useState(!agent.repos?.length);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.mergePlan(agent.id).then(setPlan).catch((e) => setError(String(e)));
-  }, [agent.id]);
+    let stale = false;
+    setPlan(undefined);
+    setError("");
+    api.mergePlan(agent.id, repo).then((p) => !stale && setPlan(p)).catch((e) => !stale && setError(String(e)));
+    return () => {
+      stale = true;
+    };
+  }, [agent.id, repo]);
 
   const ask = (instruction: string) =>
     api
@@ -34,7 +43,7 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
     setBusy(true);
     setError("");
     try {
-      await api.merge(agent.id, plan.pr, plan.head, method);
+      await api.merge(agent.id, plan.pr, plan.head, method, repo);
     } catch (e) {
       setError(String(e));
       setBusy(false);
@@ -66,6 +75,7 @@ export function MergeDialog({ agent, onClose }: { agent: Agent; onClose: () => v
         <CloseButton onClick={onClose} />
       </div>
       <div className="dbody">
+        <RepoSelect agent={agent} value={repo} disabled={busy} onPick={setRepo} />
         {!plan && !error && <Skeleton rows={3} height={24} />}
         {plan && (
           <div className="facts">

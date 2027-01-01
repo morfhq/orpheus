@@ -11,7 +11,7 @@ import { ProvidersSettings } from "../components/ProvidersSettings";
 import { ToolsAndSecretsSettings } from "../components/ToolsAndSecretsSettings";
 import { modesFor } from "../components/ModeSelector";
 import { UnifiedPicker } from "../components/UnifiedPicker";
-import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ProjectSettings, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
+import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ProjectRepo, type ProjectSettings, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { defaultEditorPrefs } from "../store/settingsUtils";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -416,7 +416,7 @@ function ProjectOverridesView({
   const [resetting, setResetting] = useState(false);
   const affected = new Set(Object.keys(override).map(key => {
     if (key === "saving_enabled") return s.pages.saving.title;
-    if (key === "worktrees_dir") return s.pages.worktrees.title;
+    if (key === "worktrees_dir" || key === "folders") return s.pages.worktrees.title;
     if (key === "auto_fix_enabled") return s.pages.autofix.title;
     return s.pages.agents.title;
   }));
@@ -616,6 +616,7 @@ function ProjectOverridesView({
     return (
       <>
         {banner}
+        <ProjectFolders project={scope} folders={override.folders ?? []} save={(folders) => patchOverride({ folders })} />
         <Card>
           <Item title={s.folder} desc={s.overrideFolder} stack>
             <div className="pathbox" title={override.worktrees_dir ?? undefined}>
@@ -644,6 +645,37 @@ function ProjectOverridesView({
   }
 
   return banner;
+}
+
+/** The repositories a project's tasks can work in, the ones found and the ones added. */
+function ProjectFolders({ project, folders, save }: { project: string; folders: string[]; save: (folders: string[]) => Promise<unknown> }) {
+  const t = useT();
+  const [repos, setRepos] = useState<ProjectRepo[]>([]);
+  useEffect(() => {
+    let stale = false;
+    api.projectRepos(project).then((list) => !stale && setRepos(list ?? [])).catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [project, folders]);
+  return (
+    <Group title={t.repos.title}>
+      <Card>
+        {repos.map((r) => (
+          <Item key={r.path} title={r.name} desc={r.path}>
+            {r.added ? <button type="button" className="btn sm ghost" onClick={() => void save(folders.filter((f) => f !== r.path))}>{t.settings.remove}</button>
+              : <span className="meta">{t.repos.found}</span>}
+          </Item>
+        ))}
+        <Item title={t.repos.add} desc={t.repos.hint}>
+          <button type="button" className="btn sm" onClick={async () => {
+            const dir = await pickFolder({ directory: true });
+            if (dir && !folders.includes(dir) && dir !== project) void save([...folders, dir]);
+          }}>{t.settings.choose}</button>
+        </Item>
+      </Card>
+    </Group>
+  );
 }
 
 function PageBody({ page, settings, save, hit, scope, setScope, projectName }: Ctx & { page: PageId }) {

@@ -41,6 +41,7 @@ mod extensions;
 mod native;
 mod outbox;
 mod preview;
+mod repos;
 mod sessions;
 mod source;
 mod terminals;
@@ -147,6 +148,9 @@ pub struct CreateAgent {
     /// Working directory when there is no new worktree (default: the project).
     #[serde(default)]
     pub cwd: Option<String>,
+    /// The other repositories it works in, by name; all of them when absent.
+    #[serde(default)]
+    pub repos: Option<Vec<String>>,
     /// Set by `create_race` only.
     #[serde(skip)]
     pub race: Option<String>,
@@ -885,18 +889,35 @@ impl Hub {
 
     pub fn diff_stats(&self, id: &str) -> Result<Vec<git_diff::FileStat>> {
         let a = self.agent(id)?;
-        match &a.base {
-            Some(base) => git_diff::stats(Path::new(&a.cwd), base),
-            None => Ok(Vec::new()),
+        let mut files = match &a.base {
+            Some(base) => git_diff::stats(Path::new(&a.cwd), base)?,
+            None => Vec::new(),
+        };
+        for repo in &a.repos {
+            let Some(base) = &repo.base else { continue };
+            for mut file in git_diff::stats(Path::new(&repo.cwd), base)? {
+                file.path = format!("{}/{}", repo.name, file.path);
+                files.push(file);
+            }
         }
+        Ok(files)
     }
 
     pub fn diff_patch(&self, id: &str) -> Result<String> {
         let a = self.agent(id)?;
-        match &a.base {
-            Some(base) => git_diff::patch(Path::new(&a.cwd), base),
-            None => Ok(String::new()),
+        let mut patch = match &a.base {
+            Some(base) => git_diff::patch(Path::new(&a.cwd), base)?,
+            None => String::new(),
+        };
+        for repo in &a.repos {
+            let Some(base) = &repo.base else { continue };
+            patch.push_str(&git_diff::patch_in(
+                Path::new(&repo.cwd),
+                base,
+                &format!("{}/", repo.name),
+            )?);
         }
+        Ok(patch)
     }
 
     pub fn ai_info(&self, id: &str) -> Result<AgentInfo> {
@@ -1257,6 +1278,12 @@ impl Hub {
         let teamed = req.coordinator || req.parent.is_some();
         let mut title = status::first_line(&req.prompt, 80);
         let mut cwd = req.cwd.clone().unwrap_or_else(|| project.clone());
+        if req.cwd.is_none()
+            && !req.worktree
+            && let Some(dir) = self.scratch_folder(&project, &req.prompt)?
+        {
+            cwd = dir;
+        }
         if title.is_empty() {
             if let Some(def) = &custom_def {
                 title = def.name.clone();
@@ -1268,7 +1295,33 @@ impl Hub {
         let mut branch = None;
         let mut base_branch = None;
         let mut setup = None;
-        if req.worktree {
+        let repos;
+        let plain = req.worktree && worktree::head(Path::new(&project)).is_none();
+        if plain && !self.project_repos(&project).is_empty() {
+            // The project only holds repositories: each gets a worktree in the task's folder.
+            let inside: Vec<_> = self.project_repos(&project);
+            let wanted = req
+                .branch
+                .clone()
+                .filter(|b| !b.is_empty())
+                .unwrap_or_else(|| naming::keywords(&title));
+            let own: Vec<_> = inside.iter().filter(|r| !r.added).cloned().collect();
+            let (dir, name) = repos::task_folder(Path::new(&project), &worktrees, &wanted, &own)?;
+            repos = self
+                .open_repos(
+                    &project,
+                    req.repos.as_deref(),
+                    Some(&name),
+                    &dir,
+                    &worktrees,
+                )
+                .inspect_err(|_| {
+                    let _ = repos::remove_task_folder(&dir);
+                })?;
+            cwd = dir.to_string_lossy().into_owned();
+            tree = Some(cwd.clone());
+            branch = Some(name);
+        } else if req.worktree {
             let config = self.approved_config(&project)?;
             let start = match chosen(req.base_branch) {
                 Some(b) => {
@@ -1300,9 +1353,23 @@ impl Hub {
                 return Err(e);
             }
             setup = config.setup;
+            repos = self
+                .open_repos(
+                    &project,
+                    req.repos.as_deref(),
+                    Some(&name),
+                    &dir,
+                    &worktrees,
+                )
+                .inspect_err(|_| {
+                    let _ = worktree::remove(Path::new(&project), &dir, true);
+                })?;
             cwd = dir.to_string_lossy().into_owned();
             tree = Some(cwd.clone());
             branch = Some(name);
+        } else {
+            let dir = Path::new(&cwd);
+            repos = self.open_repos(&project, req.repos.as_deref(), None, dir, &worktrees)?;
         }
         let dir = PathBuf::from(&cwd);
         let has_prompt =
@@ -1312,6 +1379,7 @@ impl Hub {
             forked_from: None,
             native: req.native && kind != AgentKind::Shell,
             goal: None,
+            repos,
             id: id.clone(),
             kind,
             bot: bot.as_ref().map(|b| b.name.clone()),
@@ -1656,7 +1724,16 @@ impl Hub {
             (None, Some(b)) => Some(b.to_string()),
             (None, None) => None,
         };
+        let dirs: Vec<String> = agent
+            .repos
+            .iter()
+            .map(|r| r.cwd.clone())
+            .filter(|d| !Path::new(d).starts_with(&agent.cwd))
+            .collect();
+        let repos = Self::repos_guide(agent);
         let launch = Launch {
+            dirs: &dirs,
+            repos: repos.as_deref(),
             history: history.as_deref(),
             kind,
             agent_id: &id,
@@ -1966,12 +2043,30 @@ impl Hub {
                     .any(|a| a.forked_from.is_some() && a.id != id && a.cwd == *dir),
                 "Archive forks sharing this worktree first"
             );
-            self.run_archive(&agent.project, Path::new(dir), force)?;
+            if !force {
+                for repo in agent.repos.iter().filter(|r| r.worktree.is_some()) {
+                    anyhow::ensure!(
+                        worktree::uncommitted(Path::new(&repo.cwd))?.is_empty(),
+                        "{} has uncommitted changes",
+                        repo.name
+                    );
+                }
+            }
+            let single = agent.base.is_some() || agent.repos.is_empty();
+            if single {
+                self.run_archive(&agent.project, Path::new(dir), force)?;
+            }
             if cfg!(windows) {
                 stop();
                 stopped = true;
             }
-            worktree::remove(Path::new(&agent.project), Path::new(dir), force)?;
+            if single {
+                worktree::remove(Path::new(&agent.project), Path::new(dir), force)?;
+            }
+            repos::close_repos(&agent.repos, force);
+            if !single {
+                repos::remove_task_folder(Path::new(dir))?;
+            }
         }
         if !stopped {
             stop();
@@ -2060,10 +2155,20 @@ impl Hub {
 
     /// Uncommitted files in the agent's worktree.
     pub fn uncommitted(&self, id: &str) -> Result<Vec<String>> {
-        match self.agent(id)?.worktree {
-            Some(dir) => worktree::uncommitted(Path::new(&dir)),
-            None => Ok(Vec::new()),
+        let a = self.agent(id)?;
+        let mut files = match a
+            .worktree
+            .filter(|_| a.base.is_some() || a.repos.is_empty())
+        {
+            Some(dir) => worktree::uncommitted(Path::new(&dir))?,
+            None => Vec::new(),
+        };
+        for repo in a.repos.iter().filter(|r| r.worktree.is_some()) {
+            for file in worktree::uncommitted(Path::new(&repo.cwd))? {
+                files.push(format!("{}/{file}", repo.name));
+            }
         }
+        Ok(files)
     }
 
     pub fn shutdown(&self) {
@@ -2250,22 +2355,22 @@ impl Hub {
     }
 
     fn refresh_diffs(self: &Arc<Self>) {
-        let targets: Vec<(String, String, String)> = {
+        let targets: Vec<String> = {
             let inner = self.inner.lock().unwrap();
             inner
                 .agents
                 .values()
                 .filter(|a| a.state != AgentState::Exited)
-                .filter_map(|a| Some((a.id.clone(), a.cwd.clone(), a.base.clone()?)))
+                .map(|a| a.id.clone())
                 .collect()
         };
-        for (id, cwd, base) in targets {
-            self.refresh_diff(&id, &cwd, &base);
+        for id in targets {
+            self.refresh_diff(&id);
         }
     }
 
-    fn refresh_diff(self: &Arc<Self>, id: &str, cwd: &str, base: &str) {
-        if let Ok(files) = git_diff::stats(Path::new(cwd), base) {
+    fn refresh_diff(self: &Arc<Self>, id: &str) {
+        if let Ok(files) = self.diff_stats(id) {
             let added = files.iter().map(|f| f.added).sum();
             let removed = files.iter().map(|f| f.removed).sum();
             self.update(id, |a| {
@@ -2562,11 +2667,7 @@ impl Hub {
         self.show_question(id);
         if event.hook_event_name == "Stop" {
             self.refresh_spend(id);
-            if let Ok(a) = self.agent(id)
-                && let Some(base) = &a.base
-            {
-                self.refresh_diff(id, &a.cwd, base);
-            }
+            self.refresh_diff(id);
         }
         if turn_ended && !compacted {
             match check {
@@ -2779,46 +2880,54 @@ impl Hub {
 
     // ----- merge -----
 
-    pub fn merge_plan(&self, id: &str) -> Result<MergePlan> {
-        let a = self.agent(id)?;
-        let tree = a.worktree.context("this agent has no worktree")?;
-        let branch = a.branch.context("this agent has no branch")?;
-        let base = a
+    pub fn merge_plan(&self, id: &str, repo: Option<&str>) -> Result<MergePlan> {
+        let place = self.place(id, repo)?;
+        let tree = place.tree.context("this agent has no worktree")?;
+        let branch = place.branch.context("this agent has no branch")?;
+        let base = place
             .base_branch
             .context("the base branch of this agent is unknown")?;
-        merge::plan(Path::new(&a.project), Path::new(&tree), &branch, &base)
+        merge::plan(&place.project, &tree, &branch, &base)
     }
 
-    pub fn pr_draft(&self, id: &str) -> Result<PrDraft> {
+    pub fn pr_draft(&self, id: &str, repo: Option<&str>) -> Result<PrDraft> {
         let a = self.agent(id)?;
-        let branch = a.branch.context("this agent has no branch")?;
-        let base = a
+        let place = self.place(id, repo)?;
+        let branch = place.branch.context("this agent has no branch")?;
+        let base = place
             .base_branch
             .context("the base branch of this agent is unknown")?;
-        let closes = a.issue.map(|i| i.number);
-        merge::pr_draft(
-            Path::new(&a.project),
-            &branch,
-            &base,
-            &a.last_message,
-            closes,
-        )
+        // An issue belongs to the project's own repository.
+        let closes = a.issue.filter(|_| repo.is_none()).map(|i| i.number);
+        merge::pr_draft(&place.project, &branch, &base, &a.last_message, closes)
     }
 
-    pub fn create_pr(&self, id: &str, title: &str, body: &str, draft: bool) -> Result<String> {
-        let plan = self.merge_plan(id)?;
-        let project = self.agent(id)?.project;
-        merge::create_pr(Path::new(&project), &plan, title, body, draft)
+    pub fn create_pr(
+        &self,
+        id: &str,
+        repo: Option<&str>,
+        title: &str,
+        body: &str,
+        draft: bool,
+    ) -> Result<String> {
+        let plan = self.merge_plan(id, repo)?;
+        merge::create_pr(&self.place(id, repo)?.project, &plan, title, body, draft)
     }
 
     /// Rebuilds the plan and only proceeds if it is the one the user confirmed.
-    pub fn merge(&self, id: &str, pr: Option<u64>, head: &str, method: Method) -> Result<()> {
-        let plan = self.merge_plan(id)?;
+    pub fn merge(
+        &self,
+        id: &str,
+        repo: Option<&str>,
+        pr: Option<u64>,
+        head: &str,
+        method: Method,
+    ) -> Result<()> {
+        let plan = self.merge_plan(id, repo)?;
         if plan.pr != pr || plan.head != head {
             bail!("the branch changed since you confirmed; check again");
         }
-        let project = self.agent(id)?.project;
-        merge::execute(Path::new(&project), &plan, method)
+        merge::execute(&self.place(id, repo)?.project, &plan, method)
     }
 
     pub fn pull_requests(&self, id: &str) -> Result<serde_json::Value> {

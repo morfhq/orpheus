@@ -45,11 +45,17 @@ fn changes(cwd: &Path) -> Result<Vec<Change>> {
     .collect()
 }
 impl Hub {
-    pub fn source(self: &Arc<Self>, id: &str, action: &str, value: &str) -> Result<Source> {
+    pub fn source(
+        self: &Arc<Self>,
+        id: &str,
+        repo: Option<&str>,
+        action: &str,
+        value: &str,
+    ) -> Result<Source> {
         let _lock = self.turn_lock.lock().unwrap();
         let _editor = self.editor_writes.lock().unwrap();
-        let a = self.agent(id)?;
-        let cwd = Path::new(&a.cwd);
+        let place = self.place(id, repo)?;
+        let cwd = place.cwd.as_path();
         ensure!(
             git(cwd, &["rev-parse", "--show-prefix"])?.trim().is_empty(),
             "Open the repository root to manage Git"
@@ -111,8 +117,14 @@ impl Hub {
                 if action == "switch" {
                     ensure!(branches.iter().any(|b| b == value), "Choose a local branch");
                     git(cwd, &["switch", "--", value])?;
-                    for other in self.agents().iter().filter(|o| o.cwd == a.cwd) {
+                    for other in self.agents() {
                         self.update(&other.id, |o| {
+                            for r in o.repos.iter_mut().filter(|r| Path::new(&r.cwd) == cwd) {
+                                r.branch = Some(value.into());
+                            }
+                            if Path::new(&o.cwd) != cwd {
+                                return;
+                            }
                             o.branch = Some(value.into());
                             o.auto_pr = None;
                             o.auto_fix = false;

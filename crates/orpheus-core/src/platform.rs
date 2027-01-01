@@ -339,6 +339,25 @@ pub fn link(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// Whether a path is a link, including the junctions of Windows.
+pub fn is_link(path: &Path) -> bool {
+    let link = path
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_symlink());
+    #[cfg(windows)]
+    let link = link || junction::exists(path).unwrap_or(false);
+    link
+}
+
+/// Removes a link and never what it points to.
+pub fn unlink(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    if path.is_dir() {
+        return std::fs::remove_dir(path);
+    }
+    std::fs::remove_file(path)
+}
+
 /// Takes down a process and everything it started.
 pub struct Tree {
     #[cfg(unix)]

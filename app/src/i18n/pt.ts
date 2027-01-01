@@ -457,7 +457,18 @@ export const pt: Copy = {
     openColumn: (name: string) => `Mostrar ${name}`,
     closeColumn: (name: string) => `Recolher ${name}`,
   },
+  repos: {
+    one: "Repositório",
+    main: "Projeto",
+    title: "Repositórios",
+    found: "no projeto",
+    add: "Adicionar uma pasta",
+    hint: "As tarefas também podem trabalhar nela.",
+    other: "Outro repositório",
+    toProject: "Transformar em projeto",
+  },
   sidebar: {
+    noProject: "Sem projeto",
     navigation: "Navegação",
     home: "Chat",
     newTask: "Nova tarefa",
@@ -1101,6 +1112,7 @@ export const pt: Copy = {
     recheck: "Verificar de novo",
   },
   welcome: {
+    skip: "Conversar sem projeto",
     checkingBranch: "Verificando a branch…",
     chooseTitle: "Escolha um projeto", 
     setup: "Configurar um provedor", setupHint: "Instale ou entre neste provedor, ou escolha outro abaixo.",

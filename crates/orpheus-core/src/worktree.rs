@@ -183,6 +183,19 @@ pub fn create(repo: &Path, root: &Path, wanted: &str, start: &str) -> Result<(Pa
     Ok((dir, branch))
 }
 
+/// Creates a worktree at a place already decided. The branch gets a number if its name is taken.
+pub fn create_at(repo: &Path, dir: &Path, wanted: &str, start: &str) -> Result<String> {
+    let (mut branch, mut n) = (wanted.to_string(), 2);
+    while branch_exists(repo, &branch) {
+        branch = format!("{wanted}-{n}");
+        n += 1;
+    }
+    std::fs::create_dir_all(dir.parent().context("worktree has no parent directory")?)?;
+    let path = dir.to_str().context("worktree path is not UTF-8")?;
+    git(repo, &["worktree", "add", "-b", &branch, path, start])?;
+    Ok(branch)
+}
+
 pub fn uncommitted(dir: &Path) -> Result<Vec<String>> {
     let out = git(dir, &["status", "--porcelain", "--untracked-files=all"])?;
     Ok(out

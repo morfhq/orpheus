@@ -24,6 +24,9 @@ pub struct Launch<'a> {
     pub brief: bool,
     /// Claude: the `Explore` subagent runs on a cheap model.
     pub cheap_explore: bool,
+    /// Folders it works in besides `cwd`, and what it is told about them.
+    pub dirs: &'a [String],
+    pub repos: Option<&'a str>,
     /// Splits its task between workers.
     pub coordinator: bool,
     /// The bots a coordinator was given, from [`team_roster`].
@@ -231,6 +234,7 @@ pub(crate) fn system_guide(l: &Launch<'_>) -> Option<String> {
         l.coordinator.then(|| COORDINATOR_GUIDE.to_string()),
         l.roster.filter(|_| l.coordinator).map(String::from),
         l.worker.as_ref().map(worker_guide),
+        l.repos.map(String::from),
         l.brief.then(|| BRIEF_GUIDE.to_string()),
     ]
     .into_iter()
@@ -422,6 +426,9 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             // `=` keeps a value starting with `-` from becoming another option.
             args.extend(l.model.map(|m| format!("--model={m}")));
             args.extend(l.effort.map(|e| format!("--effort={e}")));
+            for dir in l.dirs {
+                args.extend(["--add-dir".into(), dir.clone()]);
+            }
             if let Some(pm) = l.permission_mode {
                 let mapped = match pm {
                     "accept-edits" => "acceptEdits",
@@ -454,6 +461,9 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             args.push("-c".into());
             args.push(format!("notify={notify}"));
             args.extend(l.model.map(|m| format!("--model={m}")));
+            for dir in l.dirs {
+                args.extend(["--add-dir".into(), dir.clone()]);
+            }
             if let Some(e) = l.effort {
                 args.push("-c".into());
                 args.push(format!("model_reasoning_effort={}", json!(e)));
@@ -504,6 +514,9 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             if let Some(m) = l.model {
                 args.push("--model".into());
                 args.push(m.into());
+            }
+            for dir in l.dirs {
+                args.extend(["--add-dir".into(), dir.clone()]);
             }
             // A name such as `gemini-helium-high` already has its level, and the
             // CLI refuses to start when `--effort` says another.
@@ -837,6 +850,8 @@ mod tests {
                 history: None,
                 kind,
                 cheap_explore: false,
+                dirs: &[],
+                repos: None,
                 agent_id: "test",
                 prompt: "",
                 system_prompt,
@@ -873,6 +888,8 @@ mod tests {
             let launch = Launch {
                 kind: AgentKind::Claude,
                 cheap_explore: false,
+                dirs: &[],
+                repos: None,
                 agent_id: "test",
                 prompt: "",
                 history: None,
@@ -987,6 +1004,8 @@ mod new_provider_tests {
             let launch = Launch {
                 kind,
                 cheap_explore,
+                dirs: &[],
+                repos: None,
                 agent_id: "test",
                 prompt: "",
                 history: None,
@@ -1021,6 +1040,8 @@ mod new_provider_tests {
         let launch = Launch {
             kind: AgentKind::OpenCode,
             cheap_explore: false,
+            dirs: &[],
+            repos: None,
             agent_id: "agent-1",
             prompt: "fix it",
             history: None,
@@ -1107,6 +1128,8 @@ mod new_provider_tests {
         let launch = Launch {
             kind: AgentKind::Antigravity,
             cheap_explore: false,
+            dirs: &[],
+            repos: None,
             agent_id: "agent-2",
             prompt: "fix it",
             history: None,

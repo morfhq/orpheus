@@ -456,7 +456,18 @@ export const en = {
     openColumn: (name: string) => `Show ${name}`,
     closeColumn: (name: string) => `Collapse ${name}`,
   },
+  repos: {
+    one: "Repository",
+    main: "Project",
+    title: "Repositories",
+    found: "in the project",
+    add: "Add a folder",
+    hint: "Its tasks can work there too.",
+    other: "Another repository",
+    toProject: "Turn into a project",
+  },
   sidebar: {
+    noProject: "No project",
     navigation: "Navigation",
     home: "Chat",
     newTask: "New task",
@@ -1108,6 +1119,7 @@ export const en = {
     recheck: "Check again",
   },
   welcome: {
+    skip: "Chat without a project",
     checkingBranch: "Checking the branch…",
     chooseTitle: "Choose a project", 
     setup: "Set up a provider", setupHint: "Install or sign in to this provider, or pick another below.",

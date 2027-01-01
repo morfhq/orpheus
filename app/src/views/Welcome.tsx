@@ -22,8 +22,8 @@ export function availability(settings: Preferences, tools: Tool[] | undefined, k
 }
 
 /** The first screen hosts the same draft, provider controls and submit action as New task. */
-export function Welcome({ project, choose, projectPicker, status, checks, terminal, gitMissing, children }: {
-  project: string; choose: () => void; projectPicker: ReactNode;
+export function Welcome({ project, choose, skip, projectPicker, status, checks, terminal, gitMissing, children }: {
+  project: string; choose: () => void; skip: () => void; projectPicker: ReactNode;
   status: ReturnType<typeof availability>; checks: ReturnType<typeof useToolCheck>;
   terminal: boolean; gitMissing: boolean; children: ReactNode;
 }) {
@@ -54,7 +54,10 @@ export function Welcome({ project, choose, projectPicker, status, checks, termin
           <img className="home-art" src={orpheus} alt="" draggable={false} />
           <h1 className="home-title">{!project ? t.welcome.chooseTitle : setup ? t.welcome.setup : terminal ? t.newTask.openTerminal : t.welcome.title}</h1>
           {hint && <p className="home-sub">{hint}</p>}
-          {!project ? <button className="btn white" onClick={choose}><FolderOpen size={15}/>{t.welcome.pickFolder}</button>
+          {!project ? <div className="row">
+              <button className="btn white" onClick={choose}><FolderOpen size={15}/>{t.welcome.pickFolder}</button>
+              <button className="btn" onClick={skip}>{t.welcome.skip}</button>
+            </div>
             : setup && <div className="row">
               <button className="btn white" onClick={settings}>{t.welcome.openSettings}</button>
               <button className="btn" disabled={checks.busy} onClick={checks.check}>{t.tools.recheck}</button>

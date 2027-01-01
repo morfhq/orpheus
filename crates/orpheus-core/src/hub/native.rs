@@ -409,9 +409,12 @@ impl Hub {
         launch::validate_mode(a.kind, a.permission_mode.as_deref())?;
         let guide = launch::system_guide(l);
         let (mut cmd, mut driver): (_, Box<dyn Driver>) = match a.kind {
-            AgentKind::Codex => (codex::program(programs), codex::driver(a, guide.clone())),
+            AgentKind::Codex => (
+                codex::program(programs),
+                codex::driver(a, guide.clone(), l.dirs),
+            ),
             AgentKind::Claude => (
-                claude::program(programs, a, guide.as_deref()),
+                claude::program(programs, a, guide.as_deref(), l.dirs),
                 claude::driver(),
             ),
             AgentKind::OpenCode | AgentKind::Antigravity => {
@@ -419,7 +422,7 @@ impl Hub {
                     crate::extensions::resolve_mcp(&self.config.data_dir, Some(&a.project))?;
                 (
                     acp::program(programs, a.kind),
-                    acp::driver(a, guide.clone(), servers),
+                    acp::driver(a, guide.clone(), servers, l.dirs.to_vec()),
                 )
             }
             AgentKind::Shell => bail!("a terminal has no conversation"),

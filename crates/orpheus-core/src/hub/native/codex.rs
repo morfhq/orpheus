@@ -180,7 +180,7 @@ struct Codex {
     parts: HashMap<String, String>,
 }
 
-pub(super) fn driver(a: &Agent, guide: Option<String>) -> Box<dyn Driver> {
+pub(super) fn driver(a: &Agent, guide: Option<String>, dirs: &[String]) -> Box<dyn Driver> {
     let (sandbox, approval) = match a.permission_mode.as_deref() {
         Some("auto") => ("workspace-write", "never"),
         Some("accept-edits") => ("workspace-write", "on-request"),
@@ -193,6 +193,9 @@ pub(super) fn driver(a: &Agent, guide: Option<String>) -> Box<dyn Driver> {
         "approvalPolicy": approval,
         "developerInstructions": guide,
     });
+    if !dirs.is_empty() {
+        params["config"] = json!({ "sandbox_workspace_write": { "writable_roots": dirs } });
+    }
     let open = match &a.session_id {
         Some(thread) => {
             params["threadId"] = json!(thread);
@@ -429,6 +432,7 @@ mod tests {
         let mut codex = driver(
             &serde_json::from_value(crate::test_support::agent_json("codex")).unwrap(),
             None,
+            &[],
         );
         let steps = codex.read(&json!({"method":"item/completed","params":{"item":{
             "id":"e","type":"fileChange","status":"completed",

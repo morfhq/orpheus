@@ -21,6 +21,7 @@ fn reply(value: impl Serialize) -> Result<Value> {
 
 pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
     let id = || arg::<String>(p, "id");
+    let repo = || arg::<Option<String>>(p, "repo");
     match method {
         "check_tools" => reply(hub.check_tools()),
         "diagnose_provider" => reply(hub.diagnose_provider(
@@ -109,23 +110,29 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         }
         "set_auto_fix" => reply(hub.set_auto_fix(&id()?, arg(p, "on")?)?),
         "pull_requests" => reply(hub.pull_requests(&id()?)?),
+        "scratch" => reply(hub.scratch()?),
+        "adopt_scratch" => reply(hub.adopt_scratch(&id()?)?),
+        "project_repos" => reply(hub.project_repos(&arg::<String>(p, "project")?)),
         "source" => reply(hub.source(
             &id()?,
+            repo()?.as_deref(),
             &arg::<String>(p, "action")?,
             &arg::<String>(p, "value")?,
         )?),
         "pr_status" => reply(hub.pr_status(&id()?)?),
         "send_pr_feedback" => reply(hub.send_pr_feedback(&id()?, &arg::<Vec<String>>(p, "keys")?)?),
-        "merge_plan" => reply(hub.merge_plan(&id()?)?),
-        "pr_draft" => reply(hub.pr_draft(&id()?)?),
+        "merge_plan" => reply(hub.merge_plan(&id()?, repo()?.as_deref())?),
+        "pr_draft" => reply(hub.pr_draft(&id()?, repo()?.as_deref())?),
         "create_pr" => reply(hub.create_pr(
             &id()?,
+            repo()?.as_deref(),
             &arg::<String>(p, "title")?,
             &arg::<String>(p, "body")?,
             arg(p, "draft")?,
         )?),
         "merge" => reply(hub.merge(
             &id()?,
+            repo()?.as_deref(),
             arg(p, "pr")?,
             &arg::<String>(p, "head")?,
             arg(p, "method")?,

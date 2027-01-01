@@ -101,14 +101,23 @@ pub fn stats(dir: &Path, base: &str) -> Result<Vec<FileStat>> {
 }
 
 pub fn patch(dir: &Path, base: &str) -> Result<String> {
+    patch_in(dir, base, "")
+}
+
+/// The patch with `folder` before every path, for one repository among several.
+pub fn patch_in(dir: &Path, base: &str, folder: &str) -> Result<String> {
     // The interface reads the `a/` and `b/` prefixes, which `diff.mnemonicPrefix`
     // and `diff.noprefix` would change.
+    let (src, dst) = (
+        format!("--src-prefix=a/{folder}"),
+        format!("--dst-prefix=b/{folder}"),
+    );
     let args = [
         "diff",
         "--no-color",
         "--no-ext-diff",
-        "--src-prefix=a/",
-        "--dst-prefix=b/",
+        &src,
+        &dst,
         base,
         "--",
     ];
@@ -119,7 +128,7 @@ pub fn patch(dir: &Path, base: &str) -> Result<String> {
         }
         let lines = count_lines(&dir.join(&path));
         text.push_str(&format!(
-            "diff --git a/{path} b/{path}\nnew file ({lines} lines)\n"
+            "diff --git a/{folder}{path} b/{folder}{path}\nnew file ({lines} lines)\n"
         ));
         if lines > 0
             && let Ok(content) = std::fs::read_to_string(dir.join(&path))

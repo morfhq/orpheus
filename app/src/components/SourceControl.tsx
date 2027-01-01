@@ -1,17 +1,20 @@
 import { ask } from "@tauri-apps/plugin-dialog";
 import { useT } from "../i18n/useT";
 import { useState } from "react";
-import { api, type Source } from "../lib/ipc";
+import { type Agent, api, type Source } from "../lib/ipc";
+import { firstRepo, RepoSelect } from "./RepoSelect";
 import { Dialog } from "./ui";
 
-export function SourceControl({id,refresh}:{id:string; refresh:()=>void}) {
+export function SourceControl({agent,refresh}:{agent:Agent; refresh:()=>void}) {
+  const id=agent.id;
+  const [place,setPlace]=useState(()=>firstRepo(agent));
   const { sourceControl: copy, common } = useT();
   const [open,show]=useState(false);
   const [repo,setRepo]=useState<Source>();
   const [busy,wait]=useState(false);
   const [message,write]=useState("");
   const [error,warn]=useState("");
-  const run=async(action="list",value="")=>{
+  const run=async(action="list",value="",where=place)=>{
     if(busy) return;
     if(["push","pull","switch"].includes(action) && !await ask(
       action==="switch" ? copy.switchPrompt(value) :
@@ -19,7 +22,7 @@ export function SourceControl({id,refresh}:{id:string; refresh:()=>void}) {
     )) return;
     wait(true); warn("");
     try{
-      setRepo(await api.source(id,action,value));
+      setRepo(await api.source(id,action,value,where));
       if(action==="commit") write("");
       if(!["list","show"].includes(action)) refresh();
     }catch(e){warn(String(e));}finally{wait(false);}
@@ -30,7 +33,7 @@ export function SourceControl({id,refresh}:{id:string; refresh:()=>void}) {
     </div>
     {open && <Dialog width={780} label={copy.title} onClose={()=>show(false)}>
       <div className="task-sheet">
-        <div className="row" style={{flexWrap:"wrap"}}><strong>{copy.title}</strong><button className="btn sm" disabled={busy} onClick={()=>void run()}>{busy?copy.working:copy.refresh}</button>
+        <div className="row" style={{flexWrap:"wrap"}}><strong>{copy.title}</strong><RepoSelect agent={agent} value={place} disabled={busy} onPick={r=>{setPlace(r);void run("list","",r);}}/><button className="btn sm" disabled={busy} onClick={()=>void run()}>{busy?copy.working:copy.refresh}</button>
           <button className="btn sm ghost u-push" onClick={()=>show(false)}>{common.close}</button></div>
         {error && <span role="alert">{error}</span>}
         {repo && <fieldset disabled={busy} style={{display:"grid",gap:10,border:0,padding:0,minWidth:0}}>

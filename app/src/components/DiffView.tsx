@@ -17,8 +17,9 @@ const CLASS = { add: "a", del: "d", hunk: "h", context: "" };
 const sum = (files: FileStat[], key: "added" | "removed") => files.reduce((total, f) => total + f[key], 0);
 
 export function DiffView({ id }: { id: string }) {
+  const agent = useApp((s) => s.agents[id]);
   const [revision,refresh]=useState(0);
-  return <><SourceControl key={id} id={id} refresh={()=>refresh(n=>n+1)}/><WorkingDiff id={id} revision={revision}/></>;
+  return <>{agent && <SourceControl key={id} agent={agent} refresh={()=>refresh(n=>n+1)}/>}<WorkingDiff id={id} revision={revision}/></>;
 }
 
 function WorkingDiff({id,revision}:{id:string;revision:number}){

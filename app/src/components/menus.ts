@@ -2,7 +2,7 @@ import { type MenuItem } from "../lib/menu";
 import { api, type Agent } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useApp } from "../store/app";
-import { canResume, projectName } from "../store/board";
+import { canResume, projectName, scratch } from "../store/board";
 
 const ask = (title: string, action: string, run: () => void, hint?: string) => useApp.setState({ ask: { title, hint, action, run } });
 
@@ -25,6 +25,16 @@ export function agentMenu(agent: Agent): MenuItem[] {
   return [
     { label: t.menu.open, run: () => open({ name: "agent", id: agent.id }) },
     ...(agent.worktree ? [{ label: t.card.reviewDiff, run: () => open({ name: "agent", id: agent.id, tab: "diff" as const }) }] : []),
+    ...(agent.project === scratch.path && agent.cwd !== agent.project
+      ? [{
+          label: t.repos.toProject,
+          run: () =>
+            void api
+              .adoptScratch(agent.id)
+              .then(async () => useApp.setState({ projects: await api.projects() }))
+              .catch((e) => fail(e)),
+        }]
+      : []),
     ...(canResume(agent) ? [{ label: t.common.resume, run: () => void resume(agent.id) }] : []),
     { separator: true },
     ...(exited ? [] : [{ label: t.agent.end, run: () => ask(t.agent.endTitle, t.agent.end, () => api.kill(agent.id).catch((e) => fail(e)), t.agent.endHint) }]),

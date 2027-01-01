@@ -120,7 +120,25 @@ export interface Check {
   output: string;
 }
 
+/** Another repository a task works in. */
+export interface TaskRepo {
+  name: string;
+  project: string;
+  cwd: string;
+  worktree: string | null;
+  branch: string | null;
+  base_branch: string | null;
+}
+
+export interface ProjectRepo {
+  name: string;
+  path: string;
+  /** Added in Settings, rather than found in the project's folder. */
+  added: boolean;
+}
+
 export interface Agent {
+  repos?: TaskRepo[];
   continuation?: string | null;
   forked_from?: string | null;
   native?: boolean;
@@ -388,6 +406,8 @@ export interface CreateAgent {
   no_bots?: boolean;
   issue?: IssueRef;
   auto_fix?: boolean;
+  /** The other repositories it works in; all of them when absent. */
+  repos?: string[];
 }
 
 export interface Runner {
@@ -558,6 +578,8 @@ export interface ProjectSettings {
   saving_enabled?: boolean | null;
   auto_fix_enabled?: boolean | null;
   providers?: Record<string, ProjectProviderOverride>;
+  /** Other folders its tasks work in. */
+  folders?: string[];
 }
 
 export interface ProviderConfig {
@@ -842,15 +864,18 @@ export const api = {
   setAutoFix: (id: string, on: boolean) => rpc<void>("set_auto_fix", { id, on }),
   searchThreads:(query:string)=>rpc<{id:string;message:string;snippet:string}[]>("search_threads",{query}),
   pullRequests: (id:string) => rpc<{number:number;title:string;url:string}[]>("pull_requests",{id}),
-  source:(id:string,action="list",value="")=>rpc<Source>("source",{id,action,value}),
+  source:(id:string,action="list",value="",repo?:string)=>rpc<Source>("source",{id,action,value,repo:repo||null}),
+  scratch: () => rpc<string>("scratch"),
+  adoptScratch: (id: string) => rpc<string>("adopt_scratch", { id }),
+  projectRepos: (project: string) => rpc<ProjectRepo[]>("project_repos", { project }),
   prStatus: (id: string) => rpc<PrStatus | null>("pr_status", { id }),
   sendPrFeedback: (id: string, keys: string[]) => rpc<void>("send_pr_feedback", { id, keys }),
-  mergePlan: (id: string) => rpc<MergePlan>("merge_plan", { id }),
-  merge: (id: string, pr: number | null, head: string, method: MergeMethod) =>
-    rpc<void>("merge", { id, pr, head, method }),
-  prDraft: (id: string) => rpc<{ body: string; base: string }>("pr_draft", { id }),
-  createPr: (id: string, title: string, body: string, draft: boolean) =>
-    rpc<string>("create_pr", { id, title, body, draft }),
+  mergePlan: (id: string, repo?: string) => rpc<MergePlan>("merge_plan", { id, repo: repo || null }),
+  merge: (id: string, pr: number | null, head: string, method: MergeMethod, repo?: string) =>
+    rpc<void>("merge", { id, pr, head, method, repo: repo || null }),
+  prDraft: (id: string, repo?: string) => rpc<{ body: string; base: string }>("pr_draft", { id, repo: repo || null }),
+  createPr: (id: string, title: string, body: string, draft: boolean, repo?: string) =>
+    rpc<string>("create_pr", { id, title, body, draft, repo: repo || null }),
   saveAttachment: (bytes: Uint8Array, extension: string) =>
     invoke<string>("save_attachment", { bytes: Array.from(bytes), extension }),
   openUrl: (url: string) => invoke<void>("open_url", { url }),

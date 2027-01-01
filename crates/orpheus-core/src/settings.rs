@@ -291,6 +291,8 @@ pub struct ProjectSettings {
     pub saving_enabled: Option<bool>,
     pub auto_fix_enabled: Option<bool>,
     pub providers: BTreeMap<String, ProjectProviderOverride>,
+    /// Other folders its tasks work in, usually repositories.
+    pub folders: Vec<String>,
 }
 
 impl ProjectSettings {
@@ -307,6 +309,7 @@ impl ProjectSettings {
             && self.saving_enabled.is_none()
             && self.auto_fix_enabled.is_none()
             && self.providers.is_empty()
+            && self.folders.is_empty()
     }
 }
 

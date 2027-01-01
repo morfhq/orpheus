@@ -140,6 +140,7 @@ struct Acp {
     guide: Option<String>,
     resume: Option<String>,
     servers: Vec<McpServerDef>,
+    dirs: Vec<String>,
     session: Option<String>,
     /// Still to be set, last first.
     wanted: Vec<(Setting, String)>,
@@ -158,6 +159,7 @@ pub(super) fn driver(
     a: &Agent,
     guide: Option<String>,
     servers: Vec<McpServerDef>,
+    dirs: Vec<String>,
 ) -> Box<dyn Driver> {
     let (model, effort) = match a.model.as_deref() {
         // Saved when Antigravity's models were listed once per level.
@@ -181,6 +183,7 @@ pub(super) fn driver(
         guide,
         resume: a.session_id.clone(),
         servers,
+        dirs,
         session: None,
         wanted: wanted
             .into_iter()
@@ -221,6 +224,10 @@ impl Acp {
             && caps["_meta"]["antigravity"]["systemPrompt"]["append"] == true
         {
             params["_meta"] = json!({ "antigravity": { "systemPrompt": { "append": guide } } });
+        }
+        if !self.dirs.is_empty() && caps["sessionCapabilities"]["additionalDirectories"].is_object()
+        {
+            params["additionalDirectories"] = json!(self.dirs);
         }
         let Some(session) = &self.resume else {
             return request(OPEN, "session/new", params);
@@ -526,7 +533,7 @@ mod tests {
             "antigravity",
             json!({ "model": "gemini-helium-low", "permission_mode": "plan" }),
         );
-        let mut acp = driver(&a, Some("guide".into()), Vec::new());
+        let mut acp = driver(&a, Some("guide".into()), Vec::new(), Vec::new());
         assert_eq!(written(&acp.start())[0]["method"], "initialize");
         let caps = json!({ "_meta": { "antigravity": { "systemPrompt": { "append": true } } } });
         let steps = acp.read(&json!({ "id": 1, "result": { "agentCapabilities": caps } }));
@@ -563,7 +570,7 @@ mod tests {
     #[test]
     fn a_model_that_is_gone_stops_the_start_instead_of_running_another() {
         let a = agent("opencode", json!({ "model": "x/gone" }));
-        let mut acp = driver(&a, None, Vec::new());
+        let mut acp = driver(&a, None, Vec::new(), Vec::new());
         let steps = acp.read(
             &json!({ "id": 2, "result": { "sessionId": "s", "configOptions": [option("model", "x/free", &["x/free"])] } }),
         );
@@ -572,7 +579,12 @@ mod tests {
 
     #[test]
     fn calls_and_text_become_entries_in_order() {
-        let mut acp = driver(&agent("antigravity", json!({})), None, Vec::new());
+        let mut acp = driver(
+            &agent("antigravity", json!({})),
+            None,
+            Vec::new(),
+            Vec::new(),
+        );
         acp.read(&json!({ "id": 2, "result": { "sessionId": "s" } }));
         let mut update = |u: Value| {
             acp.read(&json!({ "method": "session/update", "params": { "update": u } }))

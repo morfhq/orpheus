@@ -7,6 +7,7 @@ import { defaultProviderConfig } from "../store/settingsUtils";
 import { useApp } from "../store/app";
 import { availability } from "./Welcome";
 import { NewTask } from "./NewTask";
+import { scratch } from "../store/board";
 
 vi.mock("../lib/useFileDrop", () => ({ useFileDrop: () => ({}) }));
 vi.mock("../components/Sidebar", () => ({
@@ -139,4 +140,38 @@ it("asks for a model instead of starting one nobody picked", async () => {
   await act(() => Array.from(panel.querySelectorAll<HTMLButtonElement>(".upick-efforts button")).find(b => b.textContent === "High")!.click());
   await act(async () => button("Start task").click());
   expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({ kind: "codex", model: "gpt-a", effort: "high" }));
+});
+
+it("starts a chat without a project, which has no branch to choose", async () => {
+  scratch.path = "/data/scratch";
+  const add = vi.spyOn(api, "addProject").mockImplementation(async (path) => path);
+  vi.spyOn(api, "scratch").mockResolvedValue("/data/scratch");
+  vi.spyOn(api, "projects").mockResolvedValue(["/data/scratch"]);
+  useApp.setState({ settings: { ...settings, default_agent: "codex" } });
+  try {
+    await act(async () => root.render(<NewTask inline />));
+    await act(async () => button("Chat without a project").click());
+    expect(add).toHaveBeenCalledWith("/data/scratch");
+    expect(el.textContent).toContain("No project");
+    expect(el.textContent).not.toContain("Worktree");
+    await act(() => type("Plot the sales"));
+    await act(async () => button("Start task").click());
+    expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({ project: "/data/scratch", worktree: false }));
+  } finally {
+    scratch.path = "";
+  }
+});
+
+it("sends only the repositories left on", async () => {
+  vi.spyOn(api, "projectRepos").mockResolvedValue(["api", "web"].map((name) => ({ name, path: `/new/${name}`, added: false })));
+  useApp.setState({ projects: ["/new"], modal: "new" });
+  await act(async () => root.render(<NewTask />));
+  const box = document.querySelector<HTMLTextAreaElement>(".dialog textarea")!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "Rename it");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="switch"]')).find((b) => b.textContent === "web")!.click());
+  await act(async () => button("Create task").click());
+  expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({ repos: ["api"] }));
 });

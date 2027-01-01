@@ -119,6 +119,7 @@ mod tests {
         Agent {
             native: false,
             goal: None,
+            repos: Vec::new(),
             continuation: None,
             forked_from: None,
             id: "a".into(),
