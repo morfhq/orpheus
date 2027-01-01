@@ -40,6 +40,7 @@ mod editor_import;
 mod native;
 mod outbox;
 mod sessions;
+mod source;
 mod terminals;
 mod turns;
 mod workers;

@@ -2820,3 +2820,46 @@ fn queued_followups_are_editable_claimed_once_and_paused_on_restart() {
     );
     hub.shutdown();
 }
+
+#[test]
+fn source_controls_stage_literal_paths_switch_and_sync_to_a_bare_remote() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    let git = |args: &[&str]| worktree::git(&f.repo, args).unwrap();
+    git(&["init", "--bare", "../upstream.git"]);
+    git(&["remote", "add", "origin", "../upstream.git"]);
+    git(&["branch", "topic"]);
+    let run = |op, v| f.hub.source(&a.id, op, v);
+    std::fs::write(f.repo.join("[a].txt"), "new\n").unwrap();
+    std::fs::write(f.repo.join("a.txt"), "edited\n").unwrap();
+    assert!(run("stage", ".").is_err());
+    assert!(run("switch", "topic").is_err());
+    run("stage", "[a].txt").unwrap();
+    assert_eq!(git(&["diff", "--cached", "--name-only"]).trim(), "[a].txt");
+    run("unstage", "[a].txt").unwrap();
+    assert_eq!(git(&["diff", "--cached", "--name-only"]), "");
+    run("stage", "a.txt").unwrap();
+    run("stage", "[a].txt").unwrap();
+    let status = run("commit", "both").unwrap();
+    assert!(status.changes.is_empty());
+    assert!(run("show", "--help").is_err());
+    assert!(
+        run("show", &status.history[0].0)
+            .unwrap()
+            .patch
+            .unwrap()
+            .contains("+edited")
+    );
+    assert_eq!(
+        run("push", "").unwrap().upstream.as_deref(),
+        Some("origin/main")
+    );
+    run("pull", "").unwrap();
+    assert_eq!(
+        run("switch", "topic").unwrap().branch.as_deref(),
+        Some("topic")
+    );
+    assert_eq!(f.hub.agent(&a.id).unwrap().branch.as_deref(), Some("topic"));
+}

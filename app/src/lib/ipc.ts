@@ -305,6 +305,11 @@ export interface ExternalSession {
 
 export type MergeMethod = "merge" | "squash" | "rebase";
 
+export interface Source {
+  branch:string|null; branches:string[]; upstream:string|null;
+  changes:{path:string;index:string;working:string}[];
+  history:[string,string][]; patch:string|null;
+}
 export interface MergePlan {
   branch: string;
   base: string;
@@ -712,6 +717,7 @@ export const api = {
   setAutoFix: (id: string, on: boolean) => rpc<void>("set_auto_fix", { id, on }),
   searchThreads:(query:string)=>rpc<{id:string;message:string;snippet:string}[]>("search_threads",{query}),
   pullRequests: (id:string) => rpc<{number:number;title:string;url:string}[]>("pull_requests",{id}),
+  source:(id:string,action="list",value="")=>rpc<Source>("source",{id,action,value}),
   prStatus: (id: string) => rpc<PrStatus | null>("pr_status", { id }),
   sendPrFeedback: (id: string, keys: string[]) => rpc<void>("send_pr_feedback", { id, keys }),
   mergePlan: (id: string) => rpc<MergePlan>("merge_plan", { id }),

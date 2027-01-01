@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api, type FileStat } from "../lib/ipc";
+import { SourceControl } from "./SourceControl";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { EditorIcon } from "./EditorIcon";
 import { t as texts } from "../i18n";
@@ -16,6 +17,11 @@ const CLASS = { add: "a", del: "d", hunk: "h", context: "" };
 const sum = (files: FileStat[], key: "added" | "removed") => files.reduce((total, f) => total + f[key], 0);
 
 export function DiffView({ id }: { id: string }) {
+  const [revision,refresh]=useState(0);
+  return <><SourceControl key={id} id={id} refresh={()=>refresh(n=>n+1)}/><WorkingDiff id={id} revision={revision}/></>;
+}
+
+function WorkingDiff({id,revision}:{id:string;revision:number}){
   const t = useT();
   const fail = useApp((s) => s.fail);
   // The state too: a turn can change a file and keep the counts.
@@ -78,7 +84,7 @@ export function DiffView({ id }: { id: string }) {
     return () => {
       stale = true;
     };
-  }, [id, stamp, fail]);
+  }, [id, stamp, fail, revision]);
 
   if (!diff) return <p className="meta" style={{ padding: 16, flex: 1 }}>{t.common.loading}</p>;
   if (diff.files.length === 0) return <p className="meta" style={{ padding: 16, flex: 1 }}>{t.diff.noChanges}</p>;

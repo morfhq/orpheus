@@ -6,6 +6,7 @@ use anyhow::{Context, Result, bail};
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let out = crate::platform::command("git")
+        .env("GIT_TERMINAL_PROMPT", "0")
         .args(["-c", "core.quotepath=false"])
         .args(args)
         .current_dir(dir)
