@@ -1017,6 +1017,8 @@ impl Hub {
                 .or(req.kind)
                 .unwrap_or(settings.default_agent)
         };
+        let account = chosen(req.account);
+        settings.account_dir(kind, account.as_deref())?;
         let defaults = if req.parent.is_some() {
             settings.worker_defaults_for(kind)
         } else {
@@ -1068,6 +1070,7 @@ impl Hub {
             let wanted = match (&req.branch, &req.issue) {
                 (Some(b), _) if !b.is_empty() => b.clone(),
                 (_, Some(issue)) => issue_branch(issue.number, &title),
+                _ if account.is_some() || settings.providers.contains_key(kind.key()) => naming::keywords(&title),
                 _ => naming::branch(&self.config.programs, kind, &req.prompt, &title),
             };
             let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
@@ -1122,7 +1125,7 @@ impl Hub {
                 .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
                 .or(defaults.effort),
             permission_mode: chosen(req.permission_mode),
-            account: chosen(req.account),
+            account,
             machine: Some(settings.reach.device_name.clone()),
             custom_agent: custom_def.as_ref().map(|d| d.id.clone()),
             transcript_path: None,
@@ -1203,18 +1206,8 @@ impl Hub {
         if worktree::head(Path::new(&project)).is_none() {
             bail!("a race needs a git repository with a commit");
         }
-        // One name for the whole race, asked of the first runner's CLI.
-        let first = &req.runners[0];
-        let kind = match &first.bot {
-            Some(name) => bots::load(&self.config.bots_dir, name)?.agent,
-            None => first.kind.unwrap_or(self.settings().default_agent),
-        };
-        let name = naming::branch(
-            &self.config.programs,
-            kind,
-            &req.prompt,
-            &status::first_line(&req.prompt, 80),
-        );
+        // Runners can belong to different providers. Keep their shared name local.
+        let name = naming::keywords(&status::first_line(&req.prompt, 80));
         // `race/` already says what kind of branch it is.
         let slug = name.rsplit('/').next().unwrap_or(&name).to_string();
         let race = uuid::Uuid::new_v4().to_string();
@@ -1404,13 +1397,7 @@ impl Hub {
             .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
             .flatten();
         let settings = self.settings();
-        let kind_key = match kind {
-            AgentKind::Claude => "claude",
-            AgentKind::Codex => "codex",
-            AgentKind::OpenCode => "opencode",
-            AgentKind::Antigravity => "antigravity",
-            AgentKind::Shell => "shell",
-        };
+        let kind_key = kind.key();
         let base_cfg = settings.providers.get(kind_key);
         let profile_cfg = agent
             .account
@@ -1419,22 +1406,7 @@ impl Hub {
             .and_then(|k| settings.providers.get(k));
         let override_cfg = profile_cfg.or(base_cfg);
 
-        let account_dir = agent
-            .account
-            .as_deref()
-            .and_then(|id| {
-                settings
-                    .accounts
-                    .iter()
-                    .find(|p| p.id == id && p.provider == kind)
-                    .map(|p| PathBuf::from(&p.config_dir))
-            })
-            .or_else(|| {
-                override_cfg
-                    .and_then(|c| c.config_dir.as_deref())
-                    .filter(|s| !s.is_empty())
-                    .map(PathBuf::from)
-            });
+        let account_dir = settings.account_dir(kind, agent.account.as_deref())?;
         let launch = Launch {
             kind,
             agent_id: &id,
@@ -1493,7 +1465,6 @@ impl Hub {
             ("ORPHEUS_AGENT_ID".to_string(), id.clone()),
             ("PATH".to_string(), path),
         ];
-        env.extend(provider_env);
         if let Some(c_env) = custom_env {
             for (k, v) in c_env {
                 env.push((k, v));
@@ -1509,6 +1480,8 @@ impl Hub {
                 env.push((k.clone(), v.clone()));
             }
         }
+        // Profile paths must win over generic environment overrides.
+        env.extend(provider_env);
         if let Some(command) = setup {
             env.push(("ORPHEUS_SETUP".into(), command.to_string()));
             env.push((

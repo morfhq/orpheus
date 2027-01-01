@@ -386,7 +386,26 @@ fn text(value: &Option<String>) -> Option<String> {
         .map(String::from)
 }
 
+pub(crate) fn config_path(value: &str) -> Result<std::path::PathBuf> {
+    let path = Path::new(value.trim());
+    if let Ok(rest) = path.strip_prefix("~") {
+        return Ok(crate::platform::home_dir().context("missing home directory")?.join(rest));
+    }
+    ensure!(path.is_absolute(), "Choose an absolute provider directory or a path under ~");
+    Ok(path.to_owned())
+}
+
 impl Settings {
+    pub(crate) fn account_dir(&self, kind: AgentKind, account: Option<&str>) -> Result<Option<std::path::PathBuf>> {
+        if let Some(id) = account {
+            let profile = self.accounts.iter().find(|p| p.id == id && p.provider == kind)
+                .context("The selected account is missing or belongs to another provider")?;
+            return config_path(&profile.config_dir).map(Some);
+        }
+        self.providers.get(kind.key()).and_then(|cfg| cfg.config_dir.as_deref())
+            .filter(|s| !s.trim().is_empty()).map(config_path).transpose()
+    }
+
     /// What a worker of `kind` starts with: its own choice, else the one for any task.
     pub fn worker_defaults_for(&self, kind: AgentKind) -> AgentDefaults {
         let general = self.defaults_for(kind);

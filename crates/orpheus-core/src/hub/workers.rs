@@ -209,6 +209,12 @@ impl Hub {
                 None => bail!("--agent takes claude, codex, opencode, antigravity or bot:<name>"),
             },
         }
+        if let Some(name) = &req.bot {
+            req.kind = Some(crate::bots::load(&self.config.bots_dir, name)?.agent);
+        }
+        if req.kind == Some(lead.kind) {
+            req.account = lead.account.clone();
+        }
         if req.kind == Some(AgentKind::Shell) {
             bail!("a terminal can't be a worker");
         }

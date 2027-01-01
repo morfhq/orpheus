@@ -12,6 +12,18 @@ pub enum AgentKind {
     Shell,
 }
 
+impl AgentKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
+            Self::Shell => "shell",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentState {

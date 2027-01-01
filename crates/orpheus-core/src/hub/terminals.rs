@@ -109,7 +109,9 @@ impl Hub {
         let cwd_str = cwd.to_string_lossy().into_owned();
         let mut env: Vec<(String, String)> = Vec::new();
         if let Some(dir) = config_dir.filter(|s| !s.trim().is_empty()) {
-            std::fs::create_dir_all(dir)?;
+            let path = crate::settings::config_path(dir)?;
+            std::fs::create_dir_all(&path)?;
+            let dir = path.to_string_lossy();
             match tool {
                 "claude" => env.push(("CLAUDE_CONFIG_DIR".into(), dir.to_string())),
                 "codex" => env.push(("CODEX_HOME".into(), dir.to_string())),

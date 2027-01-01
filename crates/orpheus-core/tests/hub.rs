@@ -2172,3 +2172,37 @@ fn editor_tools_require_separate_workspace_approval() {
     assert!(!root.join("launched").exists());
     f.hub.shutdown();
 }
+
+#[test]
+fn profile_is_used_for_lead_worker_and_resume_and_skips_global_naming() {
+    use orpheus_core::settings::AccountProfile;
+    let f = fixture();
+    let root = canonical(f.dir.path()).unwrap();
+    let log = root.join("launches");
+    let profile = root.join("work profile");
+    script(&root.join("fake-claude"), &format!(
+        "#!/bin/sh\necho \"$CLAUDE_CONFIG_DIR\" >> '{}'\n[ \"$1\" = -p ] && exit 0\nexec cat\n", sh_path(&log)
+    ));
+    let mut settings = f.hub.settings();
+    settings.accounts.push(AccountProfile {
+        id: "work".into(), config_dir: profile.to_string_lossy().into_owned(), ..Default::default()
+    });
+    f.hub.save_settings(settings).unwrap();
+    let create = |account: &str| f.hub.create_agent(CreateAgent {
+        project: f.repo.to_string_lossy().into_owned(), prompt: "private task".into(),
+        coordinator: true, account: Some(account.into()), worktree: true, ..Default::default()
+    });
+    assert!(create("missing").is_err());
+    let lead = create("work").unwrap();
+    f.hub.handle_hook(&lead.id, &HookEvent {session_id: Some("work-session".into()), ..event("SessionStart")});
+    let worker = start_worker(&f, &lead.id, false).unwrap();
+    assert_eq!(worker.account, lead.account);
+    until(|| std::fs::read_to_string(&log).unwrap_or_default().lines().count() >= 2);
+    f.hub.kill_agent(&lead.id);
+    until(|| f.hub.agent(&lead.id).unwrap().state == AgentState::Exited);
+    f.hub.resume_agent(&lead.id).unwrap();
+    until(|| std::fs::read_to_string(&log).unwrap().lines().count() >= 3);
+    let logged = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(logged.lines().collect::<Vec<_>>(), vec![profile.to_string_lossy(); 3]);
+    f.hub.shutdown();
+}

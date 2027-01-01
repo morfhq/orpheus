@@ -93,7 +93,7 @@ fn valid(answer: &str) -> Option<String> {
 }
 
 /// The first words of the title that mean something.
-fn keywords(title: &str) -> String {
+pub(crate) fn keywords(title: &str) -> String {
     let slug = worktree::slug(title);
     let filler: Vec<&str> = FILLER.split_whitespace().collect();
     let words: Vec<&str> = slug
