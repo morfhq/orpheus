@@ -43,7 +43,8 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 
 ### Novas tarefas
 
-- Numa tarefa nova, o agente, o modelo, o esforço, o modo e o branch base são listas abaixo do prompt. A worktree parte do branch principal do repositório (o que `origin/HEAD` aponta, senão `main` ou `master`), seja qual for o branch em uso; branches já mesclados, apagados no remoto ou parados há 30 dias ficam em “older branches”. Você pode digitar o nome do branch novo; se deixar vazio, o CLI da própria tarefa o nomeia a partir do prompt (como `fix/login-redirect`, usando o Haiku no Claude Code) e, se isso falhar, o nome é feito das palavras-chave da primeira linha.
+- Escolha o provedor, o modelo, o esforço, o modo de execução e a branch base abaixo do prompt. Se você tiver perfis configurados, escolha a conta aqui. Os workers que usam o mesmo provedor herdam essa conta.
+- Por padrão, uma worktree parte da branch principal do repositório. Você pode digitar o nome da nova branch. O Orpheus usa palavras-chave locais em disputas, perfis de conta e provedores com configurações personalizadas. Para a conta padrão do Claude ou do Codex sem personalizações, pode usar a CLI do provedor para sugerir o nome.
 - Cada projeto lembra o último agente ou bot, modelo, esforço, modo e a escolha de worktree. “Criar e continuar” (`Ctrl Shift Enter`, `Cmd` no macOS) cria a tarefa e deixa o diálogo aberto para a próxima.
 - “Modelos” insere no cursor um texto que você salvou, e salva o que você escreveu como modelo, para aquele projeto ou para todos. Renomeie, edite e exclua em Settings.
 - As listas de modelos, na tarefa nova e em Settings, vêm da CLI instalada (`codex debug models`, e um pedido `list_models` ao Claude Code, que não gasta um turno da API), com uma lista embutida para quando não dá para perguntar. Dá para digitar um nome quando a busca não encontra nada.
@@ -68,17 +69,21 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 
 ### A tela do agente
 
-- A tela do agente é o terminal: você escreve no prompt do próprio agente (uma tarefa do Claude Code, do OpenCode ou do Antigravity também pode ser vista como chat, abaixo). Uma barra lateral à direita tem as abas Info, Diff e PR. Arraste a borda para redimensioná-la (o diff guarda uma largura própria), “Expand” dá ao diff a tela inteira, e numa janela com menos de uns 1100 px a barra abre por cima do terminal. Uma tarefa de terminal comum só tem Info.
-- Uma tarefa do Claude Code, do OpenCode ou do Antigravity tem um alternador "Chat | Terminal", lembrado para todas; o padrão é o terminal. O chat é a mesma sessão: é lido do registro da conversa do próprio agente e o que você envia é digitado no terminal, então as respostas chegam inteiras, não palavra por palavra. Cada ferramenta ocupa uma linha (clique para ver a saída), as edições levam à aba Diff, os subagentes abrem à parte, e permissões e perguntas são respondidas ali. Login, confiança na pasta, perguntas múltiplas e menus continuam no terminal; o chat avisa quando está esperando lá. Uma mensagem enviada enquanto o agente trabalha fica na fila do próprio agente, e Stop (`Esc`) interrompe o turno. Uma tarefa encerrada mantém a conversa inteira, mesmo depois de o daemon reiniciar, e enviar uma mensagem a retoma; abrir a tarefa nunca retoma.
+- O painel lateral inclui **Info**, **Diff** e **PR**. Arraste a borda para ajustar a largura. Use a visualização dividida para ler e responder a outra conversa ao lado da tarefa atual. A lista inclui apenas tarefas com chat.
+- Claude Code, Codex, OpenCode e Antigravity oferecem **Chat** e **Terminal** para a mesma sessão. O chat lê o histórico do provedor e envia mensagens ao terminal. Clique numa chamada de ferramenta para ver a saída. Responda a perguntas e pedidos de permissão no chat. Use o terminal para entrar na conta, autorizar pastas e interagir com menus. A tecla `Esc` interrompe o turno.
+- Você pode abrir uma tarefa encerrada para ler a conversa sem iniciar o provedor. Enviar uma mensagem retoma uma sessão compatível com ID salvo, mesmo depois de reiniciar o serviço.
 - Digitar `/` no começo de uma mensagem do chat abre um menu de comandos (e, no Claude, as skills dele): setas para mover, `Enter` ou `Tab` para completar, `Esc` para fechar. Comandos que abrem um diálogo ficam para o terminal.
-- Para editar na mão, a tarefa tem **Open in editor** (a seta escolhe outro editor; em Settings, Editor você define o comando, como `zed` ou `code -n`) e uma visão **Editor** ao lado de Chat e Terminal. A visão Editor é o VS Code (code-server) rodando no seu computador, na pasta da tarefa; na primeira vez ele é baixado na página Editor das Settings (uns 220 MB, conferido contra um checksum fixo). Ele escuta só em `127.0.0.1`, mantém até 3 tarefas abertas ao mesmo tempo e compartilha configurações e extensões entre elas. O agente e você editam os mesmos arquivos no disco, então o Diff e o pull request veem os dois; enquanto o agente trabalha, a visão Editor avisa e oferece Pause.
+- Com a tarefa encerrada, **Ao retomar** permite definir modelo, esforço e permissões para a próxima execução. **Padrão da CLI** usa as permissões do provedor. O Codex oferece leitura, escrita na pasta com aprovação sob demanda ou escrita automática.
+- Abra **Editor** para usar o editor integrado. Você também pode abrir um programa externo ou instalar o code-server nas configurações. Links no chat, nos resultados de ferramentas e no diff levam ao arquivo no editor integrado.
+- O editor mantém as alterações ao trocar de tarefa ou abrir as configurações. Salve antes de sair do aplicativo. Se o arquivo mudou no disco, copie suas edições antes de escolher **Recarregar do disco**. Arquivos binários ou com UTF-8 inválido não podem ser salvos como texto.
+- Os diagnósticos integrados funcionam de imediato. **Permitir ferramentas locais** autoriza linters, formatadores e scripts de compilação a executar código na pasta. Revise o projeto antes de autorizar. Você pode revogar a permissão a qualquer momento. Ela expira ao reiniciar o serviço.
 - A aba Info mostra a pasta, o branch e o gasto da tarefa, o coordenador, os workers e as mensagens entre bots, além dos arquivos de memória, do contexto em uso, das regras, skills, servidores MCP e hooks que moldam o agente. Ela só os lê, e nunca mostra argumentos, variáveis de ambiente ou cabeçalhos de MCP. Skills, servidores e hooks que vêm de plugins não são listados.
 
 ### Sessões abertas fora do Orpheus
 
 Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segundos: em Sessions (Sessões) na barra lateral, abaixo dos projetos, com um ponto de trabalhando ou parada e a pasta dela. Ali, Outside Orpheus (Fora do Orpheus) abre a lista inteira, que também tem as sessões encerradas nos últimos 7 dias, inclusive as de pastas que não são projetos. Abrir uma mostra a conversa, somente para leitura.
 
-"Continuar aqui" transforma uma sessão encerrada em tarefa e a retoma na mesma pasta, sem worktree. Numa sessão ainda aberta o botão é "Continuar uma cópia aqui": ele bifurca a conversa, então a original segue sozinha, e as duas editam a mesma pasta. O Orpheus lê os arquivos que o Claude Code guarda em `~/.claude` (ou `CLAUDE_CONFIG_DIR`). Sessões de outros agentes não são listadas.
+"Continuar aqui" transforma uma sessão encerrada em tarefa e a retoma na mesma pasta, sem worktree. Numa sessão ainda aberta o botão é "Continuar uma cópia aqui": ele bifurca a conversa, então a original segue sozinha, e as duas editam a mesma pasta. O Orpheus lê os arquivos que o Claude Code guarda em `~/.claude` (ou `CLAUDE_CONFIG_DIR`). Sessões externas do Codex e do Antigravity são somente leitura porque o Orpheus não consegue confirmar se outro processo ainda está usando a conversa.
 
 ### Terminais de projeto
 
@@ -153,6 +158,23 @@ Eles podem ser mudados em Settings.
 
 ## Configuração
 
+### Provedores, contas e backups
+
+- Em **Configurações → Provedores**, escolha o provedor e o modelo padrão, configure o executável e adicione perfis de conta. Use uma pasta separada para cada conta, com caminho absoluto ou iniciado por `~`. Entre na conta pelo perfil. Perfis do OpenCode e do Antigravity que compartilhavam a pasta padrão podem exigir um novo login.
+- Desativar o provedor impede iniciar ou retomar tarefas com ele. **Mostrar em Uso** controla a exibição dos limites e gastos. Quando atingir o limite, selecione outra conta manualmente.
+- Você pode adicionar CLIs personalizadas e usá-las em disputas. Coloque entre aspas os argumentos com espaços. As predefinições do Aider enviam uma mensagem e encerram a execução após a resposta.
+- **Exportar JSON** inclui idioma, notificações, atalhos e preferências do editor. Restaure essas preferências usando um backup com versão do Orpheus. Configure comandos, provedores personalizados, credenciais, contas e máquinas remotas separadamente.
+
+### Limpeza de worktrees
+
+Em **Configurações → Worktrees**, encerre todas as tarefas que usam a worktree antes de removê-la. O Orpheus compara o commit atual com a base da tarefa e bloqueia a remoção se não conseguir verificar o estado. Guarde commits de um HEAD destacado em uma branch antes de prosseguir. A remoção forçada exige confirmação e descarta alterações locais e arquivos não rastreados. As branches são mantidas.
+
+### Orpheus Reach
+
+Ative o Reach na máquina remota, gere um token de pareamento e reinicie o serviço. Copie o token enquanto ele estiver visível. Neste computador, adicione a máquina usando o destino SSH, a porta remota do Reach e o token. Para uma conexão encaminhada manualmente, informe o endereço e a porta local do túnel. **Testar** verifica a autenticação pela mesma conexão usada pelas tarefas.
+
+Selecione uma tarefa remota na barra lateral para ler o chat, enviar mensagens, usar o terminal ou editar arquivos. Mantenha o serviço atualizado nas duas máquinas. A conexão SSH requer `nc` na máquina remota. Quem tiver um token válido e acesso à porta poderá operar tarefas e editar arquivos. Guarde o token em segurança.
+
 ### Onde as coisas ficam
 
 - As worktrees ficam em `~/.orpheus/worktrees/` (configurável em Settings), os bots em `~/.orpheus/bots/`, e o banco de dados e as configurações em `~/.local/share/orpheus/`. No Windows, `~` é a sua pasta de usuário e o banco de dados e as configurações ficam em `%LOCALAPPDATA%\orpheus\`.
@@ -161,7 +183,7 @@ Eles podem ser mudados em Settings.
 
 ### Preparação do projeto: `.orpheus.toml`
 
-Um `.orpheus.toml` na raiz do projeto prepara cada worktree nova. Os comandos dele só rodam depois que você os aprova na tela New task, e de novo se mudarem. `setup` roda no terminal da tarefa antes do agente; se falhar, Enter tenta de novo, e `s` seguido de Enter inicia o agente sem ele. `archive` roda antes de a worktree ser removida. Os caminhos em `shared` são ligados por link ao checkout principal e os arquivos em `copy` são copiados, todos eles ignorados pelo git:
+Um `.orpheus.toml` na raiz do projeto prepara cada worktree nova. A tela inicial e a tela de nova tarefa pedem confirmação antes de autorizar os comandos. Quando o conjunto muda, é preciso aprovar de novo. O comando `setup` roda com um ambiente limitado antes de iniciar o agente. Se falhar, Enter tenta de novo e `s` seguido de Enter inicia o agente sem ele. O comando `archive` roda antes da remoção da worktree. O Orpheus cria links para os caminhos em `shared` e copia os arquivos em `copy`. O Git ignora ambos.
 
 ```toml
 setup = "npm install"
@@ -204,7 +226,7 @@ O Codex só roda os hooks em que você confiou. Confie nos hooks do Orpheus quan
 - Arquivar uma tarefa com worktree para o agente antes no Windows, porque o Windows não apaga uma pasta em que um processo está trabalhando.
 - O app de macOS não é assinado pela Apple, então precisa ser liberado à mão na primeira vez.
 - Os agentes não sobrevivem a um reinício do computador (as conversas podem ser retomadas).
-- Claude Code, Codex, OpenCode e Antigravity são os agentes suportados; o Codex não tem visão de chat, e o OpenCode usa o modelo da própria configuração.
+- Claude Code, Codex, OpenCode e Antigravity oferecem chat integrado. As tarefas com CLIs personalizadas usam o terminal.
 - Não há app para celular.
 
 Veja o [roadmap](../ROADMAP.md) (em inglês).

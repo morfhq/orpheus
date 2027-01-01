@@ -41,7 +41,8 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 ### New tasks
 
-- On a new task, the agent, model, effort, mode and base branch are dropdowns under the prompt. A worktree starts from the repository's main branch (what `origin/HEAD` points at, else `main` or `master`), whatever is checked out; branches that are merged, deleted on the remote or untouched for 30 days are behind “older branches”. You can type the name of the new branch; left empty, the task’s own CLI names it from the prompt (like `fix/login-redirect`, using Haiku on Claude Code), and if that fails it is made of the keywords of the first line.
+- Choose the provider, model, effort, execution mode and base branch under the prompt. Select a named account here if you have configured one. Workers using the same provider inherit that account.
+- A worktree starts from the repository’s main branch by default. You can enter a branch name yourself. Orpheus uses local keywords for races, named accounts and providers with overrides. For an unconfigured Claude or Codex account it can use the provider CLI to generate the name.
 - Each project remembers the last agent or bot, model, effort, mode and worktree choice. “Create and continue” (`Ctrl Shift Enter`, `Cmd` on macOS) creates the task and keeps the dialog open for the next one.
 - “Templates” inserts a text you saved at the cursor, and saves what you wrote as one, for that project or for all of them. Rename, edit and delete them in Settings.
 - The model lists, on a new task and in Settings, come from the installed CLI (`codex debug models`, and a `list_models` request to Claude Code, which makes no API turn), with a built-in list when it can't be asked. A name can be typed when the search matches nothing.
@@ -66,17 +67,21 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 ### The agent screen
 
-- The agent screen is the terminal: you write at the agent's own prompt (a Claude Code, OpenCode or Antigravity task can be shown as a chat instead, below). A sidebar on the right has the tabs Info, Diff and PR. Drag its edge to resize it (the diff keeps a width of its own), “Expand” gives the diff the whole screen, and in a window narrower than about 1100 px the sidebar opens over the terminal. A plain terminal task has only Info.
-- A Claude Code, OpenCode or Antigravity task has a "Chat | Terminal" switch, remembered for all of them; the terminal is the default. The chat is the same session: it is read from the agent's own record of the conversation and what you send is typed into the terminal, so answers arrive whole, not word by word. Tools are one line each (click for the output), edits link to the Diff tab, subagents open apart, and permissions and questions are answered there. Login, folder trust, multiple questions and menus stay in the terminal; the chat says when it is waiting there. A message sent while the agent works is queued by the agent, and Stop (`Esc`) interrupts the turn. An exited task keeps its whole conversation, also after the daemon restarts, and sending a message resumes it; opening a task never does.
+- The side panel includes **Info**, **Diff** and **PR**. Drag its edge to resize it. **Info** shows the task’s folder, branch, spend, workers, messages and the context the provider uses. It hides MCP arguments, environment variables and headers.
+- Open **Split** in the side panel to read and reply to a second chat alongside the current task. Terminal-only tasks are excluded from the list.
+- Claude Code, Codex, OpenCode and Antigravity support **Chat** and **Terminal** for the same session. Chat reads the provider’s transcript and sends messages to the terminal. Click a tool call to see its output. Answer permissions and questions in chat, and use the terminal for login, folder trust and interactive menus. Stop (`Esc`) interrupts the turn.
+- You can open a stopped task to read the conversation without starting the provider. Sending a message resumes a supported session with a saved session ID, including after the daemon restarts.
 - Typing `/` at the start of a chat message opens a menu of commands (and, on Claude, its skills): arrows to move, `Enter` or `Tab` to complete, `Esc` to close. Commands that open a dialog are left to the terminal.
-- To edit by hand, a task has **Open in editor** (the chevron picks another editor; Settings, Editor sets the command, such as `zed` or `code -n`) and an **Editor** view next to Chat and Terminal. The Editor view is VS Code (code-server) running on your computer, on the task's folder; the first time it is downloaded from the Editor page of Settings (about 220 MB, checked against a fixed checksum). It listens only on `127.0.0.1`, keeps up to 3 tasks open at once, and shares its settings and extensions between tasks. The agent and you edit the same files on disk, so Diff and the pull request see both; while the agent works, the Editor view says so and offers Pause.
-- The Info tab shows the task's folder, branch and spend, its coordinator, workers and bot messages, and the memory files, context in use, rules, skills, MCP servers and hooks that shape the agent. It only reads them, and never shows MCP arguments, environment variables or headers. Skills, servers and hooks that come from plugins are not listed.
+- When a task has stopped, **On resume** lets you change its model, effort and supported permissions for the next launch. **CLI default** leaves permission selection to the provider. Codex offers read-only access, workspace writes with approval on request, and automatic workspace writes.
+- Open **Editor** for the built-in editor or **Open in editor** to use an external program. You can also install code-server in Settings. In the built-in editor, follow a file and line link from chat, a tool result or a diff to jump to the file.
+- The built-in editor keeps unsaved tabs while you switch tasks or open Settings. Save before quitting the app. If the file changed on disk, copy your edits before choosing **Reload from disk**. Binary files and invalid UTF-8 cannot be saved as text.
+- Built-in diagnostics work immediately. **Allow workspace tools** permits external linters, formatters and build scripts to run code in this workspace. Review the project before granting access. You can turn it off at any time, and restarting the daemon clears the permission.
 
 ### Sessions opened outside Orpheus
 
 A Claude Code session started in another terminal appears within about 5 seconds: under Sessions in the sidebar, below the projects, with a working or idle dot and its folder. Outside Orpheus, there, opens the whole list, which also has the sessions that ended in the last 7 days, including those of folders that aren't projects. Opening one shows its conversation, read only.
 
-"Continue here" makes a task of an ended session and resumes it in the same folder, without a worktree. For a session that is still open the button is "Continue a copy here": it forks the conversation, so the original goes on by itself, and both edit the same folder. Orpheus reads the files Claude Code keeps in `~/.claude` (or `CLAUDE_CONFIG_DIR`). Other agents' sessions are not listed.
+"Continue here" makes a task of an ended session and resumes it in the same folder, without a worktree. For a session that is still open the button is "Continue a copy here": it forks the conversation, so the original goes on by itself, and both edit the same folder. Orpheus reads the files Claude Code keeps in `~/.claude` (or `CLAUDE_CONFIG_DIR`). External Codex and Antigravity conversations are read-only because Orpheus cannot verify whether another process is still using them.
 
 ### Project terminals
 
@@ -151,6 +156,23 @@ They can be changed in Settings.
 
 ## Configuration
 
+### Providers, accounts and backups
+
+- In **Settings → Providers**, set a default provider and model, configure its executable, and add account profiles. Use a separate absolute folder or a path under `~` for each account. Sign in from the profile. OpenCode and Antigravity profiles that previously shared the default home may need a fresh sign-in.
+- Disabling a provider blocks launches and resumes. **Show in Usage** controls whether its plan limits and spending appear in reports. Select another account manually when you reach a limit.
+- You can add custom CLIs and select them in races. Quote launch arguments that contain spaces. Aider presets send one message and exit after the reply.
+- **Export JSON** includes language, notifications, shortcuts and editor preferences. Restore these preferences from a versioned Orpheus backup. Configure commands, custom providers, credentials, accounts and remote hosts separately.
+
+### Worktree cleanup
+
+**Settings → Worktrees** lists managed worktrees. Stop all tasks using the tree before removal. Orpheus checks the actual commit against the task’s base and blocks removal if it cannot determine the status. Keep unique detached commits on a branch first. Forced removal requires confirmation and discards local changes and untracked files. Git branches remain available.
+
+### Orpheus Reach
+
+Enable Reach on the remote machine, generate a pairing token and restart its daemon to start the listener. Copy the token while it is visible. Add a host on this computer using its SSH destination, the remote Reach port and the pairing token. For a manually forwarded connection, enter the local tunnel address and port instead. **Test** checks authentication through the same connection used for tasks.
+
+Select a remote task in the sidebar to read chat, send messages, use its terminal or edit files. Use an updated daemon on both machines. The SSH option requires `nc` on the remote host. Anyone with a valid pairing token and access to the listener can operate tasks and edit files. Keep tokens private.
+
 ### Where things are kept
 
 - Worktrees live in `~/.orpheus/worktrees/` (configurable in Settings), bots in `~/.orpheus/bots/`, and the database and settings in `~/.local/share/orpheus/`. On Windows, `~` is your user folder and the database and settings are in `%LOCALAPPDATA%\orpheus\`.
@@ -159,7 +181,7 @@ They can be changed in Settings.
 
 ### Project setup: `.orpheus.toml`
 
-A `.orpheus.toml` at the root of a project prepares each new worktree. Its commands run only after you approve them on the New task screen, and again if they change. `setup` runs in the task's terminal before the agent; if it fails, Enter retries it and `s` then Enter starts the agent without it. `archive` runs before the worktree is removed. `shared` paths are linked from the main checkout and `copy` files are copied, both of them ignored by git:
+A `.orpheus.toml` at the project root prepares each new worktree. Home and New Task show a confirmation before trusting project commands. Changes to the command set require approval again. The setup command runs with a limited environment before the agent launches. If it fails, Enter retries it and `s` then Enter skips it. The archive command runs before worktree removal. Orpheus links `shared` paths from the main checkout and copies `copy` files. Git ignores both.
 
 ```toml
 setup = "npm install"
@@ -202,7 +224,7 @@ Codex runs only the hooks you have trusted. Trust the Orpheus hooks when Codex a
 - Archiving a task that has a worktree stops its agent first on Windows, because Windows can't delete a folder a process is working in.
 - The macOS app isn't signed by Apple, so it has to be allowed by hand the first time.
 - Agents don't survive a reboot (their conversations can be resumed).
-- Claude Code, Codex, OpenCode and Antigravity are the supported agents; Codex has no chat view, and OpenCode takes its model from its own configuration.
+- Claude Code, Codex, OpenCode and Antigravity have integrated chat support. Custom CLI tasks use the terminal.
 - There is no mobile app.
 
 See the [roadmap](../ROADMAP.md).

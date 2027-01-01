@@ -55,14 +55,18 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 - [x] 6. Event triggers (M, needs 2 and 5). A task with "Auto-fix CI" on gets failed checks and review comments without being asked. The daemon polls `gh` only while there are open pull requests.
 - [x] 7. Tell a coordinator about a worker that is stuck (S). A turn that ends without a report was already reminded once; this covers one that waits for an answer or goes quiet. Builds on `hub/workers.rs`.
 - [x] 8. Usage limits (M). How much of the Claude and Codex plan limits is used and when they reset, next to spend, with a warning from 80%. The numbers come from Claude Code's status line and Codex's transcripts.
-- [x] Chat view (M). A "Chat | Terminal" switch on a Claude task shows the same session as a conversation, read from its transcript, with a composer that types into the terminal. An exited agent keeps its conversation. Codex, streaming of the answer and a menu of slash commands are not covered.
+- [x] Chat view (M). Claude Code, Codex, OpenCode and Antigravity tasks show a conversation alongside the terminal. Sending a message can resume a stopped task with a saved session.
+- [ ] Stream partial replies as they arrive.
 
 ### 4c: More agents and more room
 
-- [x] 9. More CLI agents through a generic agent definition (L). `~/.orpheus/agents/<id>.toml` gives the command, arguments, how to resume, choose a model and pass the prompt, and which hooks it has. Claude and Codex become built-in definitions, OpenCode and Gemini come next. Agents without hooks get their state from terminal activity. Saved tasks have to be migrated.
-- [x] 10. Split panes: terminal, diff, info and another agent side by side (L).
-- [x] 11. Worktree cleanup (S/M). List the worktrees of archived and merged tasks with size and git state, preview, then remove. Branches with unmerged commits are never deleted.
-- [x] 12. Several accounts per provider (M, needs 8). Choose one per task and optionally move to the next when a limit is reached.
+- [x] 9. Custom CLI definitions in `agents/<id>.toml` specify the program, arguments, environment, model options and prompt delivery. Aider presets run a single turn.
+- [ ] Generalize hooks and resume support for custom CLIs and migrate built-in definitions.
+- [x] 10. Split view shows a second task’s chat beside the current task.
+- [ ] Support arbitrary layouts for terminals, diffs and info panels.
+- [x] 11. Worktree cleanup lists managed trees, checks for active tasks and unique commits, and confirms destructive removal. Branches are kept.
+- [x] 12. Several accounts per provider with manual selection per task and separate usage limits.
+- [ ] Optional automatic account switching at a plan limit.
 
 ## Phase 5: Orpheus Reach — Accounts and remote
 
@@ -70,7 +74,8 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 - [ ] Sync across machines (L). Start with settings and bots; memories and history later.
 - [ ] Mobile app to follow and answer agents (L). Builds on the daemon.
 - [ ] macOS, then Windows (L).
-- [ ] Run on an SSH host or a remote server (L).
+- [x] Pair a remote daemon over SSH or a forwarded port and open an existing task’s chat, terminal or editor.
+- [ ] Create and manage the full task lifecycle on a remote host.
 - [ ] Talk to bots from outside the app: Telegram first, then Slack (M/L).
 - [ ] A browser in each worktree, so the agent can see what it is building (L). Needs split panes.
 
@@ -78,7 +83,7 @@ Sign-in and sync need a server, with hosting costs and responsibility for user d
 
 ## Phase 6: Work from anywhere, less friction
 
-- [x] 1. Claude Code sessions opened outside Orpheus: listed, read and continued here (M).
+- [x] 1. List, read and continue external Claude Code sessions. External Codex and Antigravity sessions stay read-only until ownership can be verified.
 - [ ] 2. A "Your turn" queue to answer what is waiting, one after another.
 - [x] 3. Leaner navigation and board.
 - [x] 4. Chat for OpenCode and Antigravity, with plan approval.
