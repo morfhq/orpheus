@@ -8,6 +8,7 @@ import { AgentPanel, Changes } from "../components/AgentPanel";
 import { CheckBar } from "../components/CheckBar";
 import { EditorView } from "../components/EditorView";
 import { OpenInEditor } from "../components/OpenInEditor";
+import { TerminalDrawer } from "../components/TerminalDrawer";
 import { MergeDialog } from "../components/MergeDialog";
 import { PullRequestDialog } from "../components/PullRequestDialog";
 import { AgentQuestion } from "../components/QuestionActions";
@@ -101,6 +102,10 @@ export function AgentView({ id, initialTab, quiet }: {
     if(searchTarget?.agentId === id){setForced(true);setEditing(false);}
   },[searchTarget,id]);
   const [editorOpened, setEditorOpened] = useState(false);
+  const [shellDrawer, setShellDrawer] = useState(false);
+  const drawerCount = useApp((s) =>
+    agent ? s.terminals.filter((term) => term.project === agent.cwd || term.project === agent.project).length : 0,
+  );
   const editorTarget = useApp((s) => s.editorTarget);
   const showEditor = (next: boolean) => {
     setEditing(next);
@@ -279,6 +284,18 @@ export function AgentView({ id, initialTab, quiet }: {
           <ConfirmDialog title={t.agent.endTitle} hint={t.agent.endHint} action={t.agent.end} onClose={() => setEnding(false)} onConfirm={() => (setEnding(false), api.kill(id).catch((e) => fail(e)))} />
         )}
         <OpenInEditor agent={id} narrow={tight} />
+        <button
+          type="button"
+          className={`btn sm ${shellDrawer ? "pressed" : ""}`}
+          aria-label="Toggle shell drawer"
+          aria-pressed={shellDrawer}
+          title="Open multi-tab shell drawer"
+          onClick={() => setShellDrawer((v) => !v)}
+        >
+          <SquareTerminal size={14} />
+          {!tight && <span>Shell</span>}
+          {drawerCount > 0 && <span className="kbd">{drawerCount}</span>}
+        </button>
         <button className={`btn sm ${shown ? "pressed" : ""}`} aria-label={t.agent.sidebar} aria-pressed={shown} title={t.agent.toggleSidebar(shown, combo)} onClick={() => show(!shown)}>
           <PanelRight size={15} />
           {!shown && <Changes agent={agent} />}
@@ -320,6 +337,7 @@ export function AgentView({ id, initialTab, quiet }: {
             />
           )}
           {editorOpened && <EditorView agent={agent} active={editing} />}
+          {shellDrawer && <TerminalDrawer agent={agent} onClose={() => setShellDrawer(false)} />}
         </div>
         {shown && (
           <AgentPanel

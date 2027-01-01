@@ -28,11 +28,14 @@ describe("project terminals", () => {
     expect(state().toasts[0]).toMatchObject({ error: true, detail: "no folder" });
   });
 
-  it("goes to the board only when the one on screen closes", () => {
+  it("switches to the next open terminal when the active one closes, and goes to the board on the last", () => {
     useApp.setState({ terminals: [one, two], view: { name: "terminal", id: "1" } });
     state().apply({ type: "terminal_closed", id: "2" });
     expect(state().view).toEqual({ name: "terminal", id: "1" });
+    useApp.setState({ terminals: [one, two], view: { name: "terminal", id: "1" } });
     state().apply({ type: "terminal_closed", id: "1" });
+    expect(state().view).toEqual({ name: "terminal", id: "2" });
+    state().apply({ type: "terminal_closed", id: "2" });
     expect(state().terminals).toEqual([]);
     expect(state().view).toEqual({ name: "board" });
   });

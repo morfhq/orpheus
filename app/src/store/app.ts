@@ -76,8 +76,8 @@ interface AppState extends Data {
   apply: (event: HubEvent) => void;
   open: (view: View) => void;
   jumpOldest: () => void;
-  /** Starts a shell at the project's root and shows it. */
-  openTerminal: (project: string) => Promise<void>;
+  /** Starts a shell at the project's root and shows it (or keeps the current view when `navigate` is false). */
+  openTerminal: (project: string, navigate?: boolean) => Promise<ProjectTerminal | undefined>;
   closeTerminal: (id: string) => Promise<void>;
   refresh: () => Promise<void>;
   reloadBots: () => Promise<void>;
@@ -125,9 +125,11 @@ const DEFAULT_SETTINGS: Settings = {
   reach: { enabled: false, device_name: "local-machine", port: 4180, token_hash: null, hosts: [] },
 };
 
-/** The screen of a terminal that is gone gives way to the board. */
+/** The screen of a terminal that is gone switches to another open terminal or the board. */
 const standing = (view: View, terminals: ProjectTerminal[]): View =>
-  view.name === "terminal" && !terminals.some((t) => t.id === view.id) ? { name: "board" } : view;
+  view.name === "terminal" && !terminals.some((t) => t.id === view.id)
+    ? terminals[0] ? { name: "terminal", id: terminals[0].id } : { name: "board" }
+    : view;
 
 let nextToast = 1;
 const asking = new Map<string, symbol>();
@@ -224,15 +226,19 @@ export const useApp = create<AppState>((set, get) => ({
     if (get().view.name === "queue") goNext();
     else get().open({ name: "queue" });
   },
-  openTerminal: (project) =>
+  openTerminal: (project, navigate = true) =>
     api
       .openTerminal(project)
       .then((terminal) => {
         // The answer may come before the event.
         get().apply({ type: "terminal_opened", terminal });
-        get().open({ name: "terminal", id: terminal.id });
+        if (navigate) get().open({ name: "terminal", id: terminal.id });
+        return terminal;
       })
-      .catch((e) => get().fail(e, t().terminal.openFailed)),
+      .catch((e) => {
+        get().fail(e, t().terminal.openFailed);
+        return undefined;
+      }),
   closeTerminal: (id) => api.closeTerminal(id).catch((e) => get().fail(e, t().terminal.closeFailed)),
   refresh: async () => {
     const [agents, messages, projects, bots, settings, usage, terminals, sessions, customAgents] = await Promise.all([

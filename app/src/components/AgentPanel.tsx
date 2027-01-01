@@ -1,5 +1,5 @@
-import { Maximize2, Minimize2 } from "lucide-react";
-import { type RefObject, useState } from "react";
+import { Maximize2, Minimize2, Plus, SquareTerminal, X } from "lucide-react";
+import { type RefObject, useRef, useState } from "react";
 import type { Agent } from "../lib/ipc";
 import { api } from "../lib/ipc";
 import { useT } from "../i18n/useT";
@@ -12,8 +12,8 @@ import { InfoView } from "./InfoView";
 import { PreviewPane } from "./PreviewPane";
 import { PrView } from "./PrView";
 import { AgentIcon } from "./AgentIcon";
+import { Terminal } from "./Terminal";
 import { ChatView } from "../views/ChatView";
-import { useRef } from "react";
 import { hasChat } from "../store/chat";
 
 export const Changes = ({ agent }: { agent: Agent }) =>
@@ -117,16 +117,97 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
 export function SplitAgentPane({ currentId }: { currentId: string }) {
   const t = useT();
   const all = useApp((s) => s.agents);
+  const current = all[currentId];
   const agents = Object.values(all).filter((a) => a.id !== currentId && hasChat(a.kind));
+  const allTerminals = useApp((s) => s.terminals);
+  const terminals = current
+    ? allTerminals.filter((term) => term.project === current.cwd || term.project === current.project)
+    : allTerminals;
+  const { openTerminal, closeTerminal, apply } = useApp.getState();
   const selectedId = useApp(s => s.sideThread);
   const setSelectedId = (sideThread: string) => useApp.setState({sideThread});
+  const [splitKind, setSplitKind] = useState<"task" | "terminal">("task");
+  const [termTab, setTermTab] = useState<string>("");
   const target = agents.find((a) => a.id === selectedId) ?? agents[0];
+  const activeTerm = terminals.find((term) => term.id === termTab) ?? terminals[0];
   const field = useRef<HTMLTextAreaElement>(null);
+  const termHandle = useRef<import("@xterm/xterm").Terminal>(null);
+
+  const openShellSplit = async () => {
+    setSplitKind("terminal");
+    if (terminals.length === 0 && current) {
+      const created = await openTerminal(current.cwd || current.project, false);
+      if (created) setTermTab(created.id);
+    }
+  };
+
+  if (splitKind === "terminal") {
+    return (
+      <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <div className="row" style={{ padding: "8px 12px", gap: 8, borderBottom: "1px solid var(--line)" }}>
+          <div className="switch" role="group" aria-label="Split pane mode">
+            <button type="button" aria-pressed={false} onClick={() => setSplitKind("task")}>Task</button>
+            <button type="button" aria-pressed={true} onClick={() => setSplitKind("terminal")}>Terminal</button>
+          </div>
+          <button
+            type="button"
+            className="btn sm u-push"
+            onClick={() => {
+              if (!current) return;
+              void openTerminal(current.cwd || current.project, false).then((created) => {
+                if (created) setTermTab(created.id);
+              });
+            }}
+          >
+            <Plus size={12} />
+            New tab
+          </button>
+        </div>
+        <div className="row" role="tablist" aria-label="Split terminals" style={{ padding: "4px 10px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
+          {terminals.map((item) => {
+            const on = item.id === activeTerm?.id;
+            return (
+              <div key={item.id} className="row" style={{ gap: 4, padding: "2px 6px", borderRadius: 6, border: `1px solid ${on ? "var(--line2)" : "var(--line)"}`, background: on ? "var(--s2)" : "transparent", flex: "none" }}>
+                <button type="button" role="tab" aria-selected={on} className="btn sm ghost" style={{ height: 20, padding: "0 4px", fontSize: 12 }} onClick={() => setTermTab(item.id)}>
+                  <SquareTerminal size={12} />
+                  <span>{item.name}</span>
+                </button>
+                <button type="button" className="btn sm ghost" aria-label={`Close ${item.name}`} style={{ height: 18, width: 18, padding: 0, justifyContent: "center" }} onClick={() => void closeTerminal(item.id)}>
+                  <X size={11} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+          {activeTerm ? (
+            <Terminal
+              key={activeTerm.id}
+              id={activeTerm.id}
+              handle={termHandle}
+              agentKeys={false}
+              hidden={false}
+              drops={false}
+              onGone={() => apply({ type: "terminal_closed", id: activeTerm.id })}
+            />
+          ) : (
+            <p className="meta" style={{ padding: 12 }}>No terminal open yet.</p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (agents.length === 0) {
     return (
       <div className="empty" style={{ margin: 16 }}>
         <span>{t.execution.splitEmpty}</span>
+        {current && (
+          <button type="button" className="btn sm" onClick={() => void openShellSplit()}>
+            <SquareTerminal size={13} />
+            Open terminal split
+          </button>
+        )}
       </div>
     );
   }
@@ -134,7 +215,10 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <div className="row" style={{ padding: "8px 12px", gap: 8, borderBottom: "1px solid var(--line)" }}>
-        <span className="meta">{t.execution.splitTask}</span>
+        <div className="switch" role="group" aria-label="Split pane mode">
+          <button type="button" aria-pressed={true} onClick={() => setSplitKind("task")}>Task</button>
+          <button type="button" aria-pressed={false} onClick={() => void openShellSplit()}>Terminal</button>
+        </div>
         <select
           aria-label={t.execution.chooseTask}
           className="field"
