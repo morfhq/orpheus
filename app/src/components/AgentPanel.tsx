@@ -14,6 +14,7 @@ import { PrView } from "./PrView";
 import { AgentIcon } from "./AgentIcon";
 import { ChatView } from "../views/ChatView";
 import { useRef } from "react";
+import { hasChat } from "../store/chat";
 
 export const Changes = ({ agent }: { agent: Agent }) =>
   agent.added > 0 || agent.removed > 0 ? (
@@ -113,10 +114,11 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
   );
 }
 
-function SplitAgentPane({ currentId }: { currentId: string }) {
-  const agents = useApp((s) => Object.values(s.agents).filter((a) => a.id !== currentId));
+export function SplitAgentPane({ currentId }: { currentId: string }) {
+  const all = useApp((s) => s.agents);
+  const agents = Object.values(all).filter((a) => a.id !== currentId && hasChat(a.kind));
   const [selectedId, setSelectedId] = useState<string>(() => agents[0]?.id ?? "");
-  const target = useApp((s) => s.agents[selectedId]) ?? agents[0];
+  const target = agents.find((a) => a.id === selectedId) ?? agents[0];
   const field = useRef<HTMLTextAreaElement>(null);
 
   if (agents.length === 0) {
