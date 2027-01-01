@@ -1,6 +1,6 @@
 import { exportPreferences, restorePreferences } from "../store/backup";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, Laptop, LogIn, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, Upload, UserRound, Wrench, X } from "lucide-react";
+import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, Laptop, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, Upload, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { EditorIcon } from "../components/EditorIcon";
@@ -8,13 +8,12 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ProvidersSettings } from "../components/ProvidersSettings";
 import { UnifiedPicker } from "../components/UnifiedPicker";
-import { type AccountProfile, type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ReachHost, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
+import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ReachHost, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { defaultEditorPrefs } from "../store/settingsUtils";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { useProjectName } from "../lib/useProjectName";
-import { KINDS } from "../store/board";
 import { effortsFor } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
 import { Switch } from "../components/ui";
@@ -356,7 +355,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
     case "templates":
       return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":
-      return <AccountsPage settings={settings} save={save} hit={hit} />;
+      return <ProvidersSettings settings={settings} save={save} hit="accounts" />;
     case "reach":
       return <ReachPage settings={settings} save={save} hit={hit} />;
     case "saving":
@@ -1211,114 +1210,6 @@ function BackupSettings({ settings }: { settings: Settings }) {
         </Item>
       </Card>
     </Group>
-  );
-}
-
-function AccountsPage({ settings, save, hit }: { settings: Settings; save: Save; hit: string | null }) {
-  const t = useT();
-  const s = t.settings;
-  const accounts = settings.accounts ?? [];
-  const [provider, setProvider] = useState<Exclude<AgentKind, "shell">>("claude");
-  const [label, setLabel] = useState("");
-  const [dir, setDir] = useState("");
-
-  const signIn = (tool: string, configDir?: string) => {
-    api
-      .authLogin(tool, configDir)
-      .then((terminal) => {
-        const app = useApp.getState();
-        app.apply({ type: "terminal_opened", terminal });
-        app.open({ name: "terminal", id: terminal.id });
-      })
-      .catch((e) => useApp.getState().fail(e));
-  };
-
-  const addProfile = () => {
-    if (!label.trim() || !dir.trim()) return;
-    const next: AccountProfile = {
-      id: `${provider}-${Date.now()}`,
-      provider,
-      label: label.trim(),
-      config_dir: dir.trim(),
-    };
-    void save({ accounts: [...accounts, next] });
-    setLabel("");
-    setDir("");
-  };
-
-  const removeProfile = (id: string) => {
-    void save({ accounts: accounts.filter((a) => a.id !== id) });
-  };
-
-  return (
-    <>
-      <Group title="CLI Authentication">
-        <Card>
-          <div data-setting="accounts" data-hit={hit === "accounts" ? "" : undefined}>
-          {(["claude", "codex", "antigravity", "opencode"] as const).map((kind) => (
-            <Item key={kind} title={KINDS.find(([k]) => k === kind)?.[1] ?? kind} desc={s.cliLogin} stack={false}>
-              <button type="button" className="btn sm" onClick={() => signIn(kind)}>
-                <LogIn size={13} />
-                Sign in
-              </button>
-            </Item>
-          ))}
-          </div>
-        </Card>
-      </Group>
-
-      <Group title="Account profiles">
-        <Card>
-          {accounts.map((a) => (
-            <div key={a.id} className="setitem">
-              <div className="row" style={{ gap: 10 }}>
-                <AgentIcon kind={a.provider} size={16} />
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontWeight: 500 }}>{a.label}</div>
-                  <div className="meta ell">{a.config_dir}</div>
-                </div>
-                <button type="button" className="btn sm" onClick={() => signIn(a.provider, a.config_dir)}>
-                  <LogIn size={13} />
-                  Sign in
-                </button>
-                <button type="button" className="btn sm ghost" aria-label={t.common.delete} onClick={() => removeProfile(a.id)}>
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </div>
-          ))}
-          <div className="setitem">
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <span className="meta">Add isolated account directory (selected per task in New task)</span>
-              <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-                <select className="field" value={provider} onChange={(e) => setProvider(e.target.value as Exclude<AgentKind, "shell">)}>
-                  <option value="claude">Claude Code</option>
-                  <option value="codex">Codex</option>
-                  <option value="antigravity">Antigravity</option>
-                  <option value="opencode">OpenCode</option>
-                </select>
-                <input className="field" style={{ flex: 1, minWidth: 140 }} placeholder="Profile label (e.g. Work)" value={label} onChange={(e) => setLabel(e.target.value)} />
-                <input className="field mono" style={{ flex: 1.5, minWidth: 180 }} placeholder="Config folder path" value={dir} onChange={(e) => setDir(e.target.value)} />
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={async () => {
-                    const picked = await pickFolder({ directory: true });
-                    if (picked) setDir(picked);
-                  }}
-                >
-                  Browse
-                </button>
-                <button type="button" className="btn sm white" disabled={!label.trim() || !dir.trim()} onClick={addProfile}>
-                  <Plus size={13} />
-                  Add
-                </button>
-              </div>
-            </div>
-          </div>
-        </Card>
-      </Group>
-    </>
   );
 }
 

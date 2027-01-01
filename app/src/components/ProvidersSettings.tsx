@@ -99,7 +99,8 @@ export function ProvidersSettings({
   // Auto-select matching provider when jumped to via Settings search (`claude-model`, etc.).
   useEffect(() => {
     if (!hit) return;
-    if (hit.startsWith("claude")) setSelected("claude");
+    if (hit === "accounts") setSelected(settings.accounts?.[0] ? `account:${settings.accounts[0].id}` : "codex");
+    else if (hit.startsWith("claude")) setSelected("claude");
     else if (hit.startsWith("codex")) setSelected("codex");
     else if (hit.startsWith("opencode")) setSelected("opencode");
     else if (hit.startsWith("antigravity")) setSelected("antigravity");
@@ -610,6 +611,7 @@ export function ProvidersSettings({
             </div>
           ) : active ? (
             <BuiltinProviderDetail
+              key={active.uid}
               entry={active}
               settings={settings}
               save={save}
@@ -662,19 +664,12 @@ function BuiltinProviderDetail({
   const efforts = defaults.effort && !levels.includes(defaults.effort) ? [...levels, defaults.effort] : levels;
 
   const [cmdDraft, setCmdDraft] = useState(cfg.command ?? "");
-  const [dirDraft, setDirDraft] = useState(cfg.config_dir ?? (entry.kind === "account" ? entry.profile.config_dir : ""));
+  const [dirDraft, setDirDraft] = useState(entry.kind === "account" ? entry.profile.config_dir : cfg.config_dir ?? "");
   const [argsDraft, setArgsDraft] = useState(cfg.args.join(" "));
   const [nameDraft, setNameDraft] = useState(cfg.display_name ?? "");
   const [envKey, setEnvKey] = useState("");
   const [envVal, setEnvVal] = useState("");
   const [addingEnv, setAddingEnv] = useState(false);
-
-  useEffect(() => {
-    setCmdDraft(cfg.command ?? "");
-    setDirDraft(cfg.config_dir ?? (entry.kind === "account" ? entry.profile.config_dir : ""));
-    setArgsDraft(cfg.args.join(" "));
-    setNameDraft(cfg.display_name ?? "");
-  }, [cfgKey, cfg.command, cfg.config_dir, cfg.args, cfg.display_name, entry]);
 
   const signIn = () => {
     const dir = entry.kind === "account" ? entry.profile.config_dir : cfg.config_dir ?? undefined;
@@ -828,7 +823,12 @@ function BuiltinProviderDetail({
             placeholder={defaultDir}
             value={dirDraft}
             onChange={(e) => setDirDraft(e.target.value)}
-            onBlur={() => onUpdateProvider(cfgKey, { config_dir: dirDraft.trim() || null })}
+            onBlur={() => {
+              const dir = dirDraft.trim();
+              if (entry.kind !== "account") return onUpdateProvider(cfgKey, { config_dir: dir || null });
+              if (!dir) return setDirDraft(entry.profile.config_dir);
+              void save({ accounts: settings.accounts?.map((a) => a.id === cfgKey ? { ...a, config_dir: dir } : a) });
+            }}
           />
         </div>
         <div className="prov-row">
@@ -839,7 +839,7 @@ function BuiltinProviderDetail({
           <input
             className="field mono"
             style={{ width: 220 }}
-            placeholder="--full-auto"
+            placeholder="--verbose"
             value={argsDraft}
             onChange={(e) => setArgsDraft(e.target.value)}
             onBlur={() => onUpdateProvider(cfgKey, { args: parseArgsLine(argsDraft) })}
