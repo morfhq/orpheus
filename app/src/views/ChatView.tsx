@@ -1,6 +1,7 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FileLinks } from "../components/FileLinks";
 import { Markdown } from "../components/Markdown";
 import { ModeSelector, type PermissionMode } from "../components/ModeSelector";
 import { AgentQuestion } from "../components/QuestionActions";
@@ -143,7 +144,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               </div>
             )
           )}
-          <Items items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={working || agent.state === "needs_you"} onDiff={onDiff} onOpen={(sub, description) => setOpen({ sub, description })} />
+          <Items agentId={id} items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={working || agent.state === "needs_you"} onDiff={onDiff} onOpen={(sub, description) => setOpen({ sub, description })} />
           {(working || starting) && (
             <div className="row" role="status">
               <span className="dot working" />
@@ -314,7 +315,8 @@ export function Scroll({ follow, children }: { follow: unknown[]; children: Reac
 
 type OpenSubagent = (sub: ChatSubagent, description: string) => void;
 
-export function Items({ items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
+export function Items({ agentId, items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
+  agentId?: string;
   items: Item[];
   subagents: ChatSubagent[];
   cwd: string;
@@ -346,11 +348,11 @@ export function Items({ items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
       {groups.map((group) => {
         const [first] = group;
         if (first.type === "user") return <div key={first.id} className="said">{first.text}</div>;
-        if (first.type === "agent") return <Markdown key={first.id} text={first.text} />;
+        if (first.type === "agent") return <div key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} /></div>;
         return (
           <div key={first.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {group.map((item) => {
-              if (item.type === "tool") return <Tool key={item.id} item={item} cwd={cwd} live={live} onDiff={onDiff} noDiff={noDiff} />;
+              if (item.type === "tool") return <Tool agentId={agentId} key={item.id} item={item} cwd={cwd} live={live} onDiff={onDiff} noDiff={noDiff} />;
               if (item.type !== "subagent") return null;
               const sub = subagents.find((s) => s.id === item.id);
               const done = sub?.finished || !!item.result;
@@ -372,7 +374,7 @@ export function Items({ items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
 }
 
 const Tool = memo(
-  function Tool({ item, cwd, live, onDiff, noDiff }: { item: Extract<Item, { type: "tool" }>; cwd: string; live: boolean; onDiff: () => void; noDiff?: boolean }) {
+  function Tool({ agentId, item, cwd, live, onDiff, noDiff }: { agentId?: string; item: Extract<Item, { type: "tool" }>; cwd: string; live: boolean; onDiff: () => void; noDiff?: boolean }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const result = item.result;
@@ -403,12 +405,13 @@ const Tool = memo(
             <button className="mdlink" style={{ flex: "none", fontSize: 12 }} onClick={onDiff}>{t.chat.viewDiff}</button>
           )}
         </div>
+        <FileLinks agentId={agentId} cwd={cwd} text={open ? result?.output ?? "" : ""} file={item.file ?? undefined} />
         {open && result && <pre className="cmd toolout">{result.output}</pre>}
       </div>
     );
   },
   // `onDiff` is made anew each render and always does the same.
-  (a, b) => a.item === b.item && a.cwd === b.cwd && a.live === b.live,
+  (a, b) => a.agentId === b.agentId && a.item === b.item && a.cwd === b.cwd && a.live === b.live,
 );
 
 export function Subagent({ sessionKey, read, who, cwd, sub, description, covered, onBack }: { sessionKey: string; read: Fetch; who: string; cwd: string; sub: ChatSubagent; description: string; covered: boolean; onBack: () => void }) {

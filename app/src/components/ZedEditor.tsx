@@ -251,7 +251,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   useEffect(() => {
     let cancelled = false;
     void loadTree().then((loaded) => {
-      if (cancelled || store.getState().activePath || loaded.length === 0) return;
+      if (cancelled || useApp.getState().editorTarget?.agentId === agent.id || store.getState().activePath || loaded.length === 0) return;
       const changed = loaded.find((f) => f.status === "M" || f.status === "A" || f.status === "?");
       const readme = loaded.find((f) => /^readme\.md$/i.test(f.path));
       const initial = changed ?? readme;
@@ -324,14 +324,16 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   // Jump to file:line requested from Diff/Chat links.
   useEffect(() => {
     if (!editorTarget || editorTarget.agentId !== agent.id) return;
+    if (!active) return;
     const { path, line, col } = editorTarget;
+    if (activePath !== path) {
+      void openFile(path);
+      return;
+    }
+    if (activeTab?.loading || !activeTab) return;
+    if (line && !activeTab.error && !activeTab.binary) editorRef.current?.goTo(line, col ?? 1);
     clearEditorTarget();
-    void openFile(path).then(() => {
-      if (line) {
-        setTimeout(() => editorRef.current?.goTo(line, col ?? 1), 80);
-      }
-    });
-  }, [editorTarget, agent.id, clearEditorTarget, openFile]);
+  }, [editorTarget, active, activePath, activeTab, agent.id, clearEditorTarget, openFile]);
 
   const submitNewFile = async () => {
     const clean = newFileName.trim().replace(/^\/+/, "");

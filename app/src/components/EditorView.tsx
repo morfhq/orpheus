@@ -23,6 +23,10 @@ const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
  */
 export function EditorView({ agent, active }: { agent: Agent; active: boolean }) {
   const [backend, setBackend] = useState<"zed" | "code-server">("zed");
+  const target = useApp((s) => s.editorTarget);
+  useEffect(() => {
+    if (target?.agentId === agent.id) setBackend("zed");
+  }, [target, agent.id]);
   const [hasCodeServer, setHasCodeServer] = useState(false);
 
   useEffect(() => {

@@ -91,3 +91,19 @@ it("does not save a failed read", async () => {
   await save();
   expect(api.editorWrite).not.toHaveBeenCalled();
 });
+
+import { fileLinks } from "./FileLinks";
+import { useApp } from "../store/app";
+
+it("keeps the explicit target when the modified-file list arrives later", async () => {
+  let finish!: () => void;
+  vi.mocked(api.editorTree).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve(tree);
+  }));
+  useApp.getState().openInBuiltInEditor(agent.id, "target.ts");
+  await mount();
+  await act(async () => finish());
+  expect(api.editorRead).toHaveBeenCalledExactlyOnceWith(agent.id, "target.ts");
+  expect(fileLinks("/repo", "see /repo/src/test.ts:12:8 or ../other.ts:5", "/repo/tool.py"))
+    .toEqual([["tool.py", { path: "tool.py" }], ["src/test.ts:12:8", { path: "src/test.ts", line: 12, col: 8 }]]);
+});
