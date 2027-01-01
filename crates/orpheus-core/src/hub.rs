@@ -332,6 +332,7 @@ pub struct Hub {
     /// Shells opened on a project, apart from the agents.
     terminals: Mutex<BTreeMap<String, OpenTerminal>>,
     preview: Mutex<preview::PreviewRuntime>,
+    browsers: crate::browser::Browsers,
     store: Mutex<Store>,
     settings: Mutex<Settings>,
     /// Plan limits, as the providers last reported them.
@@ -396,6 +397,7 @@ impl Hub {
 
         let settings = Settings::load(&config.data_dir);
         let config_home = config.claude_home.clone();
+        let browsers = crate::browser::Browsers::new(&config.data_dir);
         let hub = Arc::new(Hub {
             settings: Mutex::new(settings),
             limits: Mutex::new(Limits::load(&config.data_dir)),
@@ -406,6 +408,7 @@ impl Hub {
             inner: Mutex::new(inner),
             terminals: Mutex::default(),
             preview: Mutex::default(),
+            browsers,
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
@@ -454,6 +457,7 @@ impl Hub {
                 tick = tick.wrapping_add(1);
                 hub.quiet_shells();
                 hub.flush_outbox();
+                hub.browsers.reap();
                 if tick.is_multiple_of(5) {
                     hub.refresh_diffs();
                     hub.refresh_sessions();
@@ -2094,6 +2098,7 @@ impl Hub {
             stop();
         }
         self.stop_check(id);
+        self.browsers.close(id);
         // Nothing sends it once the card is gone.
         self.release_report(id);
         self.update(id, |a| {
@@ -2197,6 +2202,7 @@ impl Hub {
         self.closing.store(true, Ordering::Relaxed);
         self.stop_all_checks();
         self.end_terminals();
+        self.browsers.quit();
         {
             let mut inner = self.inner.lock().unwrap();
             for session in inner.streams.values() {

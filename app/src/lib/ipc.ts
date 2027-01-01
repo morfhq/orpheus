@@ -590,6 +590,25 @@ export interface PreviewCommand {
   url?: string | null;
 }
 
+export type BrowserInput =
+  | { type: "mouse"; action: "mousePressed" | "mouseReleased" | "mouseMoved"; x: number; y: number; button: string; buttons: number; clicks: number; modifiers: number }
+  | { type: "wheel"; x: number; y: number; dx: number; dy: number }
+  | { type: "key"; down: boolean; key: string; code: string; key_code: number; text?: string; modifiers: number }
+  | { type: "text"; text: string };
+
+export interface BrowserFrame {
+  seq: number;
+  /** JPEG in base64; absent when only the rest changed. */
+  image: string | null;
+  width: number;
+  height: number;
+  url: string;
+  title: string;
+  loading: boolean;
+  recording: boolean;
+  closed: boolean;
+}
+
 export interface PreviewState {
   target_url: string | null;
   proxy_url: string | null;
@@ -1009,6 +1028,18 @@ export const api = {
     rpc<void>("delete_skill", { id, project: project ?? null }),
   toggleSkill: (id: string, scope: string, enabled: boolean) =>
     rpc<void>("toggle_skill", { id, scope, enabled }),
+  browserProfiles: () => rpc<{ profiles: string[]; missing: boolean }>("browser_profiles"),
+  browserOpen: (id: string, url: string, profile: string, width: number, height: number) => rpc<void>("browser_open", { id, url, profile, width, height }),
+  browserFrame: (id: string, after: number) => rpc<BrowserFrame>("browser_frame", { id, after }),
+  browserInput: (id: string, events: BrowserInput[]) => rpc<void>("browser_input", { id, events }),
+  browserSelection: (id: string) => rpc<string>("browser_selection", { id }),
+  browserAct: (id: string, action: "back" | "forward" | "reload" | "stop") => rpc<void>("browser_act", { id, action }),
+  browserResize: (id: string, width: number, height: number) => rpc<void>("browser_resize", { id, width, height }),
+  browserPick: (id: string, x: number, y: number) => rpc<PreviewElement>("browser_pick", { id, x, y }),
+  browserScreenshot: (id: string) => rpc<string>("browser_screenshot", { id }),
+  browserRecord: (id: string, on: boolean) => rpc<string | null>("browser_record", { id, on }),
+  browserWindow: (profile: string, url: string) => rpc<void>("browser_window", { profile, url }),
+  browserForget: (profile: string) => rpc<void>("browser_forget", { profile }),
   previewStart: (url: string) => rpc<PreviewState>("preview_start", { url }),
   previewState: () => rpc<PreviewState>("preview_state"),
   previewReport: (selected?: PreviewElement | null, snapshot?: PreviewSnapshot | null) =>

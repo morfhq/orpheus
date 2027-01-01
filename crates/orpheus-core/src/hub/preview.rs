@@ -30,6 +30,17 @@ impl Hub {
         Ok(preview.state.clone())
     }
 
+    /// The browser for any site, and its saved logins. Only the interface reaches
+    /// it: agents are left with the preview of local pages.
+    pub fn browsers(&self) -> &crate::browser::Browsers {
+        &self.browsers
+    }
+
+    pub fn browser_screenshot(&self, id: &str) -> Result<PathBuf> {
+        self.browsers
+            .screenshot(id, &self.config.data_dir.join("attachments"))
+    }
+
     pub fn preview_state(&self) -> PreviewState {
         self.preview.lock().unwrap().state.clone()
     }

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type PreviewElement, type PreviewSnapshot } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { isLocal } from "../store/browser";
 
 type Viewport = "desktop" | "tablet" | "mobile";
 const PORTS = [3000, 5173, 1420, 8080];
@@ -39,11 +40,11 @@ export function formatElementForAgent(el: PreviewElement, pageUrl: string, conso
  * with reverse-proxy bridge for element picking, DOM snapshots, screenshots,
  * and agent interaction.
  */
-export function PreviewPane({ agentId }: { agentId?: string }) {
+export function PreviewPane({ agentId, first = "http://127.0.0.1:5173", onWeb }: { agentId?: string; first?: string; onWeb?: (url: string) => void }) {
   const copy = useT().preview;
   const { fail, toast, editChat } = useApp.getState();
-  const [input, setInput] = useState("http://127.0.0.1:5173");
-  const [url, setUrl] = useState("http://127.0.0.1:5173");
+  const [input, setInput] = useState(first);
+  const [url, setUrl] = useState(first);
   const [iframeSrc, setIframeSrc] = useState("");
   const [ready, setReady] = useState(false);
   const [viewport, setViewport] = useState<Viewport>("desktop");
@@ -83,7 +84,9 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
       new URL(frame.src).origin);
   };
 
-  const navigate = (raw: string) => {
+  const navigate = (raw: string, byUser = true) => {
+    // An agent only moves between the pages of this machine.
+    if (byUser && onWeb && raw.trim() && !isLocal(raw)) return onWeb(raw.trim());
     const valid = sanitizeLocalUrl(raw);
     if (!valid) {
       setError(copy.invalid);
@@ -118,13 +121,13 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
   };
 
   useEffect(() => {
-    navigate("http://127.0.0.1:5173");
+    navigate(first);
     let active = true;
     const timer = setInterval(() => {
       api.previewPollCommands().then((cmds) => {
         if (!active) return;
         for (const cmd of cmds) {
-          if (cmd.kind === "navigate" && cmd.url) navigate(cmd.url);
+          if (cmd.kind === "navigate" && cmd.url) navigate(cmd.url, false);
           else postToFrame({ kind: cmd.kind, selector: cmd.selector, value: cmd.value });
         }
       }).catch(() => {});

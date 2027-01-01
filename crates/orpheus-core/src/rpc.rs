@@ -349,6 +349,33 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             hub.toggle_skill(&id()?, &arg::<String>(p, "scope")?, arg(p, "enabled")?)?;
             reply(())
         }
+        "browser_profiles" => reply(hub.browsers().profiles()),
+        "browser_open" => reply(hub.browsers().open(
+            &id()?,
+            &arg::<String>(p, "url")?,
+            &arg::<String>(p, "profile")?,
+            (arg(p, "width")?, arg(p, "height")?),
+        )?),
+        "browser_frame" => reply(hub.browsers().frame(&id()?, arg(p, "after")?)?),
+        "browser_input" => reply(hub.browsers().input(&id()?, arg(p, "events")?)?),
+        "browser_selection" => reply(hub.browsers().selection(&id()?)?),
+        "browser_act" => reply(hub.browsers().act(&id()?, &arg::<String>(p, "action")?)?),
+        "browser_resize" => reply(
+            hub.browsers()
+                .resize(&id()?, (arg(p, "width")?, arg(p, "height")?))?,
+        ),
+        "browser_pick" => reply(hub.browsers().pick(&id()?, arg(p, "x")?, arg(p, "y")?)?),
+        "browser_screenshot" => reply(hub.browser_screenshot(&id()?)?),
+        "browser_record" => reply(hub.browsers().record(&id()?, arg(p, "on")?)?),
+        "browser_close" => {
+            hub.browsers().close(&id()?);
+            reply(())
+        }
+        "browser_window" => reply(
+            hub.browsers()
+                .window(&arg::<String>(p, "profile")?, &arg::<String>(p, "url")?)?,
+        ),
+        "browser_forget" => reply(hub.browsers().forget(&arg::<String>(p, "profile")?)?),
         "preview_start" => reply(hub.preview_start(&arg::<String>(p, "url")?)?),
         "preview_state" => reply(hub.preview_state()),
         "preview_report" => reply(hub.preview_report(

@@ -9,7 +9,7 @@ import { DEFAULT_PREFS, loadPrefs, type PanelTab, savePrefs, widthKey } from "..
 import { DiffView } from "./DiffView";
 import { Divider } from "./Divider";
 import { InfoView } from "./InfoView";
-import { PreviewPane } from "./PreviewPane";
+import { WebPane } from "./BrowserPane";
 import { PrView } from "./PrView";
 import { AgentIcon } from "./AgentIcon";
 import { Terminal } from "./Terminal";
@@ -103,7 +103,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
           // Loads again once a pull request has just been opened.
           <PrView key={prUrl} agent={agent} onOpen={onPropose} />
         ) : tab === "preview" ? (
-          <PreviewPane agentId={agent.id} />
+          <WebPane key={agent.id} agentId={agent.id} />
         ) : tab === "split" ? (
           <SplitAgentPane currentId={agent.id} />
         ) : (
