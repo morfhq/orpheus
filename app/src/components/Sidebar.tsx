@@ -19,6 +19,8 @@ import { UpdateButton } from "./UpdateButton";
 /** Picks a folder and registers it as a project. */
 import { showMenu } from "./ContextMenu";
 import { agentMenu, projectMenu } from "./menus";
+import { Dialog } from "./ui";
+import { loadMarks, organize, moveBefore, threadKey, type Mark } from "../store/threads";
 import { useProjectName } from "../lib/useProjectName";
 export async function addProject(): Promise<string | null> {
   const path = await pickFolder({ directory: true });
@@ -37,6 +39,15 @@ export async function addProject(): Promise<string | null> {
 
 export function Sidebar() {
   const t = useT();
+  const [marks, mark] = useState(loadMarks);
+  const [clock, tick] = useState(Date.now);
+  const [muted, reveal] = useState(false);
+  const [grouping, group] = useState("");
+  const [name, rename] = useState("");
+  const change = (id:string, patch:Mark) => mark(m=>({...m,[id]:{...m[id],...patch}}));
+  const saveGroup = () => {change(grouping,{group:name.trim()});group("");};
+  useEffect(()=>{try{localStorage.setItem(threadKey,JSON.stringify(marks));}catch{/* optional */}},[marks]);
+  useEffect(()=>{const timer=setInterval(()=>tick(Date.now()),15000); return ()=>clearInterval(timer);},[]);
   const pname = useProjectName();
   const agents = useApp(useShallow((s) => Object.values(s.agents)));
   const messages = useApp((s) => s.messages);
@@ -123,13 +134,23 @@ export function Sidebar() {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span className="grp">{t.sidebar.projects}</span>
+        {Object.values(marks).some(m=>(m.until??0)>clock) && <button className="btn sm ghost" onClick={()=>reveal(!muted)}>{muted?"Hide":"Show"} snoozed</button>}
+        {grouping && <Dialog label="Group thread" top={120} width={420} onClose={()=>group("")} onConfirm={saveGroup}>
+          <div style={{padding:18}}><h3>Group thread</h3>
+            <input autoFocus className="field" placeholder="Leave blank to ungroup" list="thread-groups" value={name} onChange={e=>rename(e.target.value)} maxLength={60}/>
+            <datalist id="thread-groups">{Array.from(new Set(Object.values(marks).map(m=>m.group).filter(Boolean))).map(g=><option key={g} value={g}/>)}</datalist>
+            <button className="btn" onClick={saveGroup}>Save</button>
+          </div>
+        </Dialog>}
         {projects.map((p) => {
           const sessions = sessionsOf(agents, p);
           const shells = terminalsOf(terminals, p);
           const filled = sessions.length > 0 || shells.length > 0;
           const expanded = filled && !collapsed[p];
-          const rows = nested(sessions);
+          const sorted = organize(sessions,marks,clock,muted,openAgent);
+          const rows = nested(sorted);
           const picked = new Set(pickSessions(rows.map((r) => r.agent), openAgent).map((a) => a.id));
+          for (const {agent,depth} of rows) if (!depth && marks[agent.id]?.pin) picked.add(agent.id);
           const hidden = rows.length - picked.size;
           const activeCount = sessions.filter((s) => s.state === "working" || s.state === "starting" || s.state === "needs_you").length;
           return (
@@ -176,11 +197,24 @@ export function Sidebar() {
                         title={`${title} · ${machine} · ${models.join(", ") || a.kind} · ${t.columns[column].title}`}
                         aria-current={on ? "page" : undefined}
                         onClick={() => open({ name: "agent", id: a.id })}
-                        onContextMenu={(e) => showMenu(e, agentMenu(a))}
+                        draggable={!depth}
+                        onDragStart={e=>e.dataTransfer.setData("application/x-orpheus-thread",a.id)}
+                        onDragOver={e=>{if (!depth && e.dataTransfer.types.includes("application/x-orpheus-thread")) e.preventDefault();}}
+                        onDrop={e=>{
+                          const from=e.dataTransfer.getData("application/x-orpheus-thread");
+                          if (from && !depth) { e.preventDefault(); mark(moveBefore(sorted,marks,from,a.id)); }
+                        }}
+                        onContextMenu={(e) => showMenu(e, [
+                          {label:marks[a.id]?.pin?"Unpin":"Pin",disabled:!!depth,run:()=>change(a.id,{pin:!marks[a.id]?.pin})},
+                          {label:"Group…",disabled:!!depth,run:()=>{group(a.id);rename(marks[a.id]?.group??"");}},
+                          (marks[a.id]?.until??0)>clock ? {label:"Wake up",run:()=>change(a.id,{until:0})} :
+                            {label:"Snooze for 1 hour",run:()=>change(a.id,{until:Date.now()+3600000})},
+                          {separator:true}, ...agentMenu(a)
+                        ])}
                       >
                         <div className="thread-top">
                           {a.bot ? <Avatar bot={a.bot} size={16} /> : a.custom_agent ? <Bot size={15} /> : <AgentIcon kind={a.kind} size={15} />}
-                          <span className="thread-name ell">{title}</span>
+                          <span className="thread-name ell">{marks[a.id]?.pin && "★ "}{(marks[a.id]?.until??0)>clock && "◷ "}{marks[a.id]?.group && marks[a.id].group+" / "}{title}</span>
                           <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         </div>
                         <div className="thread-meta">
