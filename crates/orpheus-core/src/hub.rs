@@ -2354,7 +2354,7 @@ impl Hub {
     }
 
     /// Free text from the user for an agent, as if typed in the terminal. An
-    /// exited Claude is resumed with it.
+    /// exited conversation is resumed with it.
     pub fn instruct(self: &Arc<Self>, id: &str, text: &str) -> Result<()> {
         // Compacting from the card or the chat asks the agent for no work.
         if text.trim() == COMPACT {
@@ -2371,12 +2371,8 @@ impl Hub {
             bail!("write the instruction");
         }
         let agent = self.agent(id)?;
-        if agent.state == AgentState::Exited
-            && matches!(
-                agent.kind,
-                AgentKind::Claude | AgentKind::OpenCode | AgentKind::Antigravity
-            )
-        {
+        if agent.state == AgentState::Exited {
+            anyhow::ensure!(agent.kind != AgentKind::Shell, "The terminal has exited");
             self.resume_with(id, &text)?;
             return Ok(());
         }
@@ -2402,10 +2398,14 @@ impl Hub {
         }
         let pty = self.pty(id)?;
         self.inner.lock().unwrap().compacting.remove(id);
+        paste_checked(&pty, text, agent.kind != AgentKind::Shell)?;
         if agent.kind != AgentKind::Shell {
-            self.update(id, |a| a.state = AgentState::Working);
+            self.update(id, |a| {
+                if is_free(a.state) || a.state == AgentState::Starting {
+                    a.state = AgentState::Working;
+                }
+            });
         }
-        paste(pty, text, agent.kind != AgentKind::Shell);
         Ok(())
     }
 
@@ -2780,20 +2780,20 @@ impl Hub {
     }
 }
 
-/// Pastes the text and presses Enter, without blocking the caller.
 fn paste(pty: Arc<Pty>, text: String, bracketed: bool) {
     std::thread::spawn(move || {
-        let data = if bracketed {
-            format!("\x1b[200~{text}\x1b[201~")
-        } else {
-            text
-        };
-        if pty.write(data.as_bytes()).is_ok() {
-            // The TUI needs to process the paste before the Enter.
-            std::thread::sleep(Duration::from_millis(300));
-            let _ = pty.write(b"\r");
+        if let Err(e) = paste_checked(&pty, text, bracketed) {
+            eprintln!("orpheus: delivering queued message: {e:#}");
         }
     });
+}
+
+/// Report both writes to the sender so a failed submission keeps its draft.
+fn paste_checked(pty: &Pty, text: String, bracketed: bool) -> Result<()> {
+    let data = if bracketed { format!("\x1b[200~{text}\x1b[201~") } else { text };
+    pty.write(data.as_bytes())?;
+    std::thread::sleep(Duration::from_millis(300));
+    pty.write(b"\r")
 }
 
 /// A request field left blank means "no choice".

@@ -2276,3 +2276,29 @@ fn cleanup_rechecks_ownership_live_users_and_detached_commits() {
     prune(true).unwrap();
     assert!(worktree::branches(&f.repo).unwrap().contains(&"saved".to_string()));
 }
+
+#[test]
+fn sending_to_exited_codex_relaunches_the_original_conversation() {
+    use orpheus_core::agent::AgentKind;
+    let f = fixture();
+    let fake = f.dir.path().join("codex-fake");
+    let log = f.dir.path().join("codex.log");
+    script(&fake, &format!("#!/bin/sh\necho \"$*\" >> '{}'\nexec cat\n", sh_path(&log)));
+    let mut settings = f.hub.settings();
+    settings.providers.entry("codex".into()).or_default().command = Some(fake.to_string_lossy().into_owned());
+    f.hub.save_settings(settings).unwrap();
+    let a = f.hub.create_agent(CreateAgent {
+        project: f.repo.to_string_lossy().into_owned(), kind: Some(AgentKind::Codex),
+        prompt: "first".into(), ..Default::default()
+    }).unwrap();
+    until(|| log.exists());
+    f.hub.handle_hook(&a.id, &HookEvent {session_id: Some("session-42".into()), ..event("SessionStart")});
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    f.hub.instruct(&a.id, "please continue").unwrap();
+    until(|| std::fs::read_to_string(&log).unwrap().lines().count() == 2);
+    let logged = std::fs::read_to_string(&log).unwrap();
+    let second = logged.lines().nth(1).unwrap();
+    assert!(second.contains("resume") && second.contains("session-42 please continue"), "{second}");
+    f.hub.shutdown();
+}
