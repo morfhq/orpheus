@@ -147,7 +147,10 @@ export function SettingsView() {
     api
       .saveSettings({ ...useApp.getState().settings, ...change })
       .then((saved) => apply({ type: "settings", settings: saved }))
-      .catch((e) => fail(e, texts().settings.notSaved));
+      .catch((e) => {
+        fail(e, texts().settings.notSaved);
+        return false;
+      });
 
   const results = useMemo(() => matches(query, t), [query, t]);
   const searching = query.trim() !== "";

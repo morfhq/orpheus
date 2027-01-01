@@ -31,9 +31,15 @@ it("preserves the first command across refresh and updates the actual account di
   await render();
   await edit("codex", "/local tools/codex");
   expect(save.mock.calls.at(-1)?.[0].providers.codex.command).toBe("/local tools/codex");
+  await edit("--verbose", '--config "/local tools/profile"');
+  expect(save.mock.calls.at(-1)?.[0].providers.codex.args).toEqual(["--config", "/local tools/profile"]);
   await render("accounts");
   await edit("/old", "/new folder");
   expect(save.mock.calls.at(-1)?.[0].accounts[0].config_dir).toBe("/new folder");
+  save.mockResolvedValueOnce(false);
+  await act(async () => el.querySelector<HTMLButtonElement>(".prov-shell button[aria-label=Delete]")!.click());
+  expect(el.querySelector('input[placeholder="/old"]')).not.toBeNull();
+  expect(save.mock.calls.at(-1)?.[0].accounts).toEqual([]);
   await act(() => root.unmount());
   vi.unstubAllGlobals();
 });

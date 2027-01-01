@@ -5,7 +5,7 @@ import { api, type AccountProfile, type AgentKind, type CustomAgentDef, type Pro
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { effortsFor, type Family } from "../store/models";
-import { defaultProviderConfig, mergeProviderConfig, parseArgsLine, parseVersionTag } from "../store/settingsUtils";
+import { defaultProviderConfig, mergeProviderConfig, formatArgsLine, parseArgsLine, parseVersionTag } from "../store/settingsUtils";
 import { AgentIcon } from "./AgentIcon";
 import { ModelChip, useCatalog } from "./ModelPicker";
 import { Switch } from "./ui";
@@ -114,7 +114,7 @@ export function ProvidersSettings({
   useEffect(() => {
     if (active?.kind === "custom") {
       setCustomDraft(active.def);
-      setCustomArgsText(active.def.args.join(" "));
+      setCustomArgsText(formatArgsLine(active.def.args));
       setCustomModelsText(active.def.models.join(", "));
     }
   }, [active?.uid]);
@@ -130,7 +130,7 @@ export function ProvidersSettings({
       label: profLabel.trim(),
       config_dir: profDir.trim(),
     };
-    await save({ accounts: [...(settings.accounts ?? []), profile] });
+    if (await save({ accounts: [...(settings.accounts ?? []), profile] }) === false) return;
     setSelected(`account:${profile.id}`);
     setAdding(null);
     setProfLabel("");
@@ -621,8 +621,10 @@ export function ProvidersSettings({
               tool={toolFor(active.kind === "builtin" ? active.family : active.profile.provider)}
               onUpdateProvider={updateProvider}
               onDeleteProfile={(profileId) => {
-                void save({ accounts: (settings.accounts ?? []).filter((a) => a.id !== profileId) });
-                setSelected("codex");
+                const providers = { ...settings.providers };
+                delete providers[profileId];
+                void save({ accounts: (settings.accounts ?? []).filter((a) => a.id !== profileId), providers })
+                  .then((saved) => { if (saved !== false) setSelected("codex"); });
               }}
             />
           ) : null}
@@ -667,7 +669,7 @@ function BuiltinProviderDetail({
 
   const [cmdDraft, setCmdDraft] = useState(cfg.command ?? "");
   const [dirDraft, setDirDraft] = useState(entry.kind === "account" ? entry.profile.config_dir : cfg.config_dir ?? "");
-  const [argsDraft, setArgsDraft] = useState(cfg.args.join(" "));
+  const [argsDraft, setArgsDraft] = useState(formatArgsLine(cfg.args));
   const [nameDraft, setNameDraft] = useState(cfg.display_name ?? "");
   const [envKey, setEnvKey] = useState("");
   const [envVal, setEnvVal] = useState("");
@@ -844,7 +846,13 @@ function BuiltinProviderDetail({
             placeholder="--verbose"
             value={argsDraft}
             onChange={(e) => setArgsDraft(e.target.value)}
-            onBlur={() => onUpdateProvider(cfgKey, { args: parseArgsLine(argsDraft) })}
+            onBlur={() => {
+              try {
+                onUpdateProvider(cfgKey, { args: parseArgsLine(argsDraft) });
+              } catch (e) {
+                useApp.getState().fail(e);
+              }
+            }}
           />
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

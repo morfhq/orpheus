@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultEditorPrefs, defaultProviderConfig, mergeProviderConfig, parseArgsLine, parseVersionTag } from "./settingsUtils";
+import { defaultEditorPrefs, defaultProviderConfig, mergeProviderConfig, formatArgsLine, parseArgsLine, parseVersionTag } from "./settingsUtils";
 
 describe("settingsUtils", () => {
   it("merges provider config patches atop clean defaults", () => {
@@ -44,4 +44,11 @@ describe("settingsUtils", () => {
     expect(parseVersionTag(null)).toBeNull();
     expect(parseArgsLine("  --yolo   --full-auto  ")).toEqual(["--yolo", "--full-auto"]);
   });
+});
+
+it("round-trips provider arguments with spaces, quotes and Windows paths", () => {
+  const args = ["--config", "C:\\Users\\Me\\Work Profile", '--name="example"', "O'Neill", "$HOME"];
+  expect(parseArgsLine(formatArgsLine(args))).toEqual(args);
+  expect(parseArgsLine("--config 'my folder' --title=\"a b\"")).toEqual(["--config", "my folder", "--title=a b"]);
+  expect(() => parseArgsLine('--title "unfinished')).toThrow();
 });

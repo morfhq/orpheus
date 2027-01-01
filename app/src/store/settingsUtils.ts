@@ -47,10 +47,34 @@ export function parseVersionTag(raw: string | null | undefined): string | null {
   return match ? `v${match[1]}` : null;
 }
 
+/** Quoting only groups arguments. No shell substitution or expansion. */
 export function parseArgsLine(line: string): string[] {
-  return line
-    .trim()
-    .split(/\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const args: string[] = [];
+  let word = "";
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    const next = line[i + 1];
+    if (ch === "\\" && next && quote !== "'" &&
+        (next === '"' || next === "\\" || (!quote && (next === "'" || /\s/.test(next))))) {
+      word += next;
+      i++;
+    } else if (ch === quote) {
+      quote = "";
+    } else if (!quote && (ch === "'" || ch === '"')) {
+      quote = ch;
+    } else if (!quote && /\s/.test(ch)) {
+      if (word.trim()) args.push(word);
+      word = "";
+    } else {
+      word += ch;
+    }
+  }
+  if (quote) throw new Error("Unclosed quote in launch arguments");
+  if (word.trim()) args.push(word);
+  return args;
+}
+
+export function formatArgsLine(args: string[]): string {
+  return args.map(arg => /[\s"'\\]/.test(arg) ? '"' + arg.replace(/["\\]/g, "\\$&") + '"' : arg).join(" ");
 }
