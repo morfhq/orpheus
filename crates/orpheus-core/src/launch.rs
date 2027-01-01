@@ -505,7 +505,10 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                 args.push("--model".into());
                 args.push(m.into());
             }
-            if let Some(e) = l.effort {
+            // A name such as `gemini-helium-high` already has its level, and the
+            // CLI refuses to start when `--effort` says another.
+            let named = l.model.and_then(crate::models::split_effort).is_some();
+            if let Some(e) = l.effort.filter(|_| !named) {
                 args.push("--effort".into());
                 args.push(e.into());
             }
@@ -1112,7 +1115,7 @@ mod new_provider_tests {
             coordinator: true,
             roster: None,
             worker: None,
-            model: Some("gemini-4-hydrogen-high"),
+            model: Some("gemini-4-hydrogen"),
             effort: Some("high"),
             permission_mode: None,
             account_dir: None,
@@ -1127,9 +1130,17 @@ mod new_provider_tests {
         assert!(args.windows(2).any(|w| w == ["--conversation", "conv-1"]));
         assert!(
             args.windows(2)
-                .any(|w| w == ["--model", "gemini-4-hydrogen-high"])
+                .any(|w| w == ["--model", "gemini-4-hydrogen"])
         );
         assert!(args.windows(2).any(|w| w == ["--effort", "high"]));
+        let named = Launch {
+            model: Some("gemini-4-hydrogen-high"),
+            effort: Some("low"),
+            ..launch
+        };
+        let (_, args) = command(&Programs::default(), named).unwrap();
+        assert!(args.iter().any(|a| a == "gemini-4-hydrogen-high"));
+        assert!(!args.iter().any(|a| a == "--effort"));
         assert!(args.windows(2).any(|w| w[0] == "--prompt-interactive"));
         let env = environment(&launch).unwrap();
         let home = PathBuf::from(&env.iter().find(|(k, _)| k == "HOME").unwrap().1);

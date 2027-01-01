@@ -26,6 +26,9 @@ pub struct Model {
     /// Effort levels the model accepts: `None` when the CLI doesn't say,
     /// empty when the model takes none.
     pub efforts: Option<Vec<String>>,
+    /// The level the CLI starts from for this model, when it says.
+    #[serde(default)]
+    pub default_effort: Option<String>,
     /// Older models and pinned versions, listed apart.
     pub folded: bool,
 }
@@ -128,18 +131,15 @@ pub(crate) fn built_in(kind: AgentKind) -> Catalog {
             ("openai/gpt-5", "GPT-5 (OpenCode)"),
         ],
         AgentKind::Antigravity => &[
-            ("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
-            ("gemini-4-helium", "Gemini 4 Helium"),
-            ("claude-sonnet-4-6", "Claude Sonnet 4.6"),
-            ("claude-opus-4-6", "Claude Opus 4.6"),
+            ("gemini-helium", "Gemini Helium"),
+            ("gemini-4-hydrogen", "Gemini Hydrogen"),
         ],
         AgentKind::Shell => &[],
     };
-    let agy_efforts = (kind == AgentKind::Antigravity).then(|| {
-        ANTIGRAVITY_EFFORTS
-            .iter()
-            .map(|e| (*e).to_string())
-            .collect::<Vec<_>>()
+    let efforts = (kind == AgentKind::Antigravity).then(|| {
+        ["low", "medium", "high", "xhigh"]
+            .map(String::from)
+            .to_vec()
     });
     let models = names
         .iter()
@@ -147,11 +147,11 @@ pub(crate) fn built_in(kind: AgentKind) -> Catalog {
             value: value.into(),
             name: name.into(),
             hint: value.into(),
-            efforts: agy_efforts.clone(),
+            efforts: efforts.clone(),
             ..Model::default()
         })
         .collect();
-    catalog(models, agy_efforts.unwrap_or_default(), Source::BuiltIn)
+    catalog(models, Vec::new(), Source::BuiltIn)
 }
 
 fn claude(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<Catalog> {
@@ -227,8 +227,8 @@ fn parse_opencode(out: &str) -> Result<Catalog> {
             value: line.to_string(),
             name: line.rsplit('/').next().unwrap_or(line).to_string(),
             hint: line.split('/').next().unwrap_or("").to_string(),
-            efforts: None,
             folded: false,
+            ..Model::default()
         })
         .collect();
     if models.is_empty() {
@@ -237,77 +237,102 @@ fn parse_opencode(out: &str) -> Result<Catalog> {
     Ok(catalog(models, Vec::new(), Source::Cli))
 }
 
-fn parse_antigravity(out: &str) -> Result<Catalog> {
-    let efforts: Vec<String> = ANTIGRAVITY_EFFORTS
-        .iter()
-        .map(|e| (*e).to_string())
-        .collect();
-    if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(out.trim())
-        && let Some(arr) = obj.get("models").and_then(Value::as_array)
-    {
-        let models: Vec<Model> = arr
+/// Splits `gemini-4-hydrogen-high` into the model and its effort level.
+pub(crate) fn split_effort(slug: &str) -> Option<(&str, &'static str)> {
+    ANTIGRAVITY_EFFORTS.iter().find_map(|&level| {
+        let model = slug.strip_suffix(level)?.strip_suffix('-')?;
+        (!model.is_empty()).then_some((model, level))
+    })
+}
+
+/// Antigravity lists a model once per effort level. Each model becomes one row
+/// with its levels; the CLI takes the two apart as `--model` and `--effort`.
+fn group_efforts(listed: Vec<(String, String, String)>) -> Vec<Model> {
+    let shared = |model: &str| {
+        listed
             .iter()
-            .filter_map(|m| {
-                let value = m["id"].as_str().or_else(|| m["value"].as_str())?.trim();
-                let name = m["name"]
-                    .as_str()
-                    .or_else(|| m["displayName"].as_str())
-                    .unwrap_or(value)
-                    .trim();
-                (!value.is_empty()).then(|| Model {
-                    value: value.to_string(),
-                    name: name.to_string(),
-                    hint: m["description"]
-                        .as_str()
-                        .unwrap_or("Antigravity CLI")
-                        .to_string(),
-                    efforts: Some(efforts.clone()),
-                    folded: false,
-                })
-            })
-            .collect();
-        if !models.is_empty() {
-            return Ok(catalog(models, efforts, Source::Cli));
+            .filter(|(slug, ..)| split_effort(slug).is_some_and(|(m, _)| m == model))
+            .count()
+            > 1
+    };
+    let mut models: Vec<Model> = Vec::new();
+    for (slug, name, hint) in &listed {
+        // The CLI refuses `--effort` for a model that is listed without levels.
+        let Some((model, level)) = split_effort(slug).filter(|(m, _)| shared(m)) else {
+            models.push(Model {
+                value: slug.clone(),
+                name: name.clone(),
+                hint: hint.clone(),
+                efforts: Some(Vec::new()),
+                ..Model::default()
+            });
+            continue;
+        };
+        if let Some(known) = models.iter_mut().find(|m| m.value == model) {
+            known
+                .efforts
+                .get_or_insert_default()
+                .push(level.to_string());
+            continue;
         }
+        models.push(Model {
+            value: model.to_string(),
+            name: name
+                .rsplit_once(" (")
+                .filter(|(_, end)| end.trim_end_matches(')').eq_ignore_ascii_case(level))
+                .map_or(name.as_str(), |(name, _)| name)
+                .to_string(),
+            hint: hint.clone(),
+            efforts: Some(vec![level.to_string()]),
+            // It lists the level it starts from first.
+            default_effort: Some(level.to_string()),
+            folded: false,
+        });
     }
-    let models: Vec<Model> = out
-        .lines()
-        .filter_map(|line| {
-            let trimmed = line.trim();
-            if trimmed.is_empty() {
-                return None;
-            }
-            if let Some((value, name)) = trimmed.split_once('\t') {
-                let value = value.trim();
-                return (!value.is_empty()).then(|| Model {
-                    value: value.to_string(),
-                    name: name.trim().to_string(),
-                    hint: "Antigravity CLI".into(),
-                    efforts: Some(efforts.clone()),
-                    folded: false,
-                });
-            }
-            // Fallback for multi-space padded columns: `<slug>   <Display Name>`
-            if let Some(pos) = trimmed.find("  ") {
-                let value = trimmed[..pos].trim();
-                let name = trimmed[pos..].trim();
-                if !value.is_empty() && !value.contains(' ') && !name.is_empty() {
-                    return Some(Model {
-                        value: value.to_string(),
-                        name: name.to_string(),
-                        hint: "Antigravity CLI".into(),
-                        efforts: Some(efforts.clone()),
-                        folded: false,
-                    });
-                }
-            }
-            None
-        })
-        .collect();
+    for efforts in models.iter_mut().filter_map(|m| m.efforts.as_mut()) {
+        efforts.sort_by_key(|e| ANTIGRAVITY_EFFORTS.iter().position(|level| level == e));
+    }
+    models
+}
+
+fn parse_antigravity(out: &str) -> Result<Catalog> {
+    const HINT: &str = "Antigravity CLI";
+    let json = serde_json::from_str::<Value>(out.trim()).ok();
+    let listed: Vec<(String, String, String)> =
+        match json.as_ref().and_then(|json| json["models"].as_array()) {
+            Some(models) => models
+                .iter()
+                .filter_map(|m| {
+                    let value = m["id"].as_str().or_else(|| m["value"].as_str())?.trim();
+                    let name = m["name"].as_str().or_else(|| m["displayName"].as_str());
+                    Some((
+                        value.to_string(),
+                        name.unwrap_or(value).trim().to_string(),
+                        m["description"].as_str().unwrap_or(HINT).to_string(),
+                    ))
+                })
+                .collect(),
+            None => out
+                .lines()
+                .map(str::trim)
+                .filter_map(|line| {
+                    // Older versions pad the columns with spaces.
+                    let (value, name) = line.split_once('\t').or_else(|| line.split_once("  "))?;
+                    let value = value.trim();
+                    (!value.contains(' ')).then(|| (value.into(), name.trim().into(), HINT.into()))
+                })
+                .collect(),
+        };
+    let models = group_efforts(
+        listed
+            .into_iter()
+            .filter(|(value, ..)| !value.is_empty())
+            .collect(),
+    );
     if models.is_empty() {
         bail!("Antigravity listed no models");
     }
-    Ok(catalog(models, efforts, Source::Cli))
+    Ok(catalog(models, Vec::new(), Source::Cli))
 }
 
 fn text(value: &Value) -> String {
@@ -370,6 +395,7 @@ fn parse_claude(out: &str) -> Result<Catalog> {
                 value: resolved,
                 efforts: efforts(m),
                 folded: true,
+                ..Model::default()
             });
         }
         let model = Model {
@@ -378,6 +404,7 @@ fn parse_claude(out: &str) -> Result<Catalog> {
             efforts: efforts(m),
             folded: version,
             value,
+            ..Model::default()
         };
         if version {
             older.push(model);
@@ -425,6 +452,7 @@ fn parse_codex(out: &str) -> Result<Catalog> {
                         .filter_map(|l| l["effort"].as_str().map(String::from))
                         .collect()
                 }),
+                default_effort: m["default_reasoning_level"].as_str().map(String::from),
                 folded: age.is_some(),
                 hint: age.map_or_else(
                     || description.trim_end_matches('.').to_string(),
@@ -572,7 +600,7 @@ mod tests {
         let out = r#"{"models":[
             {"slug":"b","display_name":"B","description":"Legacy model.","visibility":"list","priority":3,"upgrade":null},
             {"slug":"a","display_name":"A","description":"Fast and cheap.","visibility":"list","priority":1,
-             "supported_reasoning_levels":[{"effort":"low"},{"effort":"ultra"}]},
+             "default_reasoning_level":"low","supported_reasoning_levels":[{"effort":"low"},{"effort":"ultra"}]},
             {"slug":"hidden","visibility":"hide","priority":0},
             {"slug":"c","description":"Once the best.","visibility":"list","priority":2,"upgrade":{"model":"a"}}
         ]}"#;
@@ -594,6 +622,7 @@ mod tests {
             listed.models[0].efforts.as_deref().unwrap(),
             ["low", "ultra"]
         );
+        assert_eq!(listed.models[0].default_effort.as_deref(), Some("low"));
         assert_eq!(listed.models[1].efforts, None);
     }
 
@@ -634,32 +663,78 @@ mod new_provider_tests {
     }
 
     #[test]
-    fn parses_antigravity_models_and_efforts() {
-        let listed = parse_antigravity(
-            "gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\nFetching available models...\n",
-        )
+    fn groups_antigravity_models_by_effort() {
+        let listed = parse_antigravity(concat!(
+            "Fetching available models...\n",
+            "gemini-helium-high\tGemini Helium (High)\n",
+            "gemini-helium-xhigh\tGemini Helium (XHigh)\n",
+            "gemini-helium-low\tGemini Helium (Low)\n",
+            "gemini-4-hydrogen-medium\tGemini Hydrogen (Medium)\n",
+            "gemini-4-hydrogen-low\tGemini Hydrogen (Low)\n",
+            "gpt-oss-medium\tGPT OSS (Medium)\n",
+            "claude-sonnet\tClaude Sonnet (Thinking)\n",
+        ))
         .unwrap();
-        assert_eq!(listed.models.len(), 1);
-        assert_eq!(listed.models[0].value, "gemini-4-hydrogen-high");
-        assert_eq!(listed.models[0].name, "Gemini 4 Hydrogen (High)");
+        let rows: Vec<_> = listed
+            .models
+            .iter()
+            .map(|m| {
+                (
+                    m.value.as_str(),
+                    m.name.as_str(),
+                    m.efforts.as_ref().unwrap().join(" "),
+                    m.default_effort.as_deref(),
+                )
+            })
+            .collect();
         assert_eq!(
-            listed.default_efforts,
-            ["none", "low", "medium", "high", "xhigh", "max"]
+            rows,
+            [
+                (
+                    "gemini-helium",
+                    "Gemini Helium",
+                    "low high xhigh".into(),
+                    Some("high")
+                ),
+                (
+                    "gemini-4-hydrogen",
+                    "Gemini Hydrogen",
+                    "low medium".into(),
+                    Some("medium")
+                ),
+                // Nothing to choose: one level, or none at all.
+                ("gpt-oss-medium", "GPT OSS (Medium)", String::new(), None),
+                (
+                    "claude-sonnet",
+                    "Claude Sonnet (Thinking)",
+                    String::new(),
+                    None
+                ),
+            ]
         );
+        assert!(parse_antigravity("Fetching available models...\n").is_err());
+    }
 
-        let spaced = parse_antigravity("gemini-4-helium   Gemini 4 Helium\n").unwrap();
-        assert_eq!(spaced.models[0].value, "gemini-4-helium");
-        assert_eq!(spaced.models[0].name, "Gemini 4 Helium");
+    #[test]
+    fn reads_antigravity_models_from_columns_and_json() {
+        let spaced = parse_antigravity("gemini-helium   Gemini Helium\n").unwrap();
+        assert_eq!(spaced.models[0].value, "gemini-helium");
+        assert_eq!(spaced.models[0].name, "Gemini Helium");
 
-        let json_out = parse_antigravity(
-            r#"{"models":[{"id":"claude-sonnet-4-6","displayName":"Claude Sonnet 4.6"}]}"#,
+        let json = parse_antigravity(
+            r#"{"models":[{"id":"gemini-helium-low","displayName":"Gemini Helium (Low)"},
+                {"id":"gemini-helium-high","displayName":"Gemini Helium (High)"}]}"#,
         )
         .unwrap();
-        assert_eq!(json_out.models[0].value, "claude-sonnet-4-6");
-        assert_eq!(json_out.models[0].name, "Claude Sonnet 4.6");
+        assert_eq!(json.models.len(), 1);
+        assert_eq!(json.models[0].name, "Gemini Helium");
 
         let fallback = built_in(AgentKind::Antigravity);
-        assert!(!fallback.default_efforts.is_empty());
-        assert!(fallback.models.iter().all(|m| m.efforts.is_some()));
+        assert!(
+            fallback
+                .models
+                .iter()
+                .all(|m| split_effort(&m.value).is_none())
+        );
     }
 }
