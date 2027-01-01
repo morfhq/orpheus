@@ -29,6 +29,8 @@ export function append(items: Item[], entries: ChatEntry[]): Item[] {
     const known = at.get(entry.id);
     if (entry.type === "result") {
       if (known !== undefined) next[known] = { ...next[known], result: entry };
+    } else if (known !== undefined && entry.type === "agent") {
+      next[known] = entry;
     } else if (known === undefined) {
       at.set(entry.id, next.push(entry) - 1);
     }

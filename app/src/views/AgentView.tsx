@@ -78,7 +78,7 @@ export function AgentView({ id, initialTab, quiet }: {
   const [forced, setForced] = useState(false);
   const chats = !!agent && hasChat(agent.kind);
   const stranded = !!agent && isStranded(agent, gone);
-  const mode: Mode = chats && (stranded || forced) ? "chat" : chats ? preferred : "terminal";
+  const mode: Mode = chats && (agent?.native || stranded || forced) ? "chat" : chats ? preferred : "terminal";
   // The web editor covers the chat and the terminal, which keep running under it.
   // Once opened it stays, so that coming back does not reload it.
   const [editing, setEditing] = useState(false);
@@ -235,7 +235,7 @@ export function AgentView({ id, initialTab, quiet }: {
               {!tight && t.agent.chat}
             </button>
           )}
-          <button aria-pressed={!chat && !editing} aria-label="Terminal" disabled={stranded} title={stranded ? t.agent.noTerminalLeft : undefined} onClick={toTerminal}>
+          <button aria-pressed={!chat && !editing} aria-label="Terminal" disabled={stranded || agent.native} title={stranded ? t.agent.noTerminalLeft : undefined} onClick={toTerminal}>
             <SquareTerminal size={13} />
             {!tight && "Terminal"}
           </button>
@@ -273,7 +273,7 @@ export function AgentView({ id, initialTab, quiet }: {
           {/* It stays under the chat: the same session, at the same size. */}
           <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} inert={chat || editing}>
             {/* A resumed agent has a new terminal: the key attaches again. */}
-            <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat || editing} autoFocus={!quiet} drops={!chat && !editing && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />
+            {!agent.native && <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat || editing} autoFocus={!quiet} drops={!chat && !editing && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />}
             {exited ? (
               // The chat shows its own: never two of them.
               !chat && <Ended agent={agent} />

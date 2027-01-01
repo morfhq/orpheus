@@ -117,6 +117,9 @@ pub struct IssueRef {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Agent {
+    /// Structured provider session, without a terminal emulator.
+    #[serde(default)]
+    pub native: bool,
     pub id: String,
     pub kind: AgentKind,
     pub bot: Option<String>,

@@ -80,3 +80,10 @@ describe("chat by kind", () => {
     expect(isStranded({ ...agent, kind: "shell" }, true)).toBe(false);
   });
 });
+
+it("replaces a streaming message in place without duplicating text", () => {
+  const prior = append([], [{ type: "agent", id: "a", text: "part" }, tool]);
+  const next = append(prior, [{ type: "agent", id: "a", text: "partial" }]);
+  expect(next).toEqual([{ type: "agent", id: "a", text: "partial" }, tool]);
+  expect(prior[0]).toMatchObject({ text: "part" });
+});

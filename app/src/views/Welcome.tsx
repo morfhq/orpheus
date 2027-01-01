@@ -52,6 +52,7 @@ export function Welcome() {
   const [model, setModel] = useState(initial.model);
   const [effort, setEffort] = useState(initial.effort);
   const [worktree, setWorktree] = useState(initial.worktree);
+  const [native, setNative] = useState(false);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
   useEffect(() => setPermissionMode("default"), [who]);
   const [saving, setSaving] = useState(settings.saving.enabled);
@@ -126,6 +127,7 @@ export function Welcome() {
         kind: bot || isCustom ? undefined : kind,
         model: shell && !isCustom ? undefined : model,
         effort: shell ? undefined : effort,
+        native: native && (who === "codex" || who === "claude"),
         permission_mode: shell || isCustom ? undefined : permissionMode,
         saving: shell ? undefined : saving,
         coordinator: false,
@@ -273,6 +275,9 @@ export function Welcome() {
                 Worktree
               </Switch>
               {who !== "shell" && <ModeSelector kind={kind} value={permissionMode} onPick={setPermissionMode} />}
+              {(who === "codex" || who === "claude") && <button type="button" className="btn sm" aria-pressed={native}
+                title="Use a structured chat process. Tasks with setup commands or coordination use the interactive terminal."
+                onClick={() => setNative(!native)}>{native ? "Streaming chat" : "Interactive CLI"}</button>}
               <span className="u-push row" style={{ gap: 8 }}>
                 <UnifiedPicker
                   who={who}

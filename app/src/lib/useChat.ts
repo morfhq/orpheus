@@ -39,12 +39,25 @@ export function useConversation(read: Fetch, key: string, active: boolean, onRes
     if (!active) return;
     let stale = false;
     let timer: ReturnType<typeof setTimeout>;
+    let reading = false;
+    let dirty = false;
+    const wake = (e: Event) => {
+      if ((e as CustomEvent).detail + ":" !== key) return;
+      dirty = true;
+      if (!reading) {
+        clearTimeout(timer);
+        timer = setTimeout(poll, 24);
+      }
+    };
+    window.addEventListener("orpheus-chat", wake);
     const poll = async () => {
       // A minimised window is not on screen either.
       if (document.hidden) {
         timer = setTimeout(poll, interval);
         return;
       }
+      reading = true;
+      dirty = false;
       try {
         const chat = await fetch.current(cursor.current);
         if (stale) return;
@@ -59,10 +72,13 @@ export function useConversation(read: Fetch, key: string, active: boolean, onRes
       } catch (e) {
         if (!stale) setState((s) => ({ ...s, error: String(e) }));
       }
-      if (!stale) timer = setTimeout(poll, interval);
+      reading = false;
+      const native = cursor.current?.file.startsWith("native:");
+      if (!stale) timer = setTimeout(poll, dirty ? 24 : native ? 15000 : interval);
     };
     void poll();
     return () => {
+      window.removeEventListener("orpheus-chat", wake);
       stale = true;
       clearTimeout(timer);
     };

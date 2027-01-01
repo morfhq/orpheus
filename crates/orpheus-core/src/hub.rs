@@ -36,6 +36,7 @@ mod check;
 mod context;
 mod editor;
 mod editor_import;
+mod native;
 mod sessions;
 mod terminals;
 mod workers;
@@ -72,6 +73,9 @@ pub struct Config {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum HubEvent {
+    ChatChanged {
+        id: String,
+    },
     Agent {
         agent: Box<Agent>,
     },
@@ -101,6 +105,8 @@ pub enum HubEvent {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct CreateAgent {
+    #[serde(default)]
+    pub native: bool,
     pub project: String,
     #[serde(default)]
     pub kind: Option<AgentKind>,
@@ -279,6 +285,7 @@ struct Inner {
     editor_tools: HashSet<PathBuf>,
     agents: BTreeMap<String, Agent>,
     live: HashMap<String, Live>,
+    streams: HashMap<String, Arc<native::Session>>,
     queues: HashMap<String, VecDeque<Message>>,
     pending: HashMap<String, Vec<Pending>>,
     /// Checks under way, by agent: set to stop one.
@@ -887,6 +894,9 @@ impl Hub {
     /// the transcript.
     pub fn chat(&self, id: &str, after: Option<Cursor>, subagent: Option<&str>) -> Result<Chat> {
         let a = self.agent(id)?;
+        if a.native {
+            return self.store.lock().unwrap().native_chat(id, after);
+        }
         let nothing = Chat {
             reset: after.is_some(),
             ..Chat::default()
@@ -1217,6 +1227,11 @@ impl Hub {
         let has_prompt =
             !req.prompt.is_empty() && (kind != AgentKind::Shell || custom_def.is_some());
         let mut agent = Agent {
+            native: req.native
+                && matches!(kind, AgentKind::Codex | AgentKind::Claude)
+                && setup.is_none()
+                && !req.coordinator
+                && req.parent.is_none(),
             id: id.clone(),
             kind,
             bot: bot.as_ref().map(|b| b.name.clone()),
@@ -1567,6 +1582,9 @@ impl Hub {
             cwd: Path::new(&agent.cwd),
             data_dir: &self.config.data_dir,
         };
+        if agent.native {
+            return self.spawn_stream(agent, &launch, &programs, &cfg);
+        }
         let (program, mut args, custom_env) = if let Some(cid) = agent.custom_agent.as_deref() {
             let def = crate::custom_agents::load_one(&self.custom_agents_dir(), cid)?;
             let (p, a) =
@@ -1794,6 +1812,9 @@ impl Hub {
             self.kill_agent(&worker.id);
         }
         self.stop_check(id);
+        if let Some(session) = self.stream(id) {
+            session.kill();
+        }
         let (pty, setting_up) = {
             let inner = self.inner.lock().unwrap();
             (
@@ -1931,6 +1952,9 @@ impl Hub {
         self.closing.store(true, Ordering::Relaxed);
         self.stop_all_checks();
         self.end_terminals();
+        for session in self.inner.lock().unwrap().streams.values() {
+            session.kill();
+        }
         let ptys: Vec<_> = {
             let inner = self.inner.lock().unwrap();
             inner
@@ -2434,7 +2458,7 @@ impl Hub {
         let (reply, wait) = mpsc::channel();
         {
             let mut inner = self.inner.lock().unwrap();
-            if !inner.live.contains_key(id) {
+            if !inner.live.contains_key(id) && !inner.streams.contains_key(id) {
                 return None;
             }
             inner
@@ -2562,6 +2586,18 @@ impl Hub {
         if agent.state == AgentState::NeedsYou {
             bail!("there is an open dialog: answer it in the terminal");
         }
+        if let Some(session) = self.stream(id) {
+            session.send(&agent, &text)?;
+            self.record_stream(
+                id,
+                chat::Entry::User {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    text,
+                },
+            )?;
+            self.update(id, |a| a.state = AgentState::Working);
+            return Ok(());
+        }
         let pty = self.pty(id)?;
         self.inner.lock().unwrap().compacting.remove(id);
         paste_checked(&pty, text, agent.kind != AgentKind::Shell)?;
@@ -2578,6 +2614,9 @@ impl Hub {
     pub fn pause(self: &Arc<Self>, id: &str) -> Result<()> {
         if self.agent(id)?.kind == AgentKind::Shell {
             bail!("a terminal cannot be paused");
+        }
+        if let Some(session) = self.stream(id) {
+            return session.interrupt(&self.agent(id)?);
         }
         self.input(id, "\x1b")
     }

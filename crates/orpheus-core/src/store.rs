@@ -16,6 +16,10 @@ pub struct Store {
 }
 
 const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS stream_items (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, item TEXT NOT NULL, data TEXT NOT NULL,
+    UNIQUE (agent, item)
+);
 CREATE TABLE IF NOT EXISTS scans (agent TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS trusted_commands (project TEXT PRIMARY KEY, commands TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS automations (id TEXT PRIMARY KEY, data TEXT NOT NULL);
@@ -37,6 +41,40 @@ CREATE TABLE IF NOT EXISTS messages (
 ";
 
 impl Store {
+    pub(crate) fn stream_item(&self, id: &str, item: &crate::chat::Entry) -> Result<()> {
+        let data = serde_json::to_value(item)?;
+        let key = format!("{}:{}", data["type"], data["id"]);
+        self.db.execute("INSERT INTO stream_items(agent,item,data) VALUES (?1,?2,?3)
+            ON CONFLICT(agent,item) DO UPDATE SET data=excluded.data,seq=(SELECT IFNULL(MAX(seq),0)+1 FROM stream_items)",
+            params![id,key,data.to_string()])?;
+        Ok(())
+    }
+
+    pub(crate) fn native_chat(
+        &self,
+        id: &str,
+        after: Option<crate::chat::Cursor>,
+    ) -> Result<crate::chat::Chat> {
+        let file = format!("native:{id}");
+        let reset = after.as_ref().is_some_and(|c| c.file != file);
+        let mut offset = after.filter(|c| c.file == file).map_or(0, |c| c.offset);
+        let mut q = self
+            .db
+            .prepare("SELECT seq,data FROM stream_items WHERE agent=?1 AND seq>?2 ORDER BY seq")?;
+        let mut rows = q.query(params![id, i64::try_from(offset)?])?;
+        let mut entries = Vec::new();
+        while let Some(row) = rows.next()? {
+            offset = u64::try_from(row.get::<_, i64>(0)?)?;
+            entries.push(serde_json::from_str(&row.get::<_, String>(1)?)?);
+        }
+        Ok(crate::chat::Chat {
+            cursor: Some(crate::chat::Cursor { file, offset }),
+            reset,
+            entries,
+            ..Default::default()
+        })
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         let db = Connection::open(path)?;
         db.execute_batch(SCHEMA)?;

@@ -179,6 +179,7 @@ impl Hub {
             bail!("there is no saved conversation to resume");
         }
         let agent = Agent {
+            native: false,
             id: uuid::Uuid::new_v4().to_string(),
             kind: session.kind,
             bot: None,

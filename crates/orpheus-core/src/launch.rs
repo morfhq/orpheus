@@ -223,7 +223,7 @@ const MESSAGING_GUIDE: &str = "\
 - Reply: use the command at the end of the question.
 - Hand the work off: `orpheus send --to bot:<name> --type handoff --worktree <branch> --subject \"...\" --body-file <file>`.
 - See who is running: `orpheus ls`.";
-fn system_guide(l: &Launch<'_>) -> Option<String> {
+pub(crate) fn system_guide(l: &Launch<'_>) -> Option<String> {
     let parts: Vec<String> = [
         l.system_prompt.map(|s| format!("{s}\n\n{MESSAGING_GUIDE}")),
         l.coordinator.then(|| COORDINATOR_GUIDE.to_string()),

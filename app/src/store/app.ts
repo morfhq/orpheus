@@ -192,7 +192,11 @@ export const useApp = create<AppState>((set, get) => ({
   renaming: null,
   filter: null,
   toasts: [],
-  apply: (event) =>
+  apply: (event) => {
+    if (event.type === "chat_changed") {
+      window.dispatchEvent(new CustomEvent("orpheus-chat", { detail: event.id }));
+      return;
+    }
     set((s) => {
       if (event.type === "settings") {
         const { providers, accounts } = event.settings;
@@ -202,7 +206,8 @@ export const useApp = create<AppState>((set, get) => ({
       }
       const data = reduce(s, event);
       return { ...data, view: standing(s.view, data.terminals) };
-    }),
+    });
+  },
   open: (view) => {
     // Leaving a finished agent counts as "seen".
     const left = agentLeft(get().view, view);

@@ -2641,3 +2641,73 @@ fi
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
     f.hub.shutdown();
 }
+
+#[test]
+fn native_codex_streams_tools_and_text_and_routes_steering_and_interrupt() {
+    use orpheus_core::{agent::AgentKind, chat::Entry};
+    let f = fixture();
+    let cli = f.dir.path().join("codex-server");
+    script(
+        &cli,
+        r#"#!/bin/sh
+set -eu
+[ "$1" = app-server ]
+read -r init
+echo '{"id":1,"result":{}}'
+read -r ready
+read -r start
+echo '{"id":2,"result":{"thread":{"id":"session"}}}'
+read -r turn
+echo '{"method":"turn/started","params":{"turn":{"id":"turn-1"}}}'
+echo '{"method":"item/started","params":{"item":{"type":"commandExecution","id":"cmd","command":"echo ok"}}}'
+echo '{"method":"item/completed","params":{"item":{"type":"commandExecution","id":"cmd","status":"completed","aggregatedOutput":"ok"}}}'
+echo '{"method":"item/agentMessage/delta","params":{"itemId":"msg","delta":"par"}}'
+read -r steer
+case "$steer" in *turn/steer*turn-1*) ;; *) exit 1 ;; esac
+echo '{"method":"item/agentMessage/delta","params":{"itemId":"msg","delta":"tial"}}'
+read -r stop
+case "$stop" in *turn/interrupt*turn-1*) ;; *) exit 2 ;; esac
+echo '{"method":"turn/completed","params":{"turn":{"status":"interrupted"}}}'
+read -r next
+"#,
+    );
+    let mut settings = f.hub.settings();
+    settings
+        .providers
+        .entry("codex".into())
+        .or_default()
+        .command = Some(cli.to_string_lossy().into());
+    f.hub.save_settings(settings).unwrap();
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into(),
+            kind: Some(AgentKind::Codex),
+            native: true,
+            prompt: "one".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let read = || f.hub.chat(&a.id, None, None).unwrap();
+    until(|| read().entries.len() == 4);
+    let partial = read();
+    assert!(matches!(&partial.entries[2],Entry::Result{output,..} if output=="ok"));
+    f.hub.instruct(&a.id, "change direction").unwrap();
+    until(|| {
+        read()
+            .entries
+            .iter()
+            .any(|e| matches!(e,Entry::Agent{text,..} if text=="partial"))
+    });
+    assert_eq!(
+        f.hub
+            .chat(&a.id, partial.cursor, None)
+            .unwrap()
+            .entries
+            .len(),
+        2
+    );
+    f.hub.pause(&a.id).unwrap();
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Idle);
+    f.hub.shutdown();
+}

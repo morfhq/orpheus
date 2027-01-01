@@ -118,6 +118,7 @@ export interface Check {
 }
 
 export interface Agent {
+  native?: boolean;
   check?: Check | null;
   /** Spent more than the settings warn about. */
   over_spend?: boolean;
@@ -354,6 +355,7 @@ export interface FileStat {
 }
 
 export interface CreateAgent {
+  native?: boolean;
   project: string;
   kind?: AgentKind;
   custom_agent?: string;
@@ -624,6 +626,7 @@ export interface Saving {
 }
 
 export type HubEvent =
+  | { type: "chat_changed"; id: string }
   | { type: "settings"; settings: Settings }
   | { type: "agent"; agent: Agent }
   | { type: "removed"; id: string }

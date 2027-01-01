@@ -117,6 +117,7 @@ mod tests {
 
     fn agent() -> Agent {
         Agent {
+            native: false,
             id: "a".into(),
             kind: AgentKind::Claude,
             bot: None,

@@ -425,6 +425,7 @@ export interface Data {
 
 export function reduce(data: Data, event: HubEvent): Data {
   switch (event.type) {
+    case "chat_changed": return data;
     case "agent":
       return { ...data, agents: { ...data.agents, [event.agent.id]: event.agent } };
     case "removed": {

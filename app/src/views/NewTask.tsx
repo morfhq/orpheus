@@ -96,6 +96,7 @@ export function NewTask() {
   /** `null` until a branch name is typed. */
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(settings.saving.enabled);
+  const [native, setNative] = useState(false);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
   useEffect(() => setPermissionMode("default"), [who]);
   const [account, setAccount] = useState("");
@@ -237,6 +238,7 @@ export function NewTask() {
         kind: botName || isCustom ? undefined : (who as AgentKind),
         model: shell && !isCustom ? undefined : model,
         effort: shell ? undefined : effort,
+        native: native && (who === "codex" || who === "claude"),
         permission_mode: shell || isCustom ? undefined : permissionMode,
         account: shell || !account ? undefined : account,
         saving: shell ? undefined : saving,
@@ -364,6 +366,9 @@ export function NewTask() {
                 }}
               />
               {!shell && <ModeSelector kind={agent.kind} value={permissionMode} onPick={setPermissionMode} />}
+              {(who === "codex" || who === "claude") && <button type="button" className="btn sm" aria-pressed={native}
+                title="Use a structured chat process. Tasks with setup commands or coordination use the interactive terminal."
+                onClick={() => setNative(!native)}>{native ? "Streaming chat" : "Interactive CLI"}</button>}
               {!shell && accounts.length > 0 && (
                 <Popover
                   label={t.execution.account}
