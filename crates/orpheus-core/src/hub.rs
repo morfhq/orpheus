@@ -495,12 +495,12 @@ impl Hub {
 
     pub fn delete_custom_agent(self: &Arc<Self>, id: &str) -> Result<()> {
         crate::custom_agents::delete(&self.custom_agents_dir(), id)?;
-        let mut settings = self.settings();
-        if settings.default_custom_agent.as_deref() == Some(id) {
-            settings.default_custom_agent = None;
-            settings.custom_default_model = None;
-            self.save_settings(settings)?;
-        }
+        self.edit_settings(|settings| {
+            if settings.default_custom_agent.as_deref() == Some(id) {
+                settings.default_custom_agent = None;
+                settings.custom_default_model = None;
+            }
+        })?;
         Ok(())
     }
 
@@ -592,11 +592,10 @@ impl Hub {
 
     pub fn reach_pair_token(self: &Arc<Self>) -> Result<crate::reach::PairToken> {
         let (token, hash, fingerprint) = crate::reach::generate_token();
-        let mut settings = self.settings();
-        settings.reach.enabled = true;
-        settings.reach.token_hash = Some(hash);
-        let port = settings.reach.port;
-        self.save_settings(settings)?;
+        let port = self.edit_settings(|settings| {
+            settings.reach.enabled = true;
+            settings.reach.token_hash = Some(hash);
+        })?.reach.port;
         Ok(crate::reach::PairToken {
             token,
             fingerprint,
@@ -635,9 +634,7 @@ impl Hub {
             token: clean_token,
             last_seen: None,
         };
-        let mut settings = self.settings();
-        settings.reach.hosts.push(host.clone());
-        self.save_settings(settings)?;
+        self.edit_settings(|s| s.reach.hosts.push(host.clone()))?;
         Ok(host)
     }
 
@@ -667,27 +664,20 @@ impl Hub {
     }
 
     pub fn reach_remove_host(self: &Arc<Self>, id: &str) -> Result<()> {
-        let mut settings = self.settings();
-        settings.reach.hosts.retain(|h| h.id != id);
-        self.save_settings(settings)?;
+        self.edit_settings(|s| s.reach.hosts.retain(|h| h.id != id))?;
         Ok(())
     }
 
     pub fn reach_test_host(self: &Arc<Self>, id: &str) -> Result<crate::reach::ReachHostCheck> {
-        let mut settings = self.settings();
-        let host = settings
-            .reach
-            .hosts
-            .iter()
-            .find(|h| h.id == id)
-            .cloned()
-            .context("unknown Reach host")?;
+        let host = self.settings().reach.hosts.into_iter()
+            .find(|h| h.id == id).context("unknown Reach host")?;
         let check = crate::reach::test_host(&host);
-        if check.ok
-            && let Some(slot) = settings.reach.hosts.iter_mut().find(|h| h.id == id)
-        {
-            slot.last_seen = Some(now_ms());
-            let _ = self.save_settings(settings);
+        if check.ok {
+            self.edit_settings(|settings| {
+                if let Some(slot) = settings.reach.hosts.iter_mut().find(|h| **h == host) {
+                    slot.last_seen = Some(now_ms());
+                }
+            })?;
         }
         Ok(check)
     }
@@ -956,8 +946,29 @@ impl Hub {
     }
 
     pub fn save_settings(self: &Arc<Self>, settings: Settings) -> Result<Settings> {
-        let saved = settings.save(&self.config.data_dir)?;
-        *self.settings.lock().unwrap() = saved.clone();
+        self.edit_settings(|current| *current = settings)
+    }
+
+    /// Keep pairing data owned by the daemon even when another settings window
+    /// saves a snapshot taken before a host was added or removed.
+    pub(crate) fn save_preferences(self: &Arc<Self>, mut prefs: Settings) -> Result<Settings> {
+        self.edit_settings(|current| {
+            prefs.reach.hosts = std::mem::take(&mut current.reach.hosts);
+            prefs.reach.token_hash = current.reach.token_hash.take();
+            *current = prefs;
+        })
+    }
+
+    fn edit_settings(self: &Arc<Self>, edit: impl FnOnce(&mut Settings)) -> Result<Settings> {
+        let saved = {
+            let mut current = self.settings.lock().unwrap();
+            let mut next = current.clone();
+            edit(&mut next);
+            if next == *current { return Ok(next); }
+            let saved = next.save(&self.config.data_dir)?;
+            *current = saved.clone();
+            saved
+        };
         self.emit(HubEvent::Usage { usage: self.usage() });
         // The new prices apply to what was already spent too.
         for agent in self.agents() {

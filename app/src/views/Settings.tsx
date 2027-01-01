@@ -9,7 +9,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ProvidersSettings } from "../components/ProvidersSettings";
 import { UnifiedPicker } from "../components/UnifiedPicker";
-import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ReachHost, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
+import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { defaultEditorPrefs } from "../store/settingsUtils";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
@@ -1234,7 +1234,6 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
       .reachPairToken()
       .then((res) => {
         setPaired(res);
-        void api.settings().then((next) => useApp.getState().apply({ type: "settings", settings: next }));
       })
       .catch((e) => useApp.getState().fail(e));
   };
@@ -1243,8 +1242,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
     if (!target.trim()) return;
     api
       .reachAddHost(name.trim(), target.trim(), ssh, hostToken.trim(), ssh ? port : undefined)
-      .then((host: ReachHost) => {
-        void updateReach({ hosts: [...reach.hosts, host] });
+      .then(() => {
         setName("");
         setTarget("");
         setHostToken("");
@@ -1262,7 +1260,6 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
   const removeHost = (id: string) => {
     api
       .reachRemoveHost(id)
-      .then(() => updateReach({ hosts: reach.hosts.filter((h) => h.id !== id) }))
       .catch((e) => useApp.getState().fail(e));
   };
 

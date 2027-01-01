@@ -64,7 +64,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             if p["settings"].get("templates").is_none() {
                 settings.templates = hub.settings().templates;
             }
-            reply(hub.save_settings(settings)?)
+            reply(hub.save_preferences(settings)?)
         }
         "resume_agent" => reply(hub.resume_agent(&id()?)?),
         "update_agent_config" => reply(hub.update_agent_config(

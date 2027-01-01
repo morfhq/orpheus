@@ -2377,3 +2377,28 @@ fn mixed_race_passes_aider_a_single_message_argument() {
         ["--model", "example", "--message", "fix login with spaces"]);
     f.hub.shutdown();
 }
+
+#[test]
+fn late_host_tests_cannot_restore_removed_hosts_or_undo_preferences() {
+    use std::io::{BufRead, BufReader, Write};
+    let f = fixture();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let host = f.hub.reach_add_host("remote", &listener.local_addr().unwrap().to_string(),
+        false, Some("synthetic"), None).unwrap();
+    let hub = f.hub.clone();
+    let id = host.id.clone();
+    let pending = std::thread::spawn(move || hub.reach_test_host(&id).unwrap());
+    let (mut socket, _) = listener.accept().unwrap();
+    let mut line = String::new();
+    BufReader::new(&socket).read_line(&mut line).unwrap();
+    let mut settings = f.hub.settings();
+    f.hub.reach_remove_host(&host.id).unwrap();
+    settings.cheap_explore = !settings.cheap_explore;
+    orpheus_core::rpc::dispatch(&f.hub, "save_settings", &json!({"settings": settings})).unwrap();
+    socket.write_all(b"{\"result\":[]}\n").unwrap();
+    assert!(pending.join().unwrap().ok);
+    let latest = f.hub.settings();
+    assert!(latest.reach.hosts.is_empty());
+    assert_eq!(latest.cheap_explore, settings.cheap_explore);
+    assert_eq!(Settings::load(&f.dir.path().join("data")), latest);
+}
