@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { api, type AccountProfile, type AgentKind, type CustomAgentDef, type ProviderConfig, type ProviderDiagnostic, type Settings, type Tool } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { effortsFor, type Family } from "../store/models";
+import { effortFor, type Family, splitChoice } from "../store/models";
 import { defaultProviderConfig, mergeProviderConfig, formatArgsLine, parseArgsLine, parseVersionTag } from "../store/settingsUtils";
 import { AgentIcon } from "./AgentIcon";
-import { ModelChip, useCatalog } from "./ModelPicker";
+import { EffortOptions, ModelChip, useCatalog } from "./ModelPicker";
 import { Switch } from "./ui";
 
 type Save = (change: Partial<Settings>) => Promise<unknown>;
@@ -411,7 +411,7 @@ export function ProvidersSettings({
                   ? t.providerSettings.profileReady
                   : tool.signed_in === true
                     ? t.providerSettings.ready
-                    : tool.signed_in === false ? t.tools.notSignedIn : t.welcome.unchecked
+                    : tool.signed_in === false ? t.tools.notSignedIn : t.providerSettings.installed
                 : t.providerSettings.missing;
             const dotClass = !cfg.enabled ? "off" : !tool?.found || tool.signed_in === false ? "bad" : tool.signed_in ? "ok" : "off";
 
@@ -664,8 +664,7 @@ function BuiltinProviderDetail({
   const ver = parseVersionTag(tool?.version);
   const catalog = useCatalog(family, entry.kind === "account" ? entry.profile.id : undefined);
   const defaults = settings[family] ?? { model: null, effort: null };
-  const levels = effortsFor(catalog, family, defaults.model ?? "");
-  const efforts = defaults.effort && !levels.includes(defaults.effort) ? [...levels, defaults.effort] : levels;
+  const choice = splitChoice(catalog, defaults.model ?? "", defaults.effort ?? "");
 
   const [cmdDraft, setCmdDraft] = useState(cfg.command ?? "");
   const [dirDraft, setDirDraft] = useState(entry.kind === "account" ? entry.profile.config_dir : cfg.config_dir ?? "");
@@ -807,38 +806,22 @@ function BuiltinProviderDetail({
         <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4 }}>
           <div className="meta u-bold">{t.providerSettings.modelDefaults}</div>
           <div className="prov-row" data-setting={`${family}-model`} data-hit={hit === `${family}-model` ? "" : undefined}>
-            <div>
-              <div style={{ fontWeight: 500 }}>{t.models.model}</div>
-              <div className="meta">{t.providerSettings.modelHint(displayName)}</div>
-            </div>
+            <div style={{ fontWeight: 500 }}>{t.models.model}</div>
             <ModelChip
               label={t.settings.modelOf(displayName)}
               family={family}
               value={defaults.model ?? ""}
-              onPick={(model) => {
-                const accepted = effortsFor(catalog, family, model);
-                const effort = defaults.effort && accepted.includes(defaults.effort) ? defaults.effort : null;
-                void save({ [family]: { model: model || null, effort } });
-              }}
+              none={t.models.askEachTime}
+              onPick={(model) => void save({ [family]: { model: model || null, effort: model ? effortFor(catalog, family, model, choice.effort) || null : null } })}
               icon
               wide
             />
           </div>
-          {efforts.length > 0 && (
+          {choice.model && (
             <div className="prov-row stack" data-setting={`${family}-effort`} data-hit={hit === `${family}-effort` ? "" : undefined}>
               <div style={{ fontWeight: 500 }}>{t.newTask.effort}</div>
-              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                {["", ...efforts].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    className={`opt ${(defaults.effort ?? "") === v ? "on" : ""}`}
-                    onClick={() => void save({ [family]: { ...defaults, effort: v || null } })}
-                  >
-                    {v || t.newTask.default}
-                  </button>
-                ))}
-              </div>
+              <EffortOptions family={family} model={choice.model} value={choice.effort}
+                onPick={(effort) => void save({ [family]: { model: choice.model, effort } })} />
             </div>
           )}
         </div>
@@ -881,10 +864,7 @@ function BuiltinProviderDetail({
           />
         </div>
         <div className="prov-row">
-          <div>
-            <div style={{ fontWeight: 500 }}>{t.providerSettings.args}</div>
-            <div className="meta">{t.providerSettings.flags(displayName)}</div>
-          </div>
+          <div style={{ fontWeight: 500 }}>{t.providerSettings.args}</div>
           <input
             className="field"
             style={{ width: 220 }}

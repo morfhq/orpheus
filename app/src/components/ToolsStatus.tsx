@@ -55,7 +55,6 @@ export function ToolsStatus({ tools, busy, check, disabled }: ReturnType<typeof 
     <div className="tools" style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", textAlign: "left" }}>
       {tools?.map((tool) => {
         const off = disabled.includes(tool.name);
-        const unknown = SIGN_IN_TOOLS.has(tool.name) && tool.found && tool.signed_in == null;
         const ok = tool.found && tool.signed_in !== false && !off;
         return (
           <div key={tool.name} className="row" style={{ gap: 10, alignItems: "flex-start" }}>
@@ -64,7 +63,7 @@ export function ToolsStatus({ tools, busy, check, disabled }: ReturnType<typeof 
               <span>{tool.name}</span>{" "}
               <span className="meta">
                 {off ? t.providerSettings.disabled : !tool.found ? t.tools.notFound : tool.signed_in === false
-                  ? t.tools.notSignedIn : unknown ? t.welcome.unchecked : (tool.version ?? t.tools.found)}
+                  ? t.tools.notSignedIn : (tool.version ?? t.tools.found)}
               </span>
               {!off && !tool.found && <div className="meta">{t.tools.install(INSTALL[tool.name] ?? tool.name)}</div>}
               {!off && tool.found && tool.signed_in === false && (

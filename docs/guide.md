@@ -41,11 +41,11 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 
 ### New tasks
 
-- Choose the provider, model, effort, execution mode and base branch under the prompt. Select a named account here if you have configured one. Workers using the same provider inherit that account.
+- Choose the provider, model, effort, execution mode and base branch under the prompt. Orpheus never starts a model you did not pick: the first task of a project asks for one, and later tasks remember it. Select a named account here if you have configured one. Workers using the same provider inherit that account.
 - A worktree starts from the repository’s main branch by default. You can enter a branch name yourself. Orpheus uses local keywords for races, named accounts and providers with overrides. For an unconfigured Claude or Codex account it can use the provider CLI to generate the name.
 - Each project remembers the last agent or bot, model, effort, mode and worktree choice. “Create and continue” (`Ctrl Shift Enter`, `Cmd` on macOS) creates the task and keeps the dialog open for the next one.
 - “Templates” inserts a text you saved at the cursor, and saves what you wrote as one, for that project or for all of them. Rename, edit and delete them in Settings.
-- The model lists, on a new task and in Settings, come from the installed CLI (`codex debug models`, and a `list_models` request to Claude Code, which makes no API turn), with a built-in list when it can't be asked. A name can be typed when the search matches nothing.
+- The model lists, on a new task and in Settings, come from the installed CLI (`codex debug models`, and a `list_models` request to Claude Code, which makes no API turn), with a built-in list when it can't be asked. Antigravity lists each model once per effort level (`agy models`); Orpheus shows the model once, with its levels under **Reasoning**. A name can be typed when the search matches nothing.
 - "From an issue" fills the prompt with an open issue of the project (through `gh`), names the branch `issue-<n>-<title>` and makes the pull request close it.
 - Files dropped on the new task prompt or on an agent's terminal are written there as paths; a pasted image is saved in `attachments/`, in the data folder, first. In an agent's terminal `Ctrl V` pastes; a plain terminal keeps that key for the program in it, so paste with `Ctrl Shift V` there. Claude may ask before reading a file outside the task folder.
 
@@ -158,7 +158,7 @@ They can be changed in Settings.
 
 ### Providers, accounts and backups
 
-- In **Settings → Providers**, set a default provider and model, configure its executable, and add account profiles. Use a separate absolute folder or a path under `~` for each account. Sign in from the profile. OpenCode and Antigravity profiles that previously shared the default home may need a fresh sign-in.
+- In **Settings → Providers**, choose what new tasks start with (or **Ask each time**), configure the executable, and add account profiles. Use a separate absolute folder or a path under `~` for each account. Sign in from the profile. OpenCode and Antigravity profiles that previously shared the default home may need a fresh sign-in.
 - Disabling a provider blocks launches and resumes. **Show in Usage** controls whether its plan limits and spending appear in reports. Select another account manually when you reach a limit.
 - You can add custom CLIs and select them in races. Quote launch arguments that contain spaces. Aider presets send one message and exit after the reply.
 - **Export JSON** includes language, notifications, shortcuts and editor preferences. Restore these preferences from a versioned Orpheus backup. Configure commands, custom providers, credentials, accounts and remote hosts separately.

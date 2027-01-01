@@ -730,13 +730,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
             {!activeTab ? (
               <div className="zed-empty">
                 <div className="zed-empty-card">
-                  <div className="row u-gap8" style={{ justifyContent: "center" }}>
-                    <EditorIcon id="zed" size={20} />
-                    <h2 style={{ fontSize: 17, fontWeight: 600 }}>{t.fileEditor.workspace}</h2>
-                  </div>
-                  <p className="meta" style={{ fontSize: 13 }}>
-                    {t.fileEditor.hint}
-                  </p>
+                  <h2 style={{ fontSize: 17, fontWeight: 600 }}>{t.fileEditor.workspace}</h2>
                   <div className="zed-shortcuts">
                     <button
                       type="button"
@@ -790,7 +784,6 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               <div className="zed-empty">
                 <div className="zed-empty-card">
                   <p className="u-bold">{t.fileEditor.binary} ({Math.round(activeTab.size / 1024)} KB)</p>
-                  <p className="meta">{t.fileEditor.binaryHint}</p>
                 </div>
               </div>
             ) : (

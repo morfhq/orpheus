@@ -2,7 +2,7 @@ import { Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search } from "lucid
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/useT";
 import { catalogKey, useApp } from "../store/app";
-import { type Family, findModel, type ModelRow, modelName, modelRows } from "../store/models";
+import { effortLabel, effortsFor, type Family, findModel, type ModelRow, modelName, modelRows, splitChoice } from "../store/models";
 import { AgentIcon } from "./AgentIcon";
 import { Popover } from "./Popover";
 
@@ -17,23 +17,23 @@ export function useCatalog(family: Family, account?: string) {
   return catalog;
 }
 
-/** A dropdown of the models of one CLI. `value` is `""` for the default. */
+/** A dropdown of the models of one CLI. `value` is `""` while none is picked. */
 export function ModelChip(props: {
   family: Family;
   value: string;
   onPick: (value: string) => void;
   label?: string;
-  /** What Default stands for, when Orpheus would pass a model anyway. */
-  fallback?: string | null;
+  /** What having no model is called, where that is a choice. */
+  none?: string;
   icon?: boolean;
   wide?: boolean;
   /** Fills the width of its field, like an input. */
   full?: boolean;
 }) {
   const t = useT();
-  const { family, value, fallback } = props;
+  const { family, value, none } = props;
   const catalog = useCatalog(family);
-  const shown = value ? modelName(catalog, value) : fallback ? t.models.defaultOf(modelName(catalog, fallback)) : t.models.defaultModel;
+  const shown = value ? modelName(catalog, value) : (none ?? t.models.choose);
   return (
     <Popover
       label={props.label ?? t.models.model}
@@ -50,7 +50,7 @@ export function ModelChip(props: {
         <ModelPanel
           family={family}
           value={value}
-          defaultHint={fallback ? t.models.fromSettings(modelName(catalog, fallback)) : t.models.whatCliIsSetTo(CLI[family])}
+          none={none}
           onPick={(next) => {
             props.onPick(next);
             close();
@@ -61,22 +61,20 @@ export function ModelChip(props: {
   );
 }
 
-function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; value: string; defaultHint: string; onPick: (value: string) => void }) {
+function ModelPanel({ family, value, none, onPick }: { family: Family; value: string; none?: string; onPick: (value: string) => void }) {
   const t = useT();
   const catalog = useCatalog(family);
+  const model = splitChoice(catalog, value).model;
+  const selected = findModel(catalog, model)?.value ?? model;
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(() => !!findModel(catalog, value)?.folded);
-  const { top, folded, custom } = modelRows(catalog, query, value, defaultHint);
-  const selected = value ? (findModel(catalog, value)?.value ?? value) : "";
+  const { top, folded, custom } = modelRows(catalog, query, selected);
   const open = expanded || query.trim() !== "";
   const missing = catalog?.source === "missing";
-  const from = { claude: t.models.fromClaude, codex: t.models.fromCodex, opencode: t.models.fromOpenCode, antigravity: t.models.fromAntigravity };
-  const source = !catalog || catalog.source === "cli" ? from[family] : missing ? t.models.noList : t.models.builtIn;
 
   const row = (r: ModelRow) => (
     <button key={r.value} type="button" data-item className="item" aria-pressed={r.value === selected} onClick={() => onPick(r.value)} title={r.hint}>
       <span className="name">{r.name}</span>
-      {r.hint !== r.name && <span className="meta ell">{r.hint}</span>}
       {r.value === selected && <Check size={14} className="tick" />}
     </button>
   );
@@ -94,13 +92,19 @@ function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; va
             if (e.key !== "Enter" || e.ctrlKey) return;
             e.preventDefault();
             const match = query.trim() ? (top[0] ?? folded[0])?.value : selected;
-            if (match !== undefined) onPick(match);
+            if (match) onPick(match);
             else if (custom) onPick(custom);
           }}
         />
         <Search size={14} />
       </div>
       <div className="popbody">
+        {none && !query.trim() && (
+          <button type="button" data-item className="item" aria-pressed={!value} onClick={() => onPick("")}>
+            <span className="name">{none}</span>
+            {!value && <Check size={14} className="tick" />}
+          </button>
+        )}
         {top.map(row)}
         {!catalog && <p className="popnote">{t.models.asking(CLI[family])}</p>}
         {folded.length > 0 && !query.trim() && (
@@ -122,11 +126,29 @@ function ModelPanel({ family, value, defaultHint, onPick }: { family: Family; va
         {catalog?.problem && <p className={`popnote ${missing ? "" : "warn"}`}>{catalog.problem}</p>}
       </div>
       <div className="popfoot">
-        <span className="meta">{source}</span>
-        <button type="button" className="btn sm ghost" aria-label={t.models.refresh} onClick={() => useApp.getState().loadModels(family, true)}>
+        <button type="button" className="btn sm ghost u-push" aria-label={t.models.refresh} onClick={() => useApp.getState().loadModels(family, true)}>
           <RefreshCw size={14} />
         </button>
       </div>
     </>
+  );
+}
+
+/** The effort levels of a model as a row of options. A saved level stays in sight even if the model doesn't list it. */
+export function EffortOptions({ family, model, value, none, onPick }: { family: Family; model: string; value: string; none?: string; onPick: (value: string) => void }) {
+  const t = useT();
+  const catalog = useCatalog(family);
+  const choice = splitChoice(catalog, model, value);
+  const levels = effortsFor(catalog, family, choice.model);
+  const all = [...(none ? [""] : []), ...levels, ...(choice.effort && !levels.includes(choice.effort) ? [choice.effort] : [])];
+  if (!levels.length && !choice.effort) return <span className="meta">{t.providerChoices.noLevels}</span>;
+  return (
+    <div className="row" role="group" aria-label={t.newTask.effort} style={{ flexWrap: "wrap", gap: 6 }}>
+      {all.map((level) => (
+        <button key={level} type="button" className={`opt ${choice.effort === level ? "on" : ""}`} aria-pressed={choice.effort === level} onClick={() => onPick(level)}>
+          {level ? effortLabel(level) : none}
+        </button>
+      ))}
+    </div>
   );
 }

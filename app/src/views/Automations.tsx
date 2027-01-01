@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { showMenu } from "../components/ContextMenu";
 import { automationMenu } from "../components/menus";
+import { EffortOptions, ModelChip, useCatalog } from "../components/ModelPicker";
 import { addProject } from "../components/Sidebar";
 import { Filo } from "../components/Sprite";
 import { CloseButton, Dialog, Skeleton, Switch } from "../components/ui";
@@ -9,7 +10,8 @@ import { type AgentKind, api, type Automation, type AutomationRun, type Schedule
 import { locale, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { describeSchedule, EFFORTS, parseSchedule, type Schedule, scheduleText, takesModel } from "../store/board";
+import { describeSchedule, parseSchedule, type Schedule, scheduleText } from "../store/board";
+import { effortFor, splitChoice } from "../store/models";
 import { useProjectName } from "../lib/useProjectName";
 
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" });
@@ -53,7 +55,6 @@ export function AutomationsView() {
     <main className="shell">
       <header className="top">
         <h1>{t.sidebar.automations}</h1>
-        <span className="meta">{t.automations.subtitle}</span>
         <span className="u-push"/>
         <button className="btn white" onClick={() => setEditing(blank())}>{t.automations.create}</button>
       </header>
@@ -154,18 +155,23 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
   const pname = useProjectName();
   const projects = useApp((s) => s.projects);
   const bots = useApp((s) => s.bots);
-  const defaultAgent = useApp((s) => s.settings.default_agent);
-  const [a, setA] = useState(initial);
+  const settings = useApp((s) => s.settings);
+  const starting = (kind: AgentKind) => (kind === "shell" ? undefined : settings[kind]);
+  const fallback = settings.default_agent === "shell" ? "claude" : settings.default_agent;
+  const [a, setA] = useState<Automation>(() => (initial.id ? initial : { ...initial, model: starting(fallback)?.model ?? null, effort: starting(fallback)?.effort ?? null }));
   const [schedule, setSchedule] = useState<Schedule>(() => parseSchedule(initial.schedule));
   const [busy, setBusy] = useState(false);
   const set = (change: Partial<Automation>) => setA({ ...a, ...change });
-  const fallback = defaultAgent === "shell" ? "claude" : defaultAgent;
   const who = a.bot ? `bot:${a.bot}` : (a.kind ?? fallback);
   const kind = bots.find((b) => b.name === a.bot)?.agent ?? a.kind ?? fallback;
   const family = kind === "shell" ? "claude" : kind;
+  const catalog = useCatalog(family);
+  const choice = splitChoice(catalog, a.model ?? "", a.effort ?? "");
+  // One saved before models were picked by hand keeps working without one.
+  const ready = !!a.model || !!a.bot || (!!initial.id && !initial.model && !initial.bot && (initial.kind ?? fallback) === kind);
 
   const save = () => {
-    if (busy) return;
+    if (busy || !ready) return;
     setBusy(true);
     api
       .saveAutomation({ ...a, schedule: scheduleText(schedule) })
@@ -195,7 +201,7 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
             value={who}
             onChange={(e) => {
               const v = e.target.value;
-              set(v.startsWith("bot:") ? { bot: v.slice(4), kind: null, model: null, effort: null } : { bot: null, kind: v as AgentKind, model: null, effort: null });
+              set(v.startsWith("bot:") ? { bot: v.slice(4), kind: null, model: null, effort: null } : { bot: null, kind: v as AgentKind, model: starting(v as AgentKind)?.model ?? null, effort: starting(v as AgentKind)?.effort ?? null });
             }}
           >
             <option value="claude">Claude</option>
@@ -204,12 +210,11 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
             <option value="antigravity">Antigravity</option>
             {bots.map((b) => <option key={b.name} value={`bot:${b.name}`}>{b.name}</option>)}
           </select>
-          <input aria-label={t.models.model} className="field" style={{ flex: 1 }} placeholder={t.models.defaultModel.toLowerCase()} value={a.model ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ model: e.target.value || null })} />
-          <select aria-label={t.newTask.effort} className="field" value={a.effort ?? ""} disabled={!takesModel(kind)} onChange={(e) => set({ effort: e.target.value || null })}>
-            <option value="">{t.newTask.effortUnset}</option>
-            {EFFORTS[family].map((v) => <option key={v} value={v}>{v}</option>)}
-          </select>
+          <ModelChip label={t.models.model} family={family} value={a.model ?? ""} none={a.bot ? t.models.sameAsBot : undefined} icon wide
+            onPick={(model) => set({ model: model || null, effort: model ? effortFor(catalog, family, model, choice.effort) || null : null })} />
         </div>
+        {choice.model && <EffortOptions family={family} model={choice.model} value={choice.effort}
+          onPick={(effort) => set({ model: choice.model, effort })} />}
         <div className="row u-gap8">
           <select aria-label={t.automations.repeats} className="field" value={schedule.every} onChange={(e) => setSchedule({ ...schedule, every: e.target.value as Schedule["every"] })}>
             <option value="hourly">{t.automations.every.hourly}</option>
@@ -238,7 +243,7 @@ function Editor({ initial, onClose, onSaved }: { initial: Automation; onClose: (
       </div>
       <div className="dfoot">
         <button className="btn ghost" onClick={onClose}>{t.common.cancel}</button>
-        <button className="btn white" disabled={busy} onClick={save}>{t.common.save}</button>
+        <button className="btn white" disabled={busy || !ready} onClick={save}>{t.common.save}</button>
       </div>
     </Dialog>
   );

@@ -7,6 +7,7 @@ import { api, type Agent, type AgentKind } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { settingsForProject } from "../store/task";
 import { KINDS } from "../store/board";
+import { ModelChip } from "./ModelPicker";
 import { CloseButton, Dialog } from "./ui";
 
 export async function replay(agent: Agent, before: string, text: string, retry: boolean) {
@@ -33,11 +34,13 @@ export function ThreadActions({ agent }: { agent: Agent }) {
   const [kind, pick] = useState(agent.kind);
   const [model, setModel] = useState(agent.model ?? "");
   const [busy, setBusy] = useState(false);
-  const providers = settingsForProject(useApp(s => s.settings), agent.project).providers;
+  const settings = settingsForProject(useApp(s => s.settings), agent.project);
+  const providers = settings.providers;
   const choices = KINDS.filter(([id]) => id !== "shell" && providers?.[id]?.enabled !== false);
   const enabled = choices.some(([id]) => id === kind);
+  const ready = enabled && (!!model || (kind === agent.kind && !agent.model));
   const start = async (how: "switch" | "fork" | "side") => {
-    if (!enabled) return;
+    if (!ready) return;
     const { apply, open, fail } = useApp.getState();
     setBusy(true);
     try {
@@ -58,17 +61,21 @@ export function ThreadActions({ agent }: { agent: Agent }) {
           <span className="u-push" />
           <CloseButton onClick={() => show(false)} />
         </div>
-        <select className="field" aria-label={copy.provider} value={kind} onChange={e => {pick(e.target.value as AgentKind); setModel("");}}>
+        <select className="field" aria-label={copy.provider} value={kind} onChange={e => {
+          const next = e.target.value as Exclude<AgentKind, "shell">;
+          pick(next);
+          setModel((next === agent.kind ? agent.model : settings[next]?.model) ?? "");
+        }}>
           {!enabled && <option disabled value={kind}>{kind}</option>}
           {choices.map(([id,name]) =>
             <option key={id} value={id}>{name}</option>)}
         </select>
-        <input className="field" placeholder={copy.modelHint} aria-label={models.model} value={model} onChange={e => setModel(e.target.value)}/>
+        {kind !== "shell" && <ModelChip label={models.model} family={kind} value={model} onPick={setModel} icon full />}
         <span className="meta">{copy.note}</span>
         <div className="row" style={{ flexWrap: "wrap" }}>
-          <button disabled={busy || !enabled} className="btn sm" onClick={() => void start("side")}>{copy.side}</button>
-          <button disabled={busy || !enabled} className="btn sm" onClick={() => void start("fork")}>{copy.fork}</button>
-          <button disabled={busy || !enabled || agent.state !== "exited" || !!agent.parent || agent.coordinator} title={copy.switchHint} className="btn sm white u-push" onClick={() => void start("switch")}>{copy.switch}</button>
+          <button disabled={busy || !ready} className="btn sm" onClick={() => void start("side")}>{copy.side}</button>
+          <button disabled={busy || !ready} className="btn sm" onClick={() => void start("fork")}>{copy.fork}</button>
+          <button disabled={busy || !ready || agent.state !== "exited" || !!agent.parent || agent.coordinator} title={copy.switchHint} className="btn sm white u-push" onClick={() => void start("switch")}>{copy.switch}</button>
         </div>
       </div>
     </Dialog>}

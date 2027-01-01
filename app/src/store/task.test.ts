@@ -46,7 +46,7 @@ describe("remembered choices", () => {
     for (const bad of [null, "", "{", "null", "[1]", '{"/a":7}', '{"/a":{"who":"shell","mode":"x","worktree":"no","unchecked":"bo"}}']) {
       expect(parseChoices(bad, "/a", "claude", [])).toEqual(defaults);
     }
-    expect(parseChoices('{"/a":{"who":"codex","effort":"turbo","model":3,"unchecked":[1,"bo"]}}', "/a", "claude", [])).toEqual({ ...defaults, who: "codex", unchecked: ["bo"] });
+    expect(parseChoices('{"/a":{"who":"codex","effort":"not a level","model":3,"unchecked":[1,"bo"]}}', "/a", "claude", [])).toEqual({ ...defaults, who: "codex", unchecked: ["bo"] });
     expect(parseChoices("{}", "constructor", "claude", [])).toEqual(defaults);
   });
 });

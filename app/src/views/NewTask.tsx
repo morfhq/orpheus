@@ -5,7 +5,7 @@ import { VoiceButton } from "../components/VoiceButton";
 import { saveMode } from "../store/chat";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { Popover } from "../components/Popover";
@@ -39,11 +39,9 @@ const toRunner = ({ who, model, effort }: Entry): Runner => ({
 const MOD = /Mac/.test(navigator.userAgent) ? "Cmd" : "Ctrl";
 
 /** What an agent choice (`claude`, `shell` or `bot:name`) runs, and what it gets when nothing is picked. */
-function useAgent(who: string, saving: boolean, project?: string) {
-  const bots = useApp((s) => s.bots);
-  const custom = useApp(s => s.customAgents.find(c => who === `custom:${c.id}`));
-  const rawSettings = useApp((s) => s.settings);
-  const settings = settingsForProject(rawSettings, project);
+function resolveAgent({ bots, customAgents, settings: raw }: Pick<ReturnType<typeof useApp.getState>, "bots" | "customAgents" | "settings">, who: string, saving: boolean, project?: string) {
+  const custom = customAgents.find(c => who === `custom:${c.id}`);
+  const settings = settingsForProject(raw, project);
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
   const kind = bot?.agent ?? (who.startsWith("custom:") ? "shell" : who as AgentKind);
   // Unused where the kind takes no model.
@@ -52,14 +50,24 @@ function useAgent(who: string, saving: boolean, project?: string) {
   const none = { model: null, effort: null };
   const cheap = (saving && settings.saving[family]) || none;
   const own = settings[family] ?? none;
+  const model = custom ? undefined : cheap.model ?? bot?.model ?? own.model;
   return {
     bot,
     kind,
     family,
     name: bot?.name ?? custom?.name ?? settings.providers?.[kind]?.display_name ?? KINDS.find(([k]) => k === who)?.[1] ?? who.replace("bot:", ""),
-    model: custom ? undefined : cheap.model ?? bot?.model ?? own.model,
+    model,
     effort: cheap.effort ?? bot?.effort ?? own.effort,
+    /** Nothing says which model to run, so the person has to. */
+    asks: !model && (custom ? custom.models.length > 0 : kind !== "shell"),
   };
+}
+
+function useAgent(who: string, saving: boolean, project?: string) {
+  const bots = useApp((s) => s.bots);
+  const customAgents = useApp((s) => s.customAgents);
+  const settings = useApp((s) => s.settings);
+  return resolveAgent({ bots, customAgents, settings }, who, saving, project);
 }
 
 export function NewTask({ inline = false }: { inline?: boolean }) {
@@ -177,6 +185,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     const provider = runner.who.startsWith("bot:") ? bots.find(bot => bot.name === runner.who.slice(4))?.agent : runner.who as AgentKind;
     return !provider || availability(effectiveSettings, checks.tools, provider).blocked;
   };
+  const unpicked = (entry: { who: string; model: string }) => !entry.model && resolveAgent(useApp.getState(), entry.who, saving, project).asks;
   const needsSetup = gitMissing || (racing ? runners.some(unavailableRunner) : status.blocked);
   const blocked = needsSetup || (isolated && checkingBranch);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -229,6 +238,11 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   const create = async (again = false) => {
     if (running.current || !project || blocked || !projects.includes(project)) return;
     if (!terminal && !title) return setMissing(true);
+    if ((racing ? runners : [{ who, model }]).some(unpicked)) {
+      // What runs is always picked by hand, so the picker opens instead.
+      const scope = document.querySelector(".dialog") ?? document;
+      return scope.querySelector<HTMLButtonElement>(".upick-trigger.unset")?.click();
+    }
     running.current = true;
     setBusy(true);
     /** The task is in: the dialog closes, or empties for the next one. */
@@ -317,17 +331,15 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     <BaseChip branches={branches} value={baseBranch} onPick={setBase} />
   );
 
-  const providerState = (status: ReturnType<typeof availability>, named: boolean) => status.disabled ? t.providerSettings.disabled
+  /** Said only when something is in the way. */
+  const providerState = (status: ReturnType<typeof availability>) => status.disabled ? t.providerSettings.disabled
     : status.missing ? t.tools.notFound : status.signedOut ? t.tools.notSignedIn
-    : status.custom || named ? t.welcome.configured
-    : status.tool?.signed_in === true ? t.providerSettings.ready
-    : status.tool?.found ? t.welcome.unchecked : checks.busy ? t.welcome.checking : t.welcome.checkAgents;
-  const readiness = providerState(status, !!account || who.startsWith("custom:"));
-  const providerControls = <>
+    : "";
+  const modelPicker = (
     <UnifiedPicker
       project={project}
       account={account || undefined}
-      statusFor={(kind, profile) => providerState(availability(effectiveSettings, checks.tools, kind, profile), !!profile)}
+      statusFor={(kind, profile) => providerState(availability(effectiveSettings, checks.tools, kind, profile))}
       who={who}
       model={model}
       effort={effort}
@@ -341,6 +353,8 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
         setEffort(next.effort);
       }}
     />
+  );
+  const providerControls = <>
     {!shell && <ModeSelector kind={agent.kind} value={permissionMode} onPick={setPermissionMode} />}
     {(advanced || native) && (who === "codex" || who === "claude") && <button type="button" className="btn sm" aria-pressed={native}
       title={t.welcome.executionHint}
@@ -382,12 +396,8 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   const home = inline && <Welcome project={project} projectPicker={!advanced && projectPicker}
     choose={() => void addProject().then(next => { if (next) pickProject(next); })}
     terminal={terminal} gitMissing={gitMissing} status={status} checks={checks}
-    start={text => { write(cur => appendPrompt(cur, text)); field.current?.focus(); }}>
+>
     {!advanced && <>
-      <div className="row launch-destination">
-        <GitBranch size={14} /><span className="ell" title={location}>{location}</span>
-        {!terminal && <span className="meta u-push">{agent.name} · {readiness}</span>}
-      </div>
       <div className={`chatbox ${drop.over ? "dropping" : ""}`}>
         {!terminal && input}
         <div className="row launch-controls">
@@ -397,11 +407,17 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
             {issue && <span className="meta">#{issue.number}</span>}
           </>}
           <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
+          <span className="meta ell launch-destination" title={location}>{location}</span>
           {providerControls}
-          <button type="button" className="btn sm ghost" aria-label={t.welcome.advanced} title={t.welcome.advanced}
-            onClick={() => useApp.setState({ modal: "new" })}><SlidersHorizontal size={15}/></button>
-          <button type="button" className="btn white u-push launch-start" disabled={busy || blocked || (!terminal && !prompt.trim())}
-            onClick={() => void create()}>{terminal ? t.newTask.openTerminal : t.welcome.start}</button>
+          <span className="row u-push">
+            {modelPicker}
+            <button type="button" className="btn sm ghost" aria-label={t.welcome.advanced} title={t.welcome.advanced}
+              onClick={() => useApp.setState({ modal: "new" })}><SlidersHorizontal size={15}/></button>
+            {terminal
+              ? <button type="button" className="btn white" disabled={busy || blocked} onClick={() => void create()}>{t.newTask.openTerminal}</button>
+              : <button type="button" className="btn white launch-start" aria-label={t.welcome.start} title={t.welcome.start}
+                disabled={busy || blocked || !prompt.trim()} onClick={() => void create()}><ArrowUp size={16} /></button>}
+          </span>
         </div>
       </div>
     </>}
@@ -442,7 +458,6 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
             ))}
             <button type="button" className="pick quiet" onClick={() => void attach()}><Paperclip size={14} />{t.newTask.attach}</button>
             {settings.templates && <TemplateChip project={project} text={prompt} onPick={insertTemplate} />}
-            <span className="meta u-push">{t.newTask.dropOrPaste}</span>
           </div>
           {drop.over && (
             <div className="dropzone">
@@ -459,7 +474,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
       <div className="options">
         <div className="line">
           <span className="what">{t.newTask.run}</span>
-          {!racing && providerControls}
+          {!racing && <>{modelPicker}{providerControls}</>}
           <ModeChip
             mode={coordinating ? "coordinate" : racing ? "race" : "one"}
             runners={runners.length}
@@ -470,12 +485,11 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
           {racing && (
             <>
               <Switch look="chip" on={saving} onClick={() => setSaving(!saving)}>{t.newTask.saveTokens}</Switch>
-              <span className="meta">{saving ? t.newTask.raceSavingOn : t.newTask.raceSavingOff}</span>
+              {saving && <span className="meta">{t.newTask.raceSavingOn}</span>}
             </>
           )}
         </div>
 
-        {coordinating && <div className="line sub"><span className="meta">{t.newTask.modes.coordinate.hint}</span></div>}
         {mates.length > 0 && (
           <div className="line" style={{ alignItems: "flex-start" }} role="group" aria-label={t.newTask.team}>
             <span className="what" style={{ lineHeight: "32px" }}>{t.newTask.team}</span>
@@ -591,13 +605,12 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
       )}
 
       {checkingBranch && isolated && <span className="meta" role="status" style={{padding: "0 18px 10px"}}>{t.welcome.checkingBranch}</span>}
-      {!racing && !terminal && !needsSetup && <div className="meta" style={{padding: "0 18px 10px"}}>{agent.name} · {readiness}</div>}
       {needsSetup && <div role="status" className="row launch-controls" style={{padding: "0 18px 10px"}}>
         <span className="meta">{gitMissing ? t.welcome.gitMissing : t.welcome.setupHint}</span>
         <button className="btn sm" onClick={() => useApp.getState().open({name:"settings", page:"agents"})}>{t.welcome.openSettings}</button>
       </div>}
       <div className="dfoot">
-        <span className="meta ell">{!project ? t.newTask.chooseProjectFirst : racing ? t.newTask.pickWinner : shell ? t.newTask.terminalInFolder : t.newTask.willNotify(agent.bot?.name ?? who)}</span>
+        <span className="meta ell">{!project && t.newTask.chooseProjectFirst}</span>
         <span className="row">
           {!terminal && !untrusted && (
             <button type="button" className="btn" disabled={!project || busy || blocked} onClick={createMore}>

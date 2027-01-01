@@ -68,11 +68,37 @@ it("uses the chosen project's enabled list in both the rail and quick pick", asy
   expect(document.activeElement).toBe(selected);
   expect(selected.getAttribute("aria-label")).toBe("Codex");
   expect(favorite.tabIndex).toBe(-1);
-  await act(() => useApp.setState({ settings: { ...settings, language: "pt-BR" } }));
+  await act(() => useApp.setState({ settings: { ...settings, codex: { model: "gpt-a", effort: null }, language: "pt-BR" } }));
   expect(el.querySelector('[aria-label="Buscar modelos"]')).toBeTruthy();
   expect(el.textContent).toContain("Raciocínio");
   expect(el.textContent).toContain("Alto");
   el.remove();
+  await act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+it("lists an Antigravity model once and keeps its levels apart", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const row = (value: string, name: string) => ({ value, name, hint: "", efforts: ["low", "medium", "high"], default_effort: "high", folded: false });
+  useApp.setState({
+    settings: { ...useApp.getState().settings, language: "en", providers: {}, project_overrides: {} },
+    loadModels: vi.fn(),
+    catalogs: { antigravity: { source: "cli", problem: null, default_efforts: [], models: [row("gemini-helium", "Gemini Helium"), row("gemini-4-hydrogen", "Gemini Hydrogen")] } },
+  });
+  const onChange = vi.fn();
+  // Saved by a version that listed each level as a model.
+  await act(() => root.render(<UnifiedPicker who="antigravity" model="gemini-helium-medium" effort="" onChange={onChange} />));
+  const texts = (within: string) => Array.from(el.querySelectorAll(`${within} button[data-item]`)).map(b => b.querySelector(".name")!.textContent);
+  expect(texts(".upick-list")).toEqual(["Gemini Helium", "Gemini Hydrogen"]);
+  expect(texts(".upick-efforts")).toEqual(["Low", "Medium", "High"]);
+  const pressed = () => Array.from(el.querySelectorAll('[aria-pressed="true"] .name')).map(e => e.textContent);
+  expect(pressed()).toEqual(["Gemini Helium", "Medium"]);
+  await act(() => el.querySelectorAll<HTMLButtonElement>(".upick-efforts button")[0].click());
+  expect(onChange).toHaveBeenLastCalledWith({ who: "antigravity", model: "gemini-helium", effort: "low" });
+  await act(() => el.querySelectorAll<HTMLButtonElement>(".upick-list button")[1].click());
+  expect(onChange).toHaveBeenLastCalledWith({ who: "antigravity", model: "gemini-4-hydrogen", effort: "medium" });
   await act(() => root.unmount());
   vi.unstubAllGlobals();
 });

@@ -3,11 +3,10 @@ import { api, type Bot } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { EFFORTS, takesModel } from "../store/board";
-import type { Family } from "../store/models";
+import { effortFor, type Family, splitChoice } from "../store/models";
 import { AvatarImage, GALLERY } from "./Sprite";
 import { AgentIcon } from "./AgentIcon";
-import { ModelChip } from "./ModelPicker";
+import { EffortOptions, ModelChip, useCatalog } from "./ModelPicker";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { CloseButton, Dialog, Field } from "./ui";
 
@@ -27,8 +26,10 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
   const [name, setName] = useState(bot?.name ?? "");
   const [role, setRole] = useState(bot?.role ?? "");
   const [agent, setAgent] = useState<Family>(bot && bot.agent !== "shell" ? bot.agent : "claude");
-  const [model, setModel] = useState(bot?.model ?? "");
-  const [effort, setEffort] = useState(bot?.effort ?? "");
+  const settings = useApp((s) => s.settings);
+  const [model, setModel] = useState((bot ? bot.model : settings[agent]?.model) ?? "");
+  const [effort, setEffort] = useState((bot ? bot.effort : settings[agent]?.effort) ?? "");
+  const catalog = useCatalog(agent);
   const [avatar, setAvatar] = useState(bot?.avatar && GALLERY.includes(bot.avatar) ? bot.avatar : GALLERY[0]);
   const problem = !name
     ? ""
@@ -37,19 +38,20 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
       : !bot && bots.some((b) => b.name === name)
         ? t.botForm.nameTaken
         : "";
-  const ready = !!name && !problem;
+  // A bot saved before models were picked by hand keeps working without one.
+  const ready = !!name && !problem && (!!model || (!!bot && !bot.model && bot.agent === agent));
 
-  /** Each agent has its own models and efforts, so switching starts over from the defaults. */
+  /** Each agent has its own models and efforts, so switching starts over. */
   const pickAgent = (next: Family) => {
     if (next === agent) return;
     setAgent(next);
-    setModel("");
-    if (!(EFFORTS[next] as string[]).includes(effort)) setEffort("");
+    setModel(settings[next]?.model ?? "");
+    setEffort(settings[next]?.effort ?? "");
   };
 
   const save = () => {
     if (!ready) return;
-    const spec = { name, role, agent, model: model || null, effort: (EFFORTS[agent] as string[]).includes(effort) ? effort : null, avatar };
+    const spec = { name, role, agent, model: model || null, effort: effort || null, avatar };
     api
       .saveBot(spec, !bot)
       .then(reloadBots)
@@ -81,7 +83,7 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
           </Field>
           <Field label={t.botForm.role}>
             <input className="field" value={role} maxLength={80} placeholder={t.botForm.rolePlaceholder} onChange={(e) => setRole(e.target.value)} />
-            <span className="hint">{t.botForm.roleHint(!bot)}</span>
+            <span className="hint">{t.botForm.roleHint}</span>
           </Field>
         </div>
         <Field label={t.botForm.avatar}>
@@ -109,20 +111,27 @@ export function BotForm(props: { bot?: Bot; onClose: () => void; onSaved: (name:
             ))}
           </div>
         </Field>
-        {takesModel(agent) && <div className="bgrid">
+        <div className="bgrid">
           <Field label={t.models.model}>
-            <ModelChip label={t.models.model} family={agent} value={model} onPick={setModel} icon full />
-            <span className="hint">{t.botForm.modelHint}</span>
+            <ModelChip
+              label={t.models.model}
+              family={agent}
+              value={model}
+              onPick={(next) => {
+                setEffort(effortFor(catalog, agent, next, splitChoice(catalog, model, effort).effort));
+                setModel(next);
+              }}
+              icon
+              full
+            />
           </Field>
           <Field label={t.newTask.effort}>
-            <div className="seg" role="group" aria-label={t.newTask.effort}>
-              {["", ...EFFORTS[agent]].map((v) => (
-                <button key={v} type="button" aria-pressed={effort === v} className={effort === v ? "on" : ""} onClick={() => setEffort(v)}>{v || t.newTask.default}</button>
-              ))}
-            </div>
-            <span className="hint">{t.botForm.effortHint}</span>
+            {model ? <EffortOptions family={agent} model={model} value={effort} onPick={(level) => {
+              setModel(splitChoice(catalog, model).model);
+              setEffort(level);
+            }} /> : <span className="hint">{t.providerChoices.pick}</span>}
           </Field>
-        </div>}
+        </div>
       </div>
       <div className="dfoot">
         {bot ? (

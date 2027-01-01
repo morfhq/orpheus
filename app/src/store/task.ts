@@ -1,7 +1,7 @@
 // Rules of the new task dialog, without React so they can be tested.
 import type { AgentKind, Branches, IssueRef, ProviderConfig, Settings, Template } from "../lib/ipc";
 import type { PermissionMode } from "../components/ModeSelector";
-import { EFFORTS, slugify } from "./board";
+import { slugify } from "./board";
 
 export type Mode = "one" | "race" | "coordinate";
 
@@ -18,7 +18,8 @@ export interface Choices {
 }
 
 const AGENTS = ["claude", "codex", "opencode", "antigravity"];
-const EFFORT_LEVELS = new Set(["", "minimal", "ultra", ...Object.values(EFFORTS).flat()]);
+/** The CLIs name their own levels, so only the shape is checked. */
+const EFFORT = /^[a-z]{0,20}$/;
 
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
@@ -44,7 +45,7 @@ export function parseChoices(text: string | null, project: string, fallback: str
     who: who ?? fallback,
     // A model and an effort only mean something with the agent they were picked for.
     model: who && typeof value.model === "string" ? value.model : "",
-    effort: who && typeof value.effort === "string" && EFFORT_LEVELS.has(value.effort) ? value.effort : "",
+    effort: who && typeof value.effort === "string" && EFFORT.test(value.effort) ? value.effort : "",
     mode: value.mode === "race" || value.mode === "coordinate" ? value.mode : "one",
     worktree: typeof value.worktree === "boolean" ? value.worktree : true,
     unchecked: Array.isArray(value.unchecked) ? value.unchecked.filter((n): n is string => typeof n === "string") : [],

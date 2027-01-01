@@ -14,12 +14,12 @@ vi.mock("../components/Sidebar", () => ({
 }));
 
 const tools: Tool[] = ["git", "codex"].map(name => ({ name, found: true, version: null, signed_in: null }));
-const settings = { ...useApp.getState().settings, project_overrides: {
+const settings = { ...useApp.getState().settings, codex: { model: "gpt-a", effort: "high" }, project_overrides: {
   "/new": { default_agent: "codex" as const, permission_mode: "accept-edits", providers: { claude: { enabled: false } } }
 }};
 let el: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
-const button = (text: string) => Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes(text))!;
+const button = (text: string) => Array.from(document.querySelectorAll("button")).find(b => b.textContent?.includes(text) || b.ariaLabel === text || b.getAttribute("aria-label") === text)!;
 const type = (text: string) => {
   const box = el.querySelector("textarea")!;
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, text);
@@ -50,11 +50,10 @@ it("selects the first folder before launching and displays the actual checkout",
   expect(el.querySelector("textarea")).toBeNull();
   await act(async () => button("Pick a project folder").click());
   expect(api.createAgent).not.toHaveBeenCalled();
-  expect(el.textContent).toContain("New worktree from main");
-  expect(el.textContent).toContain("sign-in unchecked");
+  expect(el.textContent).toContain("from main");
   await act(() => type("Inspect this project"));
   await act(() => button("Worktree").click());
-  expect(el.textContent).toContain("Current checkout · develop");
+  expect(el.textContent).toContain("on develop");
   await act(async () => button("Start task").click());
   expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({
     project: "/new", kind: "codex", worktree: false, base_branch: undefined, permission_mode: "accept-edits",
@@ -66,9 +65,8 @@ it("preserves the prompt in advanced mode and opens the created task", async () 
   useApp.setState({ projects: ["/new"] });
   await act(async () => root.render(<NewTask inline />));
   await act(() => type("Keep my draft"));
-  await act(() => button("Fix a failing test").click());
   await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="More options"]')!.click());
-  expect(document.querySelector<HTMLTextAreaElement>(".dialog textarea")!.value).toBe("Keep my draft\n\nFix a failing test");
+  expect(document.querySelector<HTMLTextAreaElement>(".dialog textarea")!.value).toBe("Keep my draft");
   await act(async () => button("Create task").click());
   expect(useApp.getState().view).toEqual({ name: "agent", id: "created" });
 });
@@ -91,10 +89,10 @@ it("waits for the displayed worktree base and sends the same named account from 
   vi.mocked(api.createAgent).mockRejectedValue(new Error("Intercepted launch"));
   await act(async () => root.render(<NewTask inline />));
   await act(() => type("Keep my worktree"));
-  expect(el.textContent).toContain("Checking the project branch");
+  expect(el.textContent).toContain("Checking the branch");
   expect(button("Start task").disabled).toBe(true);
   await act(async () => release());
-  expect(el.textContent).toContain("New worktree from main");
+  expect(el.textContent).toContain("from main");
   await act(() => button("Default account").click());
   await act(() => button("Team CLI").click());
   await act(async () => button("Start task").click());
@@ -117,9 +115,28 @@ it("refreshes readiness and the picker together while preserving the original pr
   expect(el.textContent).toContain("Set up a provider");
   expect(button("Start task").disabled).toBe(true);
   await act(async () => button("Check again").click());
-  expect(el.textContent).toContain("1 enabled and installed");
+  expect(el.textContent).toContain("1 agent");
   expect(el.querySelector("textarea")!.value).toBe("Check after signing in");
   expect(button("Start task").disabled).toBe(false);
   await act(() => el.querySelector<HTMLButtonElement>(".upick-trigger")!.click());
-  expect(document.querySelector(".upick-mid .popfoot")?.textContent).toContain("Ready");
+  expect(document.querySelector(".upick-mid .popfoot")?.textContent).toBe("");
+});
+
+it("asks for a model instead of starting one nobody picked", async () => {
+  const catalog = { source: "cli" as const, problem: null, default_efforts: [], models: [
+    { value: "gpt-a", name: "GPT A", hint: "", efforts: ["low", "high"], default_effort: "low", folded: false },
+  ] };
+  useApp.setState({ projects: ["/new"], catalogs: { codex: catalog }, settings: { ...settings, codex: { model: null, effort: null } } });
+  await act(async () => root.render(<NewTask inline />));
+  await act(() => type("Fix the login"));
+  expect(el.querySelector(".upick-trigger")!.textContent).toBe("Choose a model");
+  await act(async () => button("Start task").click());
+  expect(api.createAgent).not.toHaveBeenCalled();
+  const panel = document.querySelector(".upick")!;
+  expect(panel.textContent).not.toContain("Default");
+  await act(() => button("GPT A").click());
+  expect(el.querySelector(".upick-trigger")!.textContent).toBe("GPT ALow");
+  await act(() => Array.from(panel.querySelectorAll<HTMLButtonElement>(".upick-efforts button")).find(b => b.textContent === "High")!.click());
+  await act(async () => button("Start task").click());
+  expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({ kind: "codex", model: "gpt-a", effort: "high" }));
 });

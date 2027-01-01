@@ -18,8 +18,8 @@ import { hasChat } from "../store/chat";
 
 export const Changes = ({ agent }: { agent: Agent }) =>
   agent.added > 0 || agent.removed > 0 ? (
-    <span style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-      <span className="u-done">+{agent.added}</span> <span className="u-del">−{agent.removed}</span>
+    <span style={{ display: "inline-flex", gap: 5, fontSize: 12, whiteSpace: "nowrap" }}>
+      <span className="u-done">+{agent.added}</span><span className="u-del">−{agent.removed}</span>
     </span>
   ) : null;
 

@@ -1,13 +1,14 @@
-import { ChevronDown, ChevronRight, Laptop, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronRight, RotateCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { type Agent, type AgentInfo, api, type Doc } from "../lib/ipc";
 import { locale } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { breakdown, compact, estimate, machineName, modelsUsed, providerOfModel, totalTokens } from "../store/board";
+import { breakdown, compact, estimate, modelsUsed, otherMachine, providerOfModel, totalTokens } from "../store/board";
 import { AgentIcon } from "./AgentIcon";
 import { AgentRow } from "./AgentRow";
+import { modeLabel } from "./ModeSelector";
 import { Thread } from "./ui";
 
 /** The task at a glance, its workers and conversation, and what shapes the agent. */
@@ -21,44 +22,45 @@ export function InfoView({ agent }: { agent: Agent }) {
   const deviceName = useApp((s) => s.settings.reach?.device_name);
   const shell = agent.kind === "shell";
   const models = modelsUsed(agent);
-  const machine = machineName(agent, deviceName);
+  const machine = otherMachine(agent, deviceName);
 
   return (
     <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
       <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--line)", display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "6px 14px", fontSize: 13 }}>
-        <span className="muted">Agent</span>
+        <span className="muted">{t.newTask.agent}</span>
         <span className="row" style={{ gap: 6 }}>
           <AgentIcon kind={agent.kind} size={14} />
-          <span style={{ fontSize: 12 }}>{agent.bot ?? agent.kind}</span>
+          <span>{agent.bot ?? agent.kind}</span>
         </span>
-        <span className="muted">Machine</span>
-        <span className="row" style={{ gap: 5, fontSize: 12 }}>
-          <Laptop size={12} />
-          <span>{machine}</span>
-        </span>
-        {!shell && (
+        {machine && (
           <>
-            <span className="muted">Models used</span>
+            <span className="muted">{t.info.machine}</span>
+            <span>{machine}</span>
+          </>
+        )}
+        {models.length > 0 && (
+          <>
+            <span className="muted">{t.models.model}</span>
             <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-              {models.length > 0 ? models.map((m) => (
-                <span key={m} className="row" style={{ gap: 4, fontSize: 11, padding: "2px 7px", borderRadius: 6, background: "var(--s2)", border: "1px solid var(--line)" }}>
+              {models.map((m) => (
+                <span key={m} className="row" style={{ gap: 4 }}>
                   <AgentIcon kind={providerOfModel(m, agent.kind)} size={12} />
                   <span>{m}</span>
                 </span>
-              )) : <span className="meta">default</span>}
+              ))}
             </div>
           </>
         )}
-        {agent.permission_mode && (
+        {!shell && (
           <>
-            <span className="muted">Mode</span>
-            <span style={{ fontSize: 12 }}>{agent.permission_mode}</span>
+            <span className="muted">{t.execution.execution}</span>
+            <span>{modeLabel(agent.kind, agent.permission_mode, t.execution)}</span>
           </>
         )}
         <span className="muted">{agent.worktree ? "Worktree" : t.settings.folder}</span>
-        <span className="ell" style={{ fontSize: 12 }} title={agent.cwd}>{agent.cwd}</span>
+        <span className="ell" title={agent.cwd}>{agent.cwd}</span>
         <span className="muted">{t.info.branch}</span>
-        <span className="ell" style={{ fontSize: 12 }}>{agent.branch ?? t.card.noGit}</span>
+        <span className="ell">{agent.branch ?? t.card.noGit}</span>
         {agent.issue && (
           <>
             <span className="muted">Issue</span>
@@ -67,8 +69,10 @@ export function InfoView({ agent }: { agent: Agent }) {
         )}
         {!shell && (
           <>
-            <span className="muted">{t.info.subagents}</span>
-            <span>{agent.subagents ? t.info.running(agent.subagents) : t.info.none}</span>
+            {agent.subagents > 0 && <>
+              <span className="muted">{t.info.subagents}</span>
+              <span>{t.info.running(agent.subagents)}</span>
+            </>}
             <span className="muted">{t.info.spend}</span>
             <span title={breakdown(agent.total.tokens)}>
               {totalTokens(agent.total.tokens) ? `${compact(totalTokens(agent.total.tokens))} tokens · ${estimate(agent.total)} ${t.info.est}` : "—"}
@@ -154,12 +158,13 @@ function Shaping({ agent }: { agent: Agent }) {
     return lists[s].length;
   };
 
+  const shown = SECTIONS.filter((s) => s === "Context" || (s === "Memory" && bot) || count(s));
   return (
     <Group
       title={t.info.shapes}
       action={
-        <button className="btn sm ghost" onClick={() => setRound((r) => r + 1)}>
-          <RotateCw size={14} />{t.info.refresh}
+        <button className="btn sm ghost" aria-label={t.info.refresh} title={t.info.refresh} onClick={() => setRound((r) => r + 1)}>
+          <RotateCw size={14} />
         </button>
       }
     >
@@ -169,7 +174,7 @@ function Shaping({ agent }: { agent: Agent }) {
         <p key={p.path} className="err">{p.path}: {p.error}</p>
       ))}
       <div>
-        {SECTIONS.map((s) => (
+        {info && shown.map((s) => (
           <div key={s} style={{ borderTop: "1px solid var(--line)" }}>
             <button className="row" style={{ width: "100%", minHeight: 36, fontSize: 13, textAlign: "left" }} aria-expanded={section === s} onClick={() => setSection(section === s ? null : s)}>
               {section === s ? <ChevronDown size={13} /> : <ChevronRight size={13} />}

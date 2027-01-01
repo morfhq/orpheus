@@ -23,7 +23,7 @@ it("shows a review without an amber question and localizes the task menu", async
     expect(turn.querySelector(".n")?.textContent).toBe("1");
     expect(turn.querySelector(".turn")).toBeNull();
     await act(() => useApp.setState({ agents: { a: { ...agent, state: "working" } } }));
-    expect(el.querySelector(".project")?.textContent).toContain("repo · ativo");
+    expect(el.querySelector(".project")?.textContent).toBe("Rrepo1");
     await act(() => { el.querySelector(".thread-card")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })); });
     expect(document.querySelector(".ctxmenu")?.textContent).toContain("Adiar por 1 hora");
   } finally {

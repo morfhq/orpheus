@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { EditorIcon } from "../components/EditorIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { ModelChip, useCatalog } from "../components/ModelPicker";
+import { EffortOptions, ModelChip, useCatalog } from "../components/ModelPicker";
 import { ProvidersSettings } from "../components/ProvidersSettings";
 import { ToolsAndSecretsSettings } from "../components/ToolsAndSecretsSettings";
 import { modesFor } from "../components/ModeSelector";
@@ -17,7 +17,7 @@ import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { useProjectName } from "../lib/useProjectName";
-import { effortsFor } from "../store/models";
+import { effortFor, splitChoice } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
 import { Switch } from "../components/ui";
 
@@ -508,7 +508,6 @@ function ProjectOverridesView({
           </Item>
           {modes.length > 0 && <Item
             id="project-permission" hit={hit} title={s.permission}
-            desc={s.permissionHint}
             stack
           >
             {[{ id: "", label: s.inherit }, ...modes].map(({ id, label }) => (
@@ -671,7 +670,6 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
               id="default-agent"
               hit={hit}
               title={t.providerSettings.defaultModel}
-              desc={t.providerSettings.defaultHint}
             >
               <UnifiedPicker
                 allowBots={false} allowCustom
@@ -734,7 +732,7 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
           <Group title={s.limits}>
             <Card>
               <Limit id="saving-messages" hit={hit} label={s.messagesPerChat} desc={s.messagesPerChatDesc} value={settings.saving.max_thread_messages} min={2} save={(n) => savingSave({ max_thread_messages: n })} />
-              <Limit id="saving-agents" hit={hit} label={s.runningAgents} desc={s.runningAgentsDesc} value={settings.saving.max_live_agents} min={1} save={(n) => savingSave({ max_live_agents: n })} />
+              <Limit id="saving-agents" hit={hit} label={s.runningAgents} value={settings.saving.max_live_agents} min={1} save={(n) => savingSave({ max_live_agents: n })} />
             </Card>
           </Group>
           <Group title={s.contextAndSpend}>
@@ -755,7 +753,7 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
           <Item id="autofix-default" hit={hit} title={s.onByDefault} desc={s.onByDefaultDesc}>
             <Toggle label={s.onByDefault} on={settings.auto_fix.enabled} onClick={() => save({ auto_fix: { ...settings.auto_fix, enabled: !settings.auto_fix.enabled } })} />
           </Item>
-          <Limit id="autofix-minutes" hit={hit} label={s.minutesBetween} desc={s.minutesBetweenDesc} value={settings.auto_fix.minutes} min={1} save={(n) => save({ auto_fix: { ...settings.auto_fix, minutes: n } })} />
+          <Limit id="autofix-minutes" hit={hit} label={s.minutesBetween} value={settings.auto_fix.minutes} min={1} save={(n) => save({ auto_fix: { ...settings.auto_fix, minutes: n } })} />
         </Card>
       );
     case "workers":
@@ -818,7 +816,7 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
     case "notifications":
       return (
         <Card>
-          <Item id="notify-needs" hit={hit} title={s.notifyNeeds} desc={s.notifyNeedsDesc}>
+          <Item id="notify-needs" hit={hit} title={s.notifyNeeds}>
             <Toggle label={s.notifyNeeds} on={settings.notifications.needs_you} onClick={() => save({ notifications: { ...settings.notifications, needs_you: !settings.notifications.needs_you } })} />
           </Item>
           <Item id="notify-done" hit={hit} title={s.notifyDone}>
@@ -1027,7 +1025,6 @@ function EditorPage({ settings, save, hit }: Ctx) {
             id="editor-import"
             hit={hit}
             title="Detected editors"
-            desc="Import font, font size, tab width, spaces/tabs, word wrap, and line numbers from Zed, VS Code, Cursor, VSCodium, Windsurf, Antigravity, Sublime Text, or Helix."
             stack
           >
             <label className="row" style={{ gap: 8, fontSize: 12.5, color: "var(--muted)", cursor: "pointer" }}>
@@ -1036,11 +1033,11 @@ function EditorPage({ settings, save, hit }: Ctx) {
                 checked={alsoOpenCmd}
                 onChange={(e) => setAlsoOpenCmd(e.target.checked)}
               />
-              Also set imported editor as external command (Open in editor)
+              Also use it for “Open in editor”
             </label>
             {sources.length === 0 && (
               <span className="hint" style={{ color: "var(--muted)" }}>
-                No local editor config files found automatically. Choose a settings file below.
+                No editor settings found.
               </span>
             )}
             <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
@@ -1099,13 +1096,13 @@ function EditorPage({ settings, save, hit }: Ctx) {
           </Item>
         </Card>
       </Group>
-      <Group title="Built-in Zed-style editor">
+      <Group title="Built-in editor">
         <Card>
           <Item
             id="editor-font"
             hit={hit}
             title="Font family"
-            desc={settings.editor.imported_from ? `Currently synced from ${settings.editor.imported_from}` : "Applied to the built-in editor tab."}
+            desc={settings.editor.imported_from ? `Imported from ${settings.editor.imported_from}` : undefined}
           >
             <input
               aria-label="Font family"
@@ -1118,7 +1115,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             />
           </Item>
-          <Item title="Font size" desc="Pixels (10 – 28).">
+          <Item title="Font size">
             <input
               aria-label="Font size"
               type="number"
@@ -1151,7 +1148,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               </button>
             </div>
           </Item>
-          <Item title="Word wrap" desc="Wrap long lines cleanly inside the viewport.">
+          <Item title="Word wrap">
             <Switch
               label="Word wrap"
               on={Boolean(settings.editor.word_wrap)}
@@ -1160,7 +1157,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               {settings.editor.word_wrap ? s.on : s.off}
             </Switch>
           </Item>
-          <Item title="Relative line numbers" desc="Show line offsets from the cursor line.">
+          <Item title="Relative line numbers">
             <Switch
               label="Relative line numbers"
               on={Boolean(settings.editor.relative_line_numbers)}
@@ -1169,7 +1166,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               {settings.editor.relative_line_numbers ? s.on : s.off}
             </Switch>
           </Item>
-          <Item title="Format on save" desc="Format with rustfmt, prettier, biome, ruff, gofmt, or shfmt on Ctrl+S.">
+          <Item title="Format on save" desc="With the formatter of the project.">
             <Switch
               label="Format on save"
               on={Boolean(settings.editor.format_on_save)}
@@ -1178,7 +1175,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               {settings.editor.format_on_save ? s.on : s.off}
             </Switch>
           </Item>
-          <Item id="editor-vim" hit={hit} title="Vim mode" desc="Enable modal Vim keybindings inside the built-in editor.">
+          <Item id="editor-vim" hit={hit} title="Vim mode">
             <Switch
               label="Vim mode"
               on={Boolean(settings.editor.vim_mode)}
@@ -1187,7 +1184,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               {settings.editor.vim_mode ? s.on : s.off}
             </Switch>
           </Item>
-          <Item title="Reset editor defaults" desc="Restore built-in font, indentation, wrap, and Vim settings.">
+          <Item title="Reset editor defaults">
             <button
               type="button"
               className="btn sm"
@@ -1311,14 +1308,8 @@ function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude"
   const current = settings[kind] ?? { model: null, effort: null };
   const name = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" }[kind];
   const catalog = useCatalog(kind);
-  const levels = effortsFor(catalog, kind, current.model ?? "");
-  // A saved level stays in sight even if the model doesn't list it.
-  const efforts = current.effort && !levels.includes(current.effort) ? [...levels, current.effort] : levels;
-  const pick = (model: string) => {
-    const accepted = effortsFor(catalog, kind, model);
-    const effort = current.effort && accepted.includes(current.effort) ? current.effort : null;
-    void save({ [kind]: { model: model || null, effort } });
-  };
+  const choice = splitChoice(catalog, current.model ?? "", current.effort ?? "");
+  const none = t.models.noOverride;
   return (
     <Card>
       <div className="setitem">
@@ -1329,12 +1320,12 @@ function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude"
         </div>
       </div>
       <Item id={`${prefix}${kind}-model`} hit={hit} title={t.models.model}>
-        <ModelChip label={t.settings.modelOf(name)} family={kind} value={current.model ?? ""} onPick={pick} icon wide />
+        <ModelChip label={t.settings.modelOf(name)} family={kind} value={current.model ?? ""} none={none} icon wide
+          onPick={(model) => void save({ [kind]: { model: model || null, effort: effortFor(catalog, kind, model, choice.effort) || null } })} />
       </Item>
       <Item id={`${prefix}${kind}-effort`} hit={hit} title={t.newTask.effort} stack>
-        {["", ...efforts].map((v) => (
-          <Option key={v} on={(current.effort ?? "") === v} onClick={() => save({ [kind]: { ...current, effort: v || null } })}>{v || t.newTask.default}</Option>
-        ))}
+        <EffortOptions family={kind} model={choice.model} value={choice.effort} none={none}
+          onPick={(effort) => void save({ [kind]: { model: choice.model || null, effort: effort || null } })} />
       </Item>
     </Card>
   );

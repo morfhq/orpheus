@@ -181,7 +181,7 @@ export const EFFORTS = {
   claude: ["low", "medium", "high", "xhigh", "max"],
   codex: ["low", "medium", "high", "xhigh"],
   opencode: [],
-  antigravity: ["none", "low", "medium", "high", "xhigh", "max"],
+  antigravity: ["low", "medium", "high", "xhigh"],
 } satisfies Record<Exclude<AgentKind, "shell">, string[]>;
 
 /** Every agent kind except plain terminal takes a model. */
@@ -217,6 +217,10 @@ export function providerOfModel(model: string, fallback: AgentKind): AgentKind {
 export function machineName(agent: Pick<Agent, "machine">, deviceName?: string | null): string {
   return agent.machine || deviceName || "local";
 }
+
+/** The machine a task runs on, named only when it is not this one. */
+export const otherMachine = (agent: Pick<Agent, "machine">, deviceName?: string | null) =>
+  agent.machine && agent.machine !== (deviceName || "local") ? agent.machine : null;
 
 export function search(agents: Agent[], query: string): Agent[] {
   const q = query.trim().toLowerCase();

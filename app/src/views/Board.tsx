@@ -43,9 +43,6 @@ export function Board() {
   const shown = query.trim() ? inProject.filter((a) => matching.has(a.id)) : inProject;
   const columns = cardsByColumn(shown);
   const waiting = groupByColumn(shown).turn.length;
-  const summary = all.length
-    ? t.board.summary(shown.length, waiting)
-    : t.board.noAgents;
 
   // Your turn and Done are read and acted on from the board: they stay whole.
   const short = (id: ColumnId) => layout.density === "compact" && (id === "working" || id === "idle");
@@ -54,7 +51,6 @@ export function Board() {
     <main className="shell">
       <header className="top">
         <h1>{t.board.title}</h1>
-        <span className="meta ell">{summary}</span>
         {filter && (
           <button className="btn sm" onClick={() => useApp.setState({ filter: null })}>
             <span className="pmark">{pname(filter)[0]?.toUpperCase()}</span>

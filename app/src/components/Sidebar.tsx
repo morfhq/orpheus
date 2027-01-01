@@ -125,17 +125,17 @@ export function Sidebar() {
           <MessageSquare size={16} />{t.sidebar.home}
         </button>
         <button className={`nav ${view.name === "board" && !fresh && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
-          <Columns3 size={16} />{t.sidebar.board}<span className="n">{agents.length}</span>
+          <Columns3 size={16} />{t.sidebar.board}<span className="n">{agents.length || ""}</span>
         </button>
         <button className={`nav ${view.name === "queue" ? "on" : ""}`} title={t.sidebar.queueSummary(questions, reviews)} onClick={jumpOldest}>
           <span className={`dot ${questions ? "turn" : reviews ? "done" : "idle"}`} style={{ margin: "0 4px" }} />
-          {t.sidebar.yourTurn}<span className={questions ? "n turn" : "n"}>{turns}</span>
+          {t.sidebar.yourTurn}<span className={questions ? "n turn" : "n"}>{turns || ""}</span>
         </button>
         <button className={`nav ${view.name === "orchestration" ? "on" : ""}`} onClick={() => open({ name: "orchestration" })}>
           <Workflow size={16} />{t.sidebar.orchestration}<span className="n">{orchestrated || ""}</span>
         </button>
         <button className={`nav ${view.name === "bots" ? "on" : ""}`} onClick={() => open({ name: "bots" })}>
-          <Bot size={16} />{t.sidebar.bots}<span className="n">{bots}</span>
+          <Bot size={16} />{t.sidebar.bots}<span className="n">{bots || ""}</span>
         </button>
         <button className="nav" style={{ color: "var(--faint)" }} aria-expanded={more} onClick={() => (setMore(!more), saveLayout({ more: !more }))}>
           {more ? <ChevronDown size={16} /> : <ChevronRight size={16} />}{t.sidebar.more}
@@ -174,7 +174,6 @@ export function Sidebar() {
           const picked = new Set(pickSessions(rows.map((r) => r.agent), openAgent).map((a) => a.id));
           for (const {agent,depth} of rows) if (!depth && marks[agent.id]?.pin) picked.add(agent.id);
           const hidden = rows.length - picked.size;
-          const activeCount = sessions.filter((s) => s.state === "working" || s.state === "starting" || s.state === "needs_you").length;
           return (
             <div key={p}>
               <div className="project" onContextMenu={(e) => showMenu(e, projectMenu(p))}>
@@ -185,8 +184,8 @@ export function Sidebar() {
                   onClick={() => (open({ name: "board" }), useApp.setState({ filter: filter === p ? null : p }))}
                 >
                   <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>
-                  <span className="ell">{pname(p)}{activeCount > 0 ? ` · ${t.threadList.active}` : ""}</span>
-                  <span className="n">{sessions.length}</span>
+                  <span className="ell">{pname(p)}</span>
+                  <span className="n">{sessions.length || ""}</span>
                 </button>
                 <button className="fold" aria-label={t.menu.newTerminalIn(pname(p))} title={t.menu.newTerminal} onClick={() => void openTerminal(p)}>
                   <SquareTerminal size={14} />
@@ -380,10 +379,10 @@ export function Sidebar() {
       </button>
       <UpdateButton />
       <LimitChip />
-      <div style={{ marginTop: -12, flex: "none", display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, border: "1px solid var(--line)", background: "var(--s1)" }}>
-        <span className={`dot ${working > 0 ? "working" : "idle"}`} />
+      {working > 0 && <div className="row" style={{ marginTop: -12, flex: "none", padding: "4px 14px 6px" }}>
+        <span className="dot working" />
         <span className="muted u-sm">{t.sidebar.workingNow(working)}</span>
-      </div>
+      </div>}
     </nav>
   );
 }

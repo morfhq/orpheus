@@ -6,7 +6,7 @@ import { useT } from "../i18n/useT";
 import { settingsForProject } from "../store/task";
 import { catalogKey, useApp } from "../store/app";
 import { KINDS, takesModel } from "../store/board";
-import { effortsFor, type Family, findModel, modelName, modelRows } from "../store/models";
+import { effortFor, effortLabel, effortsFor, type Family, findModel, modelName, modelRows, splitChoice } from "../store/models";
 import { AgentIcon } from "./AgentIcon";
 import { Popover } from "./Popover";
 import { Avatar } from "./Sprite";
@@ -18,10 +18,6 @@ const CLI_NAMES: Record<Family, string> = {
   opencode: "OpenCode",
   antigravity: "Antigravity",
 };
-
-function effortLabel(level: string, t: ReturnType<typeof useT>) {
-  return level ? t.providerChoices.levels[level] ?? level.charAt(0).toUpperCase() + level.slice(1) : t.models.default;
-}
 
 export interface UnifiedPickerProps {
   project?: string;
@@ -59,7 +55,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
   const catalogs = useApp((s) => s.catalogs);
   const raw = useApp(s => s.settings);
   const providers = useMemo(() => settingsForProject(raw, props.project).providers, [raw, props.project]);
-  const { who, model, effort, fallbackModel, fallbackEffort } = props;
+  const { who } = props;
 
   const customDef = who.startsWith("custom:") ? customAgents.find((c) => c.id === who.slice(7)) : undefined;
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
@@ -71,31 +67,25 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
     if (kind !== "shell") useApp.getState().loadModels(family, false, props.account);
   }, [family, kind, props.account, providers]);
 
-  const effectiveModel = model || fallbackModel || "";
-  const effectiveEffort = effort || fallbackEffort || "";
+  const { model, effort } = splitChoice(catalog, props.model || props.fallbackModel || "", props.effort || props.fallbackEffort || "");
   const kindLabel = customDef?.name ?? bot?.name ?? providers?.[kind]?.display_name ?? KINDS.find(([k]) => k === who)?.[1] ?? who;
-  const chipModel = customDef
-    ? effectiveModel
-      ? `${customDef.name} · ${effectiveModel}`
-      : customDef.name
-    : kind === "shell"
-      ? kindLabel
-      : !takesModel(kind)
-        ? kindLabel
-        : effectiveModel
-          ? modelName(catalog, effectiveModel)
-          : `${kindLabel} · ${t.models.default}`;
-  const chipEffort = takesModel(kind) && effectiveEffort ? ` ${effortLabel(effectiveEffort, t)}` : "";
+  const choosing = !props.lockWho && !model && (customDef ? customDef.models.length > 0 : takesModel(kind));
+  const chip = customDef
+    ? [customDef.name, model]
+    : takesModel(kind) && model
+      ? [modelName(catalog, model), effort && effortLabel(effort)]
+      : [kindLabel];
 
   return (
     <Popover
       label={props.label ?? t.newTask.agent}
       width={620}
-      className={props.className ?? "pick upick-trigger"}
+      className={`${props.className ?? "pick upick-trigger"} ${choosing ? "unset" : ""}`}
       chip={
         <>
           <AgentFace who={who} />
-          <span className="ell">{chipModel}{chipEffort}</span>
+          <span className="ell">{choosing ? t.models.choose : chip[0]}</span>
+          {!choosing && chip[1] && <span className="muted">{chip[1]}</span>}
         </>
       }
     >
@@ -118,8 +108,8 @@ function UnifiedPanel({
   statusFor,
   account,
   who,
-  model,
-  effort,
+  model: savedModel,
+  effort: savedEffort,
   fallbackModel,
   fallbackEffort,
   allowShell = true,
@@ -162,60 +152,45 @@ function UnifiedPanel({
   }, [rail, railKind, family, activeCustom, currentAccount, settings.providers, account, who]);
 
   const isCurrentProvider = who === rail;
-  const currentModelForRail = isCurrentProvider ? model : "";
-  const currentEffortForRail = isCurrentProvider ? effort : "";
+  // What runs if nothing else is picked, so the list shows it as picked.
+  const providerModel =
+    (railKind !== "shell" && saving?.on ? settings.saving[family]?.model : null) ?? activeBot?.model ??
+    (railKind !== "shell" ? settings[family]?.model : null) ?? (isCurrentProvider ? fallbackModel : null) ?? "";
+  const providerEffort =
+    (railKind !== "shell" && saving?.on ? settings.saving[family]?.effort : null) ?? activeBot?.effort ??
+    (railKind !== "shell" ? settings[family]?.effort : null) ?? (isCurrentProvider ? fallbackEffort : null) ?? "";
+  const { model, effort } = splitChoice(
+    catalog,
+    (isCurrentProvider && savedModel) || (isCurrentProvider || activeBot ? providerModel : ""),
+    (isCurrentProvider && savedEffort) || providerEffort,
+  );
 
-  const providerFallbackModel =
-    activeBot?.model ??
-    (railKind !== "shell" ? (saving?.on ? settings.saving[family]?.model : null) ?? settings[family]?.model : null) ??
-    (isCurrentProvider ? fallbackModel : null);
-  const providerFallbackEffort =
-    activeBot?.effort ??
-    (railKind !== "shell" ? (saving?.on ? settings.saving[family]?.effort : null) ?? settings[family]?.effort : null) ??
-    (isCurrentProvider ? fallbackEffort : null);
+  const { top, folded, custom } = modelRows(catalog, query, model);
+  const selectedModelValue = findModel(catalog, model)?.value ?? model;
 
-  const defaultHint = providerFallbackModel
-    ? t.models.fromSettings(modelName(catalog, providerFallbackModel))
-    : t.models.whatCliIsSetTo(CLI_NAMES[family]);
+  const activeEfforts = takesModel(railKind) && rail !== "favorites" && model ? effortsFor(catalog, family, model) : [];
 
-  const { top, folded, custom } = modelRows(catalog, query, currentModelForRail, defaultHint);
-  const selectedModelValue = currentModelForRail
-    ? (findModel(catalog, currentModelForRail)?.value ?? currentModelForRail)
-    : "";
-
-  const activeEfforts = takesModel(railKind) && rail !== "favorites"
-    ? effortsFor(catalog, family, currentModelForRail || providerFallbackModel || "")
-    : [];
-
-  const pickProviderModel = (nextWho: string, nextModel: string, nextEffort = "") => {
-    onChange({
-      who: nextWho,
-      model: nextModel,
-      effort: nextWho === who && nextModel === model ? effort : nextEffort,
-    });
+  const pick = (nextWho: string, nextModel: string) => {
+    const cat = nextWho === rail ? catalog : catalogs[catalogKey(nextWho as Family, nextWho === who ? account : undefined)];
+    const nextFamily = nextWho === rail ? family : (nextWho as Family);
+    onChange({ who: nextWho, model: nextModel, effort: effortFor(cat, nextFamily, nextModel, nextWho === who ? savedEffort || effort : "") });
   };
 
-  const handleModelClick = (nextWho: string, nextModel: string) => {
-    if (nextWho === who && nextModel === model) {
-      close();
-      return;
-    }
-    pickProviderModel(nextWho, nextModel);
+  const handleModelClick = (nextModel: string) => {
+    if (isCurrentProvider && nextModel === savedModel) return close();
+    pick(rail, nextModel);
+    // The levels are next to the list; without any there is nothing left to choose.
+    if (!effortsFor(catalog, family, nextModel).length) close();
   };
 
   const handleEffortClick = (nextEffort: string) => {
-    const nextWho = rail === "favorites" ? who : rail;
-    const nextModel = isCurrentProvider ? model : "";
-    onChange({ who: nextWho, model: nextModel, effort: nextEffort });
+    onChange({ who: rail, model: selectedModelValue, effort: nextEffort });
     close();
   };
 
   const favoriteRows: { who: string; model: string; name: string; hint: string }[] = providers.flatMap((p) => {
     const cat = catalogs[catalogKey(p, p === who ? account : undefined)];
     const items = (cat?.models ?? []).filter((m) => !m.folded).slice(0, 2);
-    if (!items.length) {
-      return [{ who: p, model: "", name: name(p), hint: p === "opencode" ? t.providerChoices.openCode : t.models.default }];
-    }
     return items.map((m) => ({ who: p, model: m.value, name: m.name, hint: name(p) }));
   }).filter((r) => !query.trim() || `${r.name} ${r.hint}`.toLowerCase().includes(query.trim().toLowerCase()));
 
@@ -231,20 +206,14 @@ function UnifiedPanel({
       if (hit) {
         e.preventDefault();
         e.stopPropagation();
-        onChange({ who: hit.who, model: hit.model, effort: hit.who === who ? effort : "" });
+        pick(hit.who, hit.model);
         close();
       }
     }
   };
 
-  const fromLabel: Record<Family, string> = {
-    claude: t.models.fromClaude,
-    codex: t.models.fromCodex,
-    opencode: t.models.fromOpenCode,
-    antigravity: t.models.fromAntigravity,
-  };
   const missing = catalog?.source === "missing";
-  const sourceLabel = !catalog || catalog.source === "cli" ? fromLabel[family] : missing ? t.models.noList : t.models.builtIn;
+  const status = activeCustom ? "" : statusFor?.(family, currentAccount);
 
   return (
     <div className="upick" onKeyDown={onPanelKeyDown} style={lockWho ? { gridTemplateColumns: "minmax(0,1fr) 186px" } : undefined}>
@@ -342,7 +311,7 @@ function UnifiedPanel({
               if (e.key !== "Enter" || e.ctrlKey) return;
               e.preventDefault();
               if (activeCustom) {
-                const pickedModel = query.trim() || (who === rail ? model : "");
+                const pickedModel = query.trim() || (who === rail ? savedModel : "");
                 onChange({ who: rail, model: pickedModel, effort: "" });
                 close();
                 return;
@@ -355,19 +324,15 @@ function UnifiedPanel({
               if (rail === "favorites") {
                 const first = favoriteRows[0];
                 if (first) {
-                  onChange({ who: first.who, model: first.model, effort: "" });
+                  pick(first.who, first.model);
                   close();
                 }
                 return;
               }
-              const match = query.trim() ? (top[0] ?? folded[0])?.value : selectedModelValue;
-              if (match !== undefined) {
-                onChange({ who: rail, model: match, effort: rail === who ? effort : "" });
-                close();
-              } else if (custom) {
-                onChange({ who: rail, model: custom, effort: rail === who ? effort : "" });
-                close();
-              }
+              const match = (query.trim() ? (top[0] ?? folded[0])?.value : selectedModelValue) || custom;
+              if (!match) return;
+              pick(rail, match);
+              close();
             }}
           />
         </div>
@@ -375,25 +340,26 @@ function UnifiedPanel({
         <div className="popbody upick-list">
           {activeCustom ? (
             <>
-              <button
-                type="button"
-                data-item
-                className="item"
-                aria-pressed={who === rail && !model}
-                onClick={() => {
-                  onChange({ who: rail, model: "", effort: "" });
-                  close();
-                }}
-              >
-                <Bot size={16} />
-                <span className="name ell">{activeCustom.name} · {t.models.default}</span>
-                <span className="meta ell">{activeCustom.command}</span>
-                {who === rail && !model && <Check size={14} />}
-              </button>
+              {!activeCustom.models.length && (
+                <button
+                  type="button"
+                  data-item
+                  className="item"
+                  aria-pressed={who === rail && !savedModel}
+                  onClick={() => {
+                    onChange({ who: rail, model: "", effort: "" });
+                    close();
+                  }}
+                >
+                  <Bot size={16} />
+                  <span className="name ell">{activeCustom.name}</span>
+                  {who === rail && !savedModel && <Check size={14} className="tick" />}
+                </button>
+              )}
               {activeCustom.models
                 .filter((m) => !query.trim() || m.toLowerCase().includes(query.trim().toLowerCase()))
                 .map((m) => {
-                  const selected = who === rail && model === m;
+                  const selected = who === rail && savedModel === m;
                   return (
                     <button
                       key={m}
@@ -448,7 +414,7 @@ function UnifiedPanel({
           ) : rail === "favorites" ? (
             <>
               {favoriteRows.map((r, i) => {
-                const active = who === r.who && model === r.model;
+                const active = who === r.who && splitChoice(catalogs[catalogKey(r.who as Family, account)], savedModel || fallbackModel || "").model === r.model;
                 return (
                   <button
                     key={`${r.who}:${r.model}`}
@@ -457,7 +423,7 @@ function UnifiedPanel({
                     className="item"
                     aria-pressed={active}
                     onClick={() => {
-                      onChange({ who: r.who, model: r.model, effort: r.who === who && r.model === model ? effort : "" });
+                      pick(r.who, r.model);
                       close();
                     }}
                   >
@@ -472,44 +438,19 @@ function UnifiedPanel({
               })}
               {favoriteRows.length === 0 && <p className="popnote">{t.models.noMatch}</p>}
             </>
-          ) : !takesModel(railKind) ? (
-            <>
-              <button
-                type="button"
-                data-item
-                className="item"
-                aria-pressed={who === rail}
-                onClick={() => {
-                  onChange({ who: rail, model: "", effort: "" });
-                  close();
-                }}
-              >
-                <AgentFace who={rail} />
-                <span className="name">{CLI_NAMES[family]} {t.models.default}</span>
-                <span className="meta ell">{t.providerChoices.openCode}</span>
-                {who === rail && <Check size={14} className="tick" />}
-              </button>
-              {catalog?.models.slice(0, 8).map((m) => (
-                <div key={m.value} className="item" style={{ opacity: 0.7, cursor: "default" }} title={m.value}>
-                  <AgentIcon kind="opencode" size={14} />
-                  <span className="name ell">{m.name}</span>
-                  <span className="meta ell u-push">{m.hint}</span>
-                </div>
-              ))}
-            </>
           ) : (
             <>
               {top.map((r, i) => {
-                const active = isCurrentProvider && r.value === selectedModelValue;
+                const active = r.value === selectedModelValue;
                 return (
                   <button
-                    key={r.value || "__default"}
+                    key={r.value}
                     type="button"
                     data-item
                     className="item"
                     aria-pressed={active}
                     title={r.hint}
-                    onClick={() => handleModelClick(rail, r.value)}
+                    onClick={() => handleModelClick(r.value)}
                   >
                     <AgentFace who={rail} />
                     <span className="name ell">{r.name}</span>
@@ -535,7 +476,7 @@ function UnifiedPanel({
               )}
               {(expanded || query.trim() !== "") &&
                 folded.map((r) => {
-                  const active = isCurrentProvider && r.value === selectedModelValue;
+                  const active = r.value === selectedModelValue;
                   return (
                     <button
                       key={r.value}
@@ -544,7 +485,7 @@ function UnifiedPanel({
                       className="item"
                       aria-pressed={active}
                       title={r.hint}
-                      onClick={() => handleModelClick(rail, r.value)}
+                      onClick={() => handleModelClick(r.value)}
                     >
                       <AgentFace who={rail} />
                       <span className="name ell">{r.name}</span>
@@ -560,7 +501,7 @@ function UnifiedPanel({
                     data-item
                     className="item"
                     onClick={() => {
-                      onChange({ who: rail, model: custom, effort: "" });
+                      pick(rail, custom);
                       close();
                     }}
                   >
@@ -576,7 +517,7 @@ function UnifiedPanel({
 
         {rail !== "shell" && rail !== "favorites" && (
           <div className="popfoot">
-            <span className="meta ell" title={sourceLabel}>{statusFor && !activeCustom ? statusFor(family, currentAccount) : sourceLabel}</span>
+            <span className="meta ell">{status}</span>
             <button
               type="button"
               className="btn sm ghost"
@@ -593,42 +534,28 @@ function UnifiedPanel({
       <div className="upick-right">
         <div className="upick-rhead">
           <span>{t.providerChoices.reason}</span>
-          <span className="meta ell">
-            {rail === "favorites" ? null : rail === "shell"
-              ? "Terminal"
-              : !takesModel(railKind)
-                ? "Auto"
-                : currentModelForRail
-                  ? modelName(catalog, currentModelForRail)
-                  : CLI_NAMES[family]}
-          </span>
         </div>
         <div className="popbody upick-efforts">
           {activeEfforts.length > 0 ? (
-            [...new Set(["", ...activeEfforts])].map((lvl) => {
-              const active = isCurrentProvider && currentEffortForRail === lvl;
+            activeEfforts.map((lvl) => {
+              const active = effort === lvl;
               return (
                 <button
-                  key={lvl || "__default"}
+                  key={lvl}
                   type="button"
                   data-item
                   className="item"
                   aria-pressed={active}
                   onClick={() => handleEffortClick(lvl)}
                 >
-                  <span className="name">{effortLabel(lvl, t)}</span>
-                  {!lvl && providerFallbackEffort && (
-                    <span className="meta u-push">{effortLabel(providerFallbackEffort, t)}</span>
-                  )}
+                  <span className="name">{effortLabel(lvl)}</span>
                   {active && <Check size={14} className="tick" />}
                 </button>
               );
             })
           ) : (
             <p className="popnote" style={{ fontSize: 12 }}>
-              {rail === "favorites"
-                ? t.providerChoices.pick
-                : t.providerChoices.runner}
+              {activeCustom || rail === "shell" || model ? t.providerChoices.noLevels : t.providerChoices.pick}
             </p>
           )}
         </div>

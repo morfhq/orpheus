@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Catalog, Model } from "../lib/ipc";
 import { EFFORTS } from "./board";
-import { effortsFor, findModel, modelName, modelRows } from "./models";
+import { effortFor, effortsFor, findModel, modelName, modelRows, splitChoice } from "./models";
 
 const model = (value: string, name: string, extra: Partial<Model> = {}): Model => ({ value, name, hint: value, efforts: null, folded: false, ...extra });
 const catalog: Catalog = {
@@ -31,27 +31,43 @@ describe("models", () => {
     expect(effortsFor(undefined, "codex", "")).toEqual(EFFORTS.codex);
   });
 
-  it("lists Default first and older models apart", () => {
-    const rows = modelRows(catalog, "", "", "what Claude Code is set to");
-    expect(names(rows.top)).toEqual(["Default", "Opus 5.5", "Fable 5.2"]);
+  it("reads a name saved with its level as the model and that level", () => {
+    const agy: Catalog = { ...catalog, models: [model("gemini-helium", "Gemini Helium", { efforts: ["low", "high"], default_effort: "high" })] };
+    expect(splitChoice(agy, "gemini-helium-high", "low")).toEqual({ model: "gemini-helium", effort: "high" });
+    expect(splitChoice(agy, "gemini-helium", "low")).toEqual({ model: "gemini-helium", effort: "low" });
+    expect(splitChoice(agy, "gemini-other-high", "low")).toEqual({ model: "gemini-other-high", effort: "low" });
+    expect(modelName(agy, "gemini-helium-low")).toBe("Gemini Helium");
+    expect(splitChoice(undefined, "gemini-helium-high")).toEqual({ model: "gemini-helium-high", effort: "" });
+  });
+
+  it("keeps the effort in use when the new model takes it", () => {
+    const codex: Catalog = { ...catalog, models: [model("a", "A", { efforts: ["low", "ultra"], default_effort: "low" })] };
+    expect(effortFor(codex, "codex", "a", "ultra")).toBe("ultra");
+    expect(effortFor(codex, "codex", "a", "max")).toBe("low");
+    expect(effortFor(catalog, "claude", "claude-haiku-4-5", "high")).toBe("");
+  });
+
+  it("offers only real models, with the older ones apart", () => {
+    const rows = modelRows(catalog, "", "");
+    expect(names(rows.top)).toEqual(["Opus 5.5", "Fable 5.2"]);
     expect(names(rows.folded)).toEqual(["Haiku 4.5"]);
     expect(rows.custom).toBeNull();
   });
 
   it("searches older models too and offers a custom name only when nothing matches", () => {
-    expect(names(modelRows(catalog, "haiku", "", "").folded)).toEqual(["Haiku 4.5"]);
-    expect(modelRows(catalog, "haiku", "", "").custom).toBeNull();
-    expect(modelRows(catalog, " claude-next ", "", "").custom).toBe("claude-next");
-    expect(modelRows(undefined, "claude-next", "", "").custom).toBeNull();
+    expect(names(modelRows(catalog, "haiku", "").folded)).toEqual(["Haiku 4.5"]);
+    expect(modelRows(catalog, "haiku", "").custom).toBeNull();
+    expect(modelRows(catalog, " claude-next ", "").custom).toBe("claude-next");
+    expect(modelRows(undefined, "claude-next", "").custom).toBeNull();
   });
 
   it("keeps a saved custom model as its own row", () => {
-    const rows = modelRows(catalog, "", "claude-next", "");
-    expect(rows.top[1]).toEqual({ value: "claude-next", name: "claude-next", hint: "custom", custom: true });
+    const rows = modelRows(catalog, "", "claude-next");
+    expect(rows.top[0]).toEqual({ value: "claude-next", name: "claude-next", hint: "custom", custom: true });
   });
 
   it("offers nothing for a CLI that is not installed", () => {
     const missing: Catalog = { models: [], default_efforts: [], source: "missing", problem: "codex was not found on PATH." };
-    expect(modelRows(missing, "", "", "").top).toEqual([]);
+    expect(modelRows(missing, "", "").top).toEqual([]);
   });
 });

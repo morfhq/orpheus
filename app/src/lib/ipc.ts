@@ -64,6 +64,8 @@ export interface Model {
   hint: string;
   /** `null` when the CLI doesn't say, empty when the model takes none. */
   efforts: string[] | null;
+  /** The level the CLI starts from, when it says. */
+  default_effort?: string | null;
   /** Older models and pinned versions. */
   folded: boolean;
 }

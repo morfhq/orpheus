@@ -49,7 +49,7 @@ it("switches between global and project scope and saves project overrides", asyn
     scopeSelect.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  expect(el.textContent).toContain("Default permission mode");
+  expect(el.textContent).toContain("Permission mode");
   const page = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>(".setnav button")).find(b => b.textContent === name)!.click();
   await act(() => page("Notifications"));
   expect(el.querySelector('[aria-label="Settings scope"]')).toBeNull();
@@ -119,10 +119,10 @@ it("keeps local edits through slow saves and serializes changes to different fie
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
   await act(() => search("permissions"));
-  expect(el.querySelector(".hitrow")?.textContent).toContain("Default permission mode");
+  expect(el.querySelector(".hitrow")?.textContent).toContain("Permission mode");
   await act(() => useApp.setState({ settings: { ...english, language: "pt-BR" } }));
   await act(() => search("permissões"));
-  expect(el.querySelector(".hitrow")?.textContent).toContain("Modo de permissão padrão");
+  expect(el.querySelector(".hitrow")?.textContent).toContain("Modo de permissão");
   await act(() => el.querySelector<HTMLButtonElement>(".hitrow")!.click());
   expect(el.querySelector('[data-setting="project-permission"]')?.textContent).toContain("Somente leitura");
   expect(el.querySelector('[aria-label="Comando de codex no projeto"]')).toBeTruthy();

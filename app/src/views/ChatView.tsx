@@ -310,7 +310,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                   }}
                 />
               )}
-              <span className="meta ell composer-hint">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
+              {over && <span className="meta ell">{t.chat.dropToAttach}</span>}
               <span className="u-push row compose-actions">
                 {agent.kind !== "shell" && !exited && <span className="meta ell" title={[agent.model, agent.effort].filter(Boolean).join(" · ")}>{modeLabel(agent.kind, agent.permission_mode, t.execution)}</span>}
                 {exited && !question && agent.kind !== "shell" && <span className="meta">{t.execution.onResume}</span>}
@@ -337,13 +337,13 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                   />
                 )}
                 {working && (
-                  <button className="btn sm" onClick={stop} title={t.agent.stopHint}>
-                    <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
+                  <button className="btn sm" onClick={stop} title={`${t.agent.stopHint} (Esc)`}>
+                    <Square size={12} />{t.agent.stop}
                   </button>
                 )}
                 {working && (!agent.native || agent.kind === "codex") && <button className="btn sm" disabled={!message || sending || !chat.loaded} title={t.chat.immediate} onClick={() => send(true)}>{t.chat.steer}</button>}
                 <button className="btn sm white" disabled={!message || disabled || sending || !chat.loaded} onClick={() => send()}>
-                  {working ? t.chat.queue : t.chat.send}<span className="kbd">Enter</span>
+                  {working ? t.chat.queue : t.chat.send}
                 </button>
               </span>
             </div>
@@ -538,28 +538,28 @@ const Tool = memo(
     return (
       <div>
         <div className="toolrow">
-          <button aria-expanded={open} disabled={!result?.output} onClick={() => setOpen(!open)}>
+          <button aria-expanded={open} disabled={!result?.output} style={item.file && agentId ? { flex: "none" } : undefined} onClick={() => setOpen(!open)}>
             {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
             <span style={{ color: "var(--text)", fontWeight: 500, flex: "none" }}>{verb(item.name)}</span>
-            <span className="ell" style={{ fontSize: 12 }}>{summary}</span>
-            <span className="u-push"/>
+            {!(item.file && agentId) && <span className="ell" style={{ fontSize: 12 }}>{summary}</span>}
+          </button>
+          {item.file && <FileLinks agentId={agentId} cwd={cwd} text="" file={item.file} />}
+          <span className="u-push toolstate">
             {!result ? (
               live ? <span className="dot working" /> : <span className="meta">{t.chat.noResult}</span>
             ) : !result.ok ? (
               <span className="err">{result.note ?? t.chat.failed}</span>
-            ) : item.file ? (
-              <span style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-                <span className="u-done">+{result.added}</span> <span className="u-del">−{result.removed}</span>
-              </span>
+            ) : result.added > 0 || result.removed > 0 ? (
+              <><span className="u-done">+{result.added}</span> <span className="u-del">−{result.removed}</span></>
             ) : (
-              result.note && <span className="meta u-nowrap">{result.note}</span>
+              result.note && <span className="meta">{result.note}</span>
             )}
-          </button>
+          </span>
           {inTask && result?.ok && (
             <button className="mdlink" style={{ flex: "none", fontSize: 12 }} onClick={onDiff}>{t.chat.viewDiff}</button>
           )}
         </div>
-        <FileLinks agentId={agentId} cwd={cwd} text={open ? result?.output ?? "" : ""} file={item.file ?? undefined} />
+        {open && <FileLinks agentId={agentId} cwd={cwd} text={result?.output ?? ""} />}
         {open && result && <pre className="cmd toolout">{result.output}</pre>}
       </div>
     );

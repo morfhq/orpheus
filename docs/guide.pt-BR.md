@@ -43,11 +43,11 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 
 ### Novas tarefas
 
-- Escolha o provedor, o modelo, o esforço, o modo de execução e a branch base abaixo do prompt. Se você tiver perfis configurados, escolha a conta aqui. Os workers que usam o mesmo provedor herdam essa conta.
+- Escolha o provedor, o modelo, o esforço, o modo de execução e a branch base abaixo do prompt. O Orpheus nunca inicia um modelo que você não escolheu: a primeira tarefa de um projeto pede um, e as próximas lembram dele. Se você tiver perfis configurados, escolha a conta aqui. Os workers que usam o mesmo provedor herdam essa conta.
 - Por padrão, uma worktree parte da branch principal do repositório. Você pode digitar o nome da nova branch. O Orpheus usa palavras-chave locais em disputas, perfis de conta e provedores com configurações personalizadas. Para a conta padrão do Claude ou do Codex sem personalizações, pode usar a CLI do provedor para sugerir o nome.
 - Cada projeto lembra o último agente ou bot, modelo, esforço, modo e a escolha de worktree. “Criar e continuar” (`Ctrl Shift Enter`, `Cmd` no macOS) cria a tarefa e deixa o diálogo aberto para a próxima.
 - “Modelos” insere no cursor um texto que você salvou, e salva o que você escreveu como modelo, para aquele projeto ou para todos. Renomeie, edite e exclua em Settings.
-- As listas de modelos, na tarefa nova e em Settings, vêm da CLI instalada (`codex debug models`, e um pedido `list_models` ao Claude Code, que não gasta um turno da API), com uma lista embutida para quando não dá para perguntar. Dá para digitar um nome quando a busca não encontra nada.
+- As listas de modelos, na tarefa nova e em Settings, vêm da CLI instalada (`codex debug models`, e um pedido `list_models` ao Claude Code, que não gasta um turno da API), com uma lista embutida para quando não dá para perguntar. O Antigravity lista cada modelo uma vez por nível de esforço (`agy models`); o Orpheus mostra o modelo uma vez, com os níveis em **Raciocínio**. Dá para digitar um nome quando a busca não encontra nada.
 - "From an issue" preenche o prompt com uma issue aberta do projeto (pelo `gh`), nomeia o branch `issue-<n>-<título>` e faz o pull request fechá-la.
 - Arquivos soltos no prompt de uma tarefa nova ou no terminal de um agente viram caminhos escritos ali; uma imagem colada é salva antes em `attachments/`, na pasta de dados. No terminal de um agente, `Ctrl V` cola; um terminal comum deixa essa tecla para o programa que roda nele, então cole com `Ctrl Shift V`. O Claude pode pedir permissão antes de ler um arquivo fora da pasta da tarefa.
 
@@ -160,7 +160,7 @@ Eles podem ser mudados em Settings.
 
 ### Provedores, contas e backups
 
-- Em **Configurações → Provedores**, escolha o provedor e o modelo padrão, configure o executável e adicione perfis de conta. Use uma pasta separada para cada conta, com caminho absoluto ou iniciado por `~`. Entre na conta pelo perfil. Perfis do OpenCode e do Antigravity que compartilhavam a pasta padrão podem exigir um novo login.
+- Em **Configurações → Provedores**, escolha com o que as novas tarefas começam (ou **Perguntar sempre**), configure o executável e adicione perfis de conta. Use uma pasta separada para cada conta, com caminho absoluto ou iniciado por `~`. Entre na conta pelo perfil. Perfis do OpenCode e do Antigravity que compartilhavam a pasta padrão podem exigir um novo login.
 - Desativar o provedor impede iniciar ou retomar tarefas com ele. **Mostrar em Uso** controla a exibição dos limites e gastos. Quando atingir o limite, selecione outra conta manualmente.
 - Você pode adicionar CLIs personalizadas e usá-las em disputas. Coloque entre aspas os argumentos com espaços. As predefinições do Aider enviam uma mensagem e encerram a execução após a resposta.
 - **Exportar JSON** inclui idioma, notificações, atalhos e preferências do editor. Restaure essas preferências usando um backup com versão do Orpheus. Configure comandos, provedores personalizados, credenciais, contas e máquinas remotas separadamente.

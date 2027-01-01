@@ -62,7 +62,7 @@ h1,h2,p,pre{margin:0}
 .shell{flex:1;min-width:0;margin:8px 8px 8px 0;background:var(--s1);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;position:relative}
 .top{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line)}
 h1,h2{font-kerning:normal;word-spacing:.1em}
-.top h1{margin:0;font-size:var(--fs-xl);font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+.top h1{margin:0;font-size:var(--fs-xl);font-weight:600;letter-spacing:-.01em;white-space:nowrap}
 .colhead{display:flex;align-items:center;gap:8px;height:28px;padding:0 2px;font-weight:600;flex:none}
 .colhead .n{font-size:var(--fs-xs);color:var(--faint);font-weight:400}
 .ct-turn{color:var(--turn)}.ct-idle{color:var(--muted)}
@@ -123,7 +123,7 @@ textarea.docedit{width:100%;height:100%;resize:none;background:var(--sunken);bor
 .err{font-size:var(--fs-xs);color:var(--del)}
 .field.bad{border-color:var(--del)}
 .dhead{display:flex;align-items:flex-start;gap:12px;padding:20px 22px 0}
-.dhead h2{margin:0;font-size:var(--fs-xl);font-weight:600;letter-spacing:-.02em;line-height:1.3}
+.dhead h2{margin:0;font-size:var(--fs-xl);font-weight:600;letter-spacing:-.01em;line-height:1.3}
 .dbody{display:flex;flex-direction:column;gap:14px;padding:12px 22px 20px}
 .dfoot{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:var(--s2)}
 .dfoot .meta{margin-right:auto}
@@ -289,6 +289,9 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .toolrow{display:flex;align-items:center;gap:8px;min-width:0}
 .toolrow>button:first-child{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:28px;padding:0 4px;border:0;color:var(--muted);font-size:var(--fs-sm);text-align:left}
 .toolrow>button:disabled{cursor:default}
+.toolrow>.mdlink{font-size:var(--fs-xs);color:var(--muted);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toolrow>.mdlink:hover{color:var(--text);text-decoration:underline}
+.toolstate{flex:none;font-size:var(--fs-xs);white-space:nowrap}
 .toolout{margin:2px 0 4px 25px;max-height:260px;overflow:auto}
 .subrow{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 12px;border-color:var(--line);border-radius:var(--r-md);background:var(--s2);font-size:var(--fs-sm);text-align:left}
 .subrow:disabled{cursor:default}
@@ -303,7 +306,7 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .chatbox:focus-within{border-color:var(--faint)}
 
 .bhead{display:flex;align-items:center;gap:16px;padding:20px 24px;border-bottom:1px solid var(--line);background:#131313}
-.bhead h2{margin:2px 0;font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.2;font-family:var(--font-sans)}
+.bhead h2{margin:2px 0;font-size:22px;font-weight:600;letter-spacing:-.01em;line-height:1.2;font-family:var(--font-sans)}
 .bavatar{width:72px;height:72px;flex:none;border-radius:var(--r-2xl);border:1px solid var(--line);background:var(--bg);display:flex;align-items:center;justify-content:center}
 .bgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;align-items:start}
 .bname{display:flex;align-items:center;gap:2px;height:40px;padding:0 12px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--s2)}
@@ -425,21 +428,19 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .upick-rfoot{flex:none;padding:6px;border-top:1px solid var(--line)}
 
 /* Workspace-first onboarding & home chat canvas. */
-.home{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:24px 28px 28px;overflow-y:auto}
-.home-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;width:100%;max-width:760px;min-height:220px;padding:24px 0}
-.home-title{font-size:clamp(26px,3vw,34px);font-weight:600;letter-spacing:-.03em;line-height:1.15}
-.home-sub{color:var(--muted);font-size:var(--fs-md);max-width:520px}
-.home-starters{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
-.home-chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--s2);color:var(--muted);font-size:var(--fs-sm)}
-.home-chip:hover{border-color:var(--line2);background:var(--s3);color:var(--text)}
-.home-foot{width:100%;max-width:840px;flex:none;display:flex;flex-direction:column;gap:8px}
-.home:has(.home-foot){justify-content:safe center;gap:32px}
-.home:has(.home-foot) .home-center{flex:0 0 auto;min-height:0;padding:0}
-.home-foot{max-width:900px}
-.launch-destination{color:var(--muted);gap:8px;flex-wrap:wrap;padding:0 6px}
+.home{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:28px;padding:min(24vh,230px) 28px 28px;overflow:hidden auto}
+.home-center{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;width:100%;max-width:760px}
+.home-center>*{position:relative}
+.home-title{margin:0;font-size:clamp(24px,2.6vw,30px);font-weight:600;letter-spacing:-.015em;line-height:1.15}
+.home-sub{margin:0;color:var(--muted);font-size:var(--fs-md);max-width:520px}
+/* Orpheus plays behind everything: dim, and gone before it reaches the composer. */
+.home-center>.home-art{position:absolute;left:50%;bottom:-70px;height:min(483px,54vh);width:auto;max-width:none;transform:translateX(-46%);opacity:.2;pointer-events:none;user-select:none;mask-image:linear-gradient(#000 35%,transparent 96%)}
+.home-foot{position:relative;width:100%;max-width:840px;flex:none;display:flex;flex-direction:column;gap:8px}
+.top.bare{border-bottom-color:transparent}
+.launch-destination{max-width:180px;margin-right:4px}
 .launch-controls{gap:6px;flex-wrap:wrap}
 .launch-controls .upick-trigger{max-width:min(240px,100%)}
-.launch-start{flex-shrink:0}
+.launch-start{flex:none;width:32px;padding:0;justify-content:center;border-radius:50%}
 .ready-pill{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--s2);font-size:var(--fs-xs);color:var(--muted)}
 .ready-pill:hover{border-color:var(--line2);color:var(--text)}
 
@@ -596,7 +597,11 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .outbox-items .pending .u-fill{min-width:72px}
 .message-actions .btn{font-size:var(--fs-xs);height:23px;padding-inline:6px}
 @media (hover:hover){
-  [data-message]:not(:hover):not(:focus-within) .message-actions{opacity:0}
+  [data-message]{position:relative}
+  /* Over what follows, so a message leaves no gap for them. */
+  .message-actions{position:absolute;z-index:1;top:100%;left:-6px;margin-top:-4px;flex-wrap:nowrap;padding:2px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--s2)}
+  .said .message-actions{left:auto;right:0}
+  [data-message]:not(:hover):not(:focus-within) .message-actions{opacity:0;pointer-events:none}
 }
 .chatbox textarea{max-height:min(200px,24cqh)}
 @container conversation (max-width:640px){
