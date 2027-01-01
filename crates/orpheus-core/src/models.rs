@@ -72,8 +72,16 @@ pub fn list(kind: AgentKind, programs: &Programs, dir: &Path) -> Catalog {
             };
         }
         eprintln!("orpheus: listing the models of {name}: {e:#}");
+        let msg = e.to_string();
+        let problem = if kind == AgentKind::Antigravity
+            && (msg.to_lowercase().contains("sign in") || msg.to_lowercase().contains("login"))
+        {
+            format!("{name} is not signed in (run `{program} login`). Showing the built-in list.")
+        } else {
+            format!("Could not ask {name}. Showing the built-in list.")
+        };
         Catalog {
-            problem: Some(format!("Could not ask {name}. Showing the built-in list.")),
+            problem: Some(problem),
             ..built_in(kind)
         }
     })
@@ -111,22 +119,30 @@ fn built_in(kind: AgentKind) -> Catalog {
             ("openai/gpt-5", "GPT-5 (OpenCode)"),
         ],
         AgentKind::Antigravity => &[
-            ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
-            ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)"),
-            ("gemini-4-hydrogen-low", "Gemini 4 Hydrogen (Low)"),
+            ("gemini-4-hydrogen", "Gemini 4 Hydrogen"),
+            ("gemini-4-helium", "Gemini 4 Helium"),
+            ("claude-sonnet-4-6", "Claude Sonnet 4.6"),
+            ("claude-opus-4-6", "Claude Opus 4.6"),
         ],
         AgentKind::Shell => &[],
     };
+    let agy_efforts = (kind == AgentKind::Antigravity).then(|| {
+        ANTIGRAVITY_EFFORTS
+            .iter()
+            .map(|e| (*e).to_string())
+            .collect::<Vec<_>>()
+    });
     let models = names
         .iter()
         .map(|&(value, name)| Model {
             value: value.into(),
             name: name.into(),
             hint: value.into(),
+            efforts: agy_efforts.clone(),
             ..Model::default()
         })
         .collect();
-    catalog(models, Vec::new(), Source::BuiltIn)
+    catalog(models, agy_efforts.unwrap_or_default(), Source::BuiltIn)
 }
 
 fn claude(programs: &Programs, dir: &Path) -> Result<Catalog> {
@@ -203,36 +219,70 @@ fn parse_opencode(out: &str) -> Result<Catalog> {
 }
 
 fn parse_antigravity(out: &str) -> Result<Catalog> {
+    let efforts: Vec<String> = ANTIGRAVITY_EFFORTS.iter().map(|e| (*e).to_string()).collect();
+    if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(out.trim())
+        && let Some(arr) = obj.get("models").and_then(Value::as_array)
+    {
+        let models: Vec<Model> = arr
+            .iter()
+            .filter_map(|m| {
+                let value = m["id"].as_str().or_else(|| m["value"].as_str())?.trim();
+                let name = m["name"]
+                    .as_str()
+                    .or_else(|| m["displayName"].as_str())
+                    .unwrap_or(value)
+                    .trim();
+                (!value.is_empty()).then(|| Model {
+                    value: value.to_string(),
+                    name: name.to_string(),
+                    hint: m["description"].as_str().unwrap_or("Antigravity CLI").to_string(),
+                    efforts: Some(efforts.clone()),
+                    folded: false,
+                })
+            })
+            .collect();
+        if !models.is_empty() {
+            return Ok(catalog(models, efforts, Source::Cli));
+        }
+    }
     let models: Vec<Model> = out
         .lines()
         .filter_map(|line| {
-            let (value, name) = line.split_once('\t')?;
-            let value = value.trim();
-            (!value.is_empty()).then(|| Model {
-                value: value.to_string(),
-                name: name.trim().to_string(),
-                hint: "Antigravity CLI".into(),
-                efforts: Some(
-                    ANTIGRAVITY_EFFORTS
-                        .iter()
-                        .map(|e| (*e).to_string())
-                        .collect(),
-                ),
-                folded: false,
-            })
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            if let Some((value, name)) = trimmed.split_once('\t') {
+                let value = value.trim();
+                return (!value.is_empty()).then(|| Model {
+                    value: value.to_string(),
+                    name: name.trim().to_string(),
+                    hint: "Antigravity CLI".into(),
+                    efforts: Some(efforts.clone()),
+                    folded: false,
+                });
+            }
+            // Fallback for multi-space padded columns: `<slug>   <Display Name>`
+            if let Some(pos) = trimmed.find("  ") {
+                let value = trimmed[..pos].trim();
+                let name = trimmed[pos..].trim();
+                if !value.is_empty() && !value.contains(' ') && !name.is_empty() {
+                    return Some(Model {
+                        value: value.to_string(),
+                        name: name.to_string(),
+                        hint: "Antigravity CLI".into(),
+                        efforts: Some(efforts.clone()),
+                        folded: false,
+                    });
+                }
+            }
+            None
         })
         .collect();
     if models.is_empty() {
         bail!("Antigravity listed no models");
     }
-    Ok(catalog(
-        models,
-        ANTIGRAVITY_EFFORTS
-            .iter()
-            .map(|e| (*e).to_string())
-            .collect(),
-        Source::Cli,
-    ))
+    Ok(catalog(models, efforts, Source::Cli))
 }
 
 fn text(value: &Value) -> String {
@@ -384,7 +434,7 @@ pub(crate) fn capture(
             .current_dir(dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null()),
+            .stderr(Stdio::piped()),
     )?;
     // Small enough for the pipe's buffer; a program that exits early is judged
     // by what it printed.
@@ -392,20 +442,37 @@ pub(crate) fn capture(
         let _ = stdin.write_all(input.as_bytes());
     }
     let mut stdout = child.stdout.take().context("no output pipe")?;
-    let (send, done) = mpsc::channel();
+    let mut stderr = child.stderr.take().context("no error pipe")?;
+    let (send_out, done_out) = mpsc::channel();
     std::thread::spawn(move || {
         let mut out = String::new();
         let read = stdout.read_to_string(&mut out);
-        let _ = send.send(read.map(|_| out));
+        let _ = send_out.send(read.map(|_| out));
     });
-    let out = done.recv_timeout(limit);
+    let (send_err, done_err) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut err = String::new();
+        let read = stderr.read_to_string(&mut err);
+        let _ = send_err.send(read.map(|_| err));
+    });
+    let out = done_out.recv_timeout(limit);
     if out.is_err() {
         tree.kill(&mut child);
     }
     let status = child.wait()?;
     let out = out.context("timed out")??;
+    let err = done_err.recv_timeout(Duration::from_millis(200)).ok().and_then(Result::ok).unwrap_or_default();
     if !status.success() {
-        bail!("{program} exited with {status}");
+        let detail = err
+            .lines()
+            .chain(out.lines())
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or_default();
+        if detail.is_empty() {
+            bail!("{program} exited with {status}");
+        }
+        bail!("{program} exited with {status}: {detail}");
     }
     Ok(out)
 }
@@ -538,5 +605,20 @@ mod new_provider_tests {
             listed.default_efforts,
             ["none", "low", "medium", "high", "xhigh", "max"]
         );
+
+        let spaced = parse_antigravity("gemini-4-helium   Gemini 4 Helium\n").unwrap();
+        assert_eq!(spaced.models[0].value, "gemini-4-helium");
+        assert_eq!(spaced.models[0].name, "Gemini 4 Helium");
+
+        let json_out = parse_antigravity(
+            r#"{"models":[{"id":"claude-sonnet-4-6","displayName":"Claude Sonnet 4.6"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(json_out.models[0].value, "claude-sonnet-4-6");
+        assert_eq!(json_out.models[0].name, "Claude Sonnet 4.6");
+
+        let fallback = built_in(AgentKind::Antigravity);
+        assert!(!fallback.default_efforts.is_empty());
+        assert!(fallback.models.iter().all(|m| m.efforts.is_some()));
     }
 }

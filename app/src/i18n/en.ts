@@ -62,6 +62,7 @@ export const en = {
   },
   sidebar: {
     navigation: "Navigation",
+    home: "Chat",
     newTask: "New task",
     search: "Search",
     board: "Board",
@@ -293,7 +294,8 @@ export const en = {
     groups: { agents: "Agents", tasks: "Tasks", app: "App" },
     pages: {
       agents: { title: "Agents", hint: "Used by new tasks. A bot's own model and effort come first." },
-      accounts: { title: "Accounts", hint: "Several accounts per provider. Planned, not built yet (roadmap 12)." },
+      accounts: { title: "Accounts", hint: "CLI authentication and named provider account profiles." },
+      reach: { title: "Orpheus Reach", hint: "Remote SSH/VPS hosts and authenticated daemon pairing." },
       templates: { title: "Templates", hint: "Texts to start tasks from, for one project or all of them." },
       saving: { title: "Token saving", hint: "For tasks started with “Save tokens”. The model and effort asked for a task still win; these come before the bot's." },
       autofix: { title: "Auto-fix CI", hint: "Sends new failed checks and collaborators' review comments to the agent of a pull request, without being asked, up to 3 times. It spends tokens on its own." },
@@ -700,8 +702,18 @@ export const en = {
     recheck: "Check again",
   },
   welcome: {
-    title: "Welcome to Orpheus",
-    text: "Each task gets its own agent and git worktree. You follow along on the board and only step in when it's your turn.",
+    title: "What are we building?",
+    text: "Pick a folder and start chatting — Orpheus isolates each task in its own git worktree.",
+    pickFolder: "Pick a project folder…",
+    agentsReady: (n: number) => `${n} ${plural(n, "agent", "agents")} ready`,
+    checkAgents: "Check agents",
+    starters: [
+      "Fix a failing test",
+      "Refactor an API route",
+      "Scaffold a new feature",
+    ],
+    askPlaceholder: "Ask anything or describe a task…",
+    openSettings: "Agent settings…",
     steps: [
       ["Add a project", "Pick a folder with a git repository."],
       ["Create a task", "Describe what you want; the agent works on a separate branch."],
@@ -731,7 +743,7 @@ export const en = {
     emptyHint: "Agents show up here, linked to the one that started them, when a coordinator starts workers or a bot hands work to another.",
   },
   panel: {
-    tabs: { info: "Info", diff: "Diff", pr: "PR" },
+    tabs: { info: "Info", diff: "Diff", pr: "PR", preview: "Preview", split: "Split" },
     resize: "Resize sidebar",
     resizeHint: "Drag to resize · double-click to reset",
     details: "Details",

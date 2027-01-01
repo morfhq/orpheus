@@ -65,6 +65,31 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Manages Orpheus Reach remote pairing and hosts.
+    Reach {
+        #[command(subcommand)]
+        command: ReachCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum ReachCommand {
+    /// Shows Orpheus Reach status and paired hosts.
+    Status,
+    /// Generates a new one-time pairing token.
+    Pair,
+    /// Adds a remote host (SSH or TCP target).
+    Add {
+        target: String,
+        #[arg(long, default_value = "")]
+        name: String,
+        #[arg(long)]
+        tcp: bool,
+    },
+    /// Removes a paired remote host by id.
+    Remove { id: String },
+    /// Tests connectivity to a paired remote host by id.
+    Test { id: String },
 }
 
 #[derive(Subcommand)]
@@ -269,6 +294,36 @@ fn execute(command: Command) -> Result<()> {
         }
         Command::SetupStatus { code } => {
             call("/setup", Some(json!({ "code": code })))?;
+        }
+        Command::Reach { command } => {
+            let home = orpheus_core::platform::home_dir().context("could not find home dir")?;
+            let data_dir = orpheus_core::platform::default_data_dir(&home);
+            let client = orpheus_core::client::Client::new(&data_dir);
+            match command {
+                ReachCommand::Status => {
+                    let s = client.call("reach_status", Value::Null)?;
+                    println!("{s:#}");
+                }
+                ReachCommand::Pair => {
+                    let p = client.call("reach_pair_token", Value::Null)?;
+                    println!("{p:#}");
+                }
+                ReachCommand::Add { target, name, tcp } => {
+                    let h = client.call(
+                        "reach_add_host",
+                        json!({ "name": name, "target": target, "ssh": !tcp }),
+                    )?;
+                    println!("{h:#}");
+                }
+                ReachCommand::Remove { id } => {
+                    client.call("reach_remove_host", json!({ "id": id }))?;
+                    println!("removed {id}");
+                }
+                ReachCommand::Test { id } => {
+                    let r = client.call("reach_test_host", json!({ "id": id }))?;
+                    println!("{r:#}");
+                }
+            }
         }
         Command::Hook { .. } | Command::Statusline => unreachable!("handled in run"),
     }

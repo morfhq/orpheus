@@ -33,15 +33,17 @@ pub fn check(programs: &Programs) -> Vec<Tool> {
         ("claude", programs.claude.as_str()),
         ("codex", programs.codex.as_str()),
         ("opencode", programs.opencode.as_str()),
+        ("antigravity", programs.antigravity.as_str()),
     ];
     wanted
         .into_iter()
         .map(|(name, program)| {
             let path = platform::resolve_program(program);
             let version = path.as_deref().and_then(version_of);
-            let signed_in = (name == "gh" && path.is_some()).then(|| {
-                path.as_deref()
-                    .is_some_and(|p| succeeds(p, &["auth", "status"]))
+            let signed_in = path.as_deref().and_then(|p| match name {
+                "gh" => Some(succeeds(p, &["auth", "status"])),
+                "antigravity" => Some(succeeds(p, &["models"])),
+                _ => None,
             });
             Tool {
                 name: name.into(),
@@ -106,9 +108,15 @@ mod tests {
         );
         let gh = dir.join("gh");
         script(&gh, "#!/bin/sh\n[ \"$1\" = auth ] && exit 1\nexit 0\n");
+        let agy = dir.join("agy");
+        script(
+            &agy,
+            "#!/bin/sh\n[ \"$1\" = models ] && exit 1\necho '1.6.7'\n",
+        );
         Programs {
             claude: ok.to_string_lossy().into_owned(),
             gh: gh.to_string_lossy().into_owned(),
+            antigravity: agy.to_string_lossy().into_owned(),
             codex: dir.join("missing").to_string_lossy().into_owned(),
             ..Programs::default()
         }
@@ -124,6 +132,9 @@ mod tests {
             get("claude").version.as_deref(),
             Some("claude 9.9.9 (test)")
         );
+        assert!(get("antigravity").found);
+        assert_eq!(get("antigravity").version.as_deref(), Some("1.6.7"));
+        assert_eq!(get("antigravity").signed_in, Some(false));
         assert!(!get("codex").found);
         assert_eq!(get("codex").version, None);
         assert_eq!(get("codex").signed_in, None);

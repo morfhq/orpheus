@@ -1,6 +1,7 @@
 The icons in this folder come from Lobe Icons (https://github.com/lobehub/lobe-icons),
 package @lobehub/icons-static-svg 1.107.0: claudecode-color.svg (claude.svg),
-codex-color.svg (codex.svg), geminicli-color.svg (gemini.svg) and opencode.svg,
+codex-color.svg (codex.svg), geminicli-color.svg (gemini.svg),
+antigravity-color.svg (antigravity.svg), and opencode.svg,
 the last one with its `currentColor` fill set to #ededed. They are under the MIT
 license below. The brands they depict remain trademarks of their owners.
 

@@ -63,6 +63,7 @@ export const pt: Copy = {
   },
   sidebar: {
     navigation: "Navegação",
+    home: "Chat",
     newTask: "Nova tarefa",
     search: "Buscar",
     board: "Quadro",
@@ -294,7 +295,8 @@ export const pt: Copy = {
     groups: { agents: "Agentes", tasks: "Tarefas", app: "App" },
     pages: {
       agents: { title: "Agentes", hint: "Usados em tarefas novas. O modelo e o esforço do próprio bot vêm primeiro." },
-      accounts: { title: "Contas", hint: "Várias contas por provedor. Planejado, ainda não implementado (roadmap 12)." },
+      accounts: { title: "Contas", hint: "Login nas CLIs e perfis de conta por provedor." },
+      reach: { title: "Orpheus Reach", hint: "Hosts remotos SSH/VPS e pareamento autenticado do daemon." },
       templates: { title: "Modelos", hint: "Textos para começar tarefas, de um projeto ou de todos." },
       saving: { title: "Economia de tokens", hint: "Para tarefas iniciadas com “Economizar tokens”. O modelo e o esforço pedidos na tarefa continuam valendo; estes vêm antes dos do bot." },
       autofix: { title: "Corrigir CI automaticamente", hint: "Envia novos checks com falha e comentários de revisão de colaboradores ao agente de um pull request, sem você pedir, até 3 vezes. Gasta tokens por conta própria." },
@@ -693,8 +695,18 @@ export const pt: Copy = {
     recheck: "Verificar de novo",
   },
   welcome: {
-    title: "Boas-vindas ao Orpheus",
-    text: "Cada tarefa ganha o próprio agente e a própria worktree git. Você acompanha pelo quadro e só entra em cena quando é a sua vez.",
+    title: "O que vamos construir?",
+    text: "Escolha uma pasta e comece a conversar — o Orpheus isola cada tarefa na própria worktree git.",
+    pickFolder: "Escolher pasta do projeto…",
+    agentsReady: (n) => `${n} ${plural(n, "agente pronto", "agentes prontos")}`,
+    checkAgents: "Verificar agentes",
+    starters: [
+      "Corrigir um teste falhando",
+      "Refatorar uma rota da API",
+      "Criar uma nova funcionalidade",
+    ],
+    askPlaceholder: "Pergunte algo ou descreva uma tarefa…",
+    openSettings: "Configurações dos agentes…",
     steps: [
       ["Adicione um projeto", "Escolha uma pasta com um repositório git."],
       ["Crie uma tarefa", "Descreva o que você quer; o agente trabalha em uma branch separada."],
@@ -724,7 +736,7 @@ export const pt: Copy = {
     emptyHint: "Os agentes aparecem aqui, ligados a quem os iniciou, quando um coordenador inicia workers ou um bot passa trabalho para outro.",
   },
   panel: {
-    tabs: { info: "Info", diff: "Diff", pr: "PR" },
+    tabs: { info: "Info", diff: "Diff", pr: "PR", preview: "Preview", split: "Dividir" },
     resize: "Redimensionar a barra lateral",
     resizeHint: "Arraste para redimensionar · clique duplo para restaurar",
     details: "Detalhes",

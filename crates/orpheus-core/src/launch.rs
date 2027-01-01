@@ -31,6 +31,8 @@ pub struct Launch<'a> {
     pub worker: Option<Worker<'a>>,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
+    pub permission_mode: Option<&'a str>,
+    pub account_dir: Option<&'a Path>,
     /// Session to continue instead of starting a new one.
     pub resume: Option<&'a str>,
     /// Claude: continue a copy of `resume`, leaving the original alone.
@@ -383,6 +385,14 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             // `=` keeps a value starting with `-` from becoming another option.
             args.extend(l.model.map(|m| format!("--model={m}")));
             args.extend(l.effort.map(|e| format!("--effort={e}")));
+            if let Some(pm) = l.permission_mode {
+                let mapped = match pm {
+                    "accept-edits" => "acceptEdits",
+                    "auto" => "bypassPermissions",
+                    other => other,
+                };
+                args.push(format!("--permission-mode={mapped}"));
+            }
             if l.cheap_explore {
                 args.push("--agents".into());
                 args.push(CHEAP_EXPLORE.into());
@@ -411,6 +421,20 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                 args.push("-c".into());
                 args.push(format!("model_reasoning_effort={}", json!(e)));
             }
+            if let Some(pm) = l.permission_mode {
+                match pm {
+                    "auto" => args.push("--full-auto".into()),
+                    "accept-edits" => {
+                        args.push("--ask-for-approval".into());
+                        args.push("on-request".into());
+                    }
+                    "default" => {
+                        args.push("--ask-for-approval".into());
+                        args.push("untrusted".into());
+                    }
+                    _ => {}
+                }
+            }
             if let Some(s) = system {
                 args.push("-c".into());
                 args.push(format!("developer_instructions={}", json!(s)));
@@ -426,6 +450,9 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
         }
         AgentKind::OpenCode => {
             args.push("--standalone".into());
+            if l.permission_mode == Some("auto") {
+                args.push("--auto".into());
+            }
             if let Some(id) = l.resume {
                 args.push("--session".into());
                 args.push(id.into());
@@ -449,6 +476,15 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                 args.push("--effort".into());
                 args.push(e.into());
             }
+            if let Some(pm) = l.permission_mode {
+                match pm {
+                    "accept-edits" | "auto" | "plan" => {
+                        args.push("--mode".into());
+                        args.push(pm.into());
+                    }
+                    _ => {}
+                }
+            }
             args.push("--settings".into());
             args.push(
                 antigravity_settings_path(l.data_dir, l.agent_id)
@@ -466,11 +502,22 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
 
 /// Prepares provider-specific config and hooks outside the user's files.
 pub fn environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
-    match l.kind {
-        AgentKind::OpenCode => opencode_environment(l),
-        AgentKind::Antigravity => antigravity_environment(l),
-        _ => Ok(Vec::new()),
+    let mut env = match l.kind {
+        AgentKind::OpenCode => opencode_environment(l)?,
+        AgentKind::Antigravity => antigravity_environment(l)?,
+        _ => Vec::new(),
+    };
+    if let Some(dir) = l.account_dir {
+        let val = dir.to_string_lossy().into_owned();
+        match l.kind {
+            AgentKind::Claude => env.push(("CLAUDE_CONFIG_DIR".into(), val)),
+            AgentKind::Codex => env.push(("CODEX_HOME".into(), val)),
+            AgentKind::OpenCode => env.push(("XDG_CONFIG_HOME".into(), val)),
+            AgentKind::Antigravity => env.push(("ANTIGRAVITY_HOME".into(), val)),
+            AgentKind::Shell => {}
+        }
     }
+    Ok(env)
 }
 
 fn opencode_plugin_dir(data_dir: &Path) -> PathBuf {
@@ -842,6 +889,8 @@ mod tests {
                 worker: None,
                 model: None,
                 effort: None,
+                permission_mode: None,
+                account_dir: None,
                 resume: None,
                 fork: false,
                 cli: Path::new("/x/orpheus"),
@@ -876,6 +925,8 @@ mod tests {
                 worker,
                 model: None,
                 effort: None,
+                permission_mode: None,
+                account_dir: None,
                 resume: None,
                 fork: false,
                 cli: Path::new("/x/orpheus"),
@@ -987,6 +1038,8 @@ mod new_provider_tests {
                 worker: None,
                 model: None,
                 effort: None,
+                permission_mode: None,
+                account_dir: None,
                 resume: None,
                 fork: false,
                 cli: Path::new("orpheus"),
@@ -1018,6 +1071,8 @@ mod new_provider_tests {
             worker: None,
             model: Some("opencode-go/deepseek-v4.1-flash"),
             effort: Some("high"),
+            permission_mode: None,
+            account_dir: None,
             resume: Some("ses_123"),
             fork: false,
             cli: Path::new("/x/orpheus"),
@@ -1071,6 +1126,8 @@ mod new_provider_tests {
             worker: None,
             model: Some("gemini-4-hydrogen-high"),
             effort: Some("high"),
+            permission_mode: None,
+            account_dir: None,
             resume: Some("conv-1"),
             fork: false,
             cli: Path::new("/x/orpheus"),

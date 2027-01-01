@@ -96,27 +96,22 @@ export default function App() {
 
   return (
     <div className="page">
-      {fresh && view.name === "board" ? (
-        <Welcome />
-      ) : (
-        <>
-          {view.name !== "settings" && <Sidebar />}
-          {view.name === "board" && <Board />}
-          {view.name === "queue" && <QueueView id={view.id} tab={view.tab} />}
-          {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
-          {view.name === "race" && <RaceView key={view.id} race={view.id} />}
-          {view.name === "terminal" && <TerminalView key={view.id} id={view.id} />}
-          {view.name === "bots" && <Bots initial={view.bot} />}
-          {view.name === "office" && <Office />}
-          {view.name === "orchestration" && <Orchestration selected={view.agent} />}
-          {view.name === "archive" && <ArchiveView />}
-          {view.name === "spend" && <SpendView />}
-          {view.name === "automations" && <AutomationsView />}
-          {view.name === "settings" && <SettingsView />}
-          {view.name === "sessions" && <SessionsView />}
-          {view.name === "session" && <SessionView key={view.session.id} session={view.session} />}
-        </>
-      )}
+      {view.name !== "settings" && <Sidebar />}
+      {(view.name === "home" || (fresh && view.name === "board")) && <Welcome />}
+      {view.name === "board" && !fresh && <Board />}
+      {view.name === "queue" && <QueueView id={view.id} tab={view.tab} />}
+      {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
+      {view.name === "race" && <RaceView key={view.id} race={view.id} />}
+      {view.name === "terminal" && <TerminalView key={view.id} id={view.id} />}
+      {view.name === "bots" && <Bots initial={view.bot} />}
+      {view.name === "office" && <Office />}
+      {view.name === "orchestration" && <Orchestration selected={view.agent} />}
+      {view.name === "archive" && <ArchiveView />}
+      {view.name === "spend" && <SpendView />}
+      {view.name === "automations" && <AutomationsView />}
+      {view.name === "settings" && <SettingsView />}
+      {view.name === "sessions" && <SessionsView />}
+      {view.name === "session" && <SessionView key={view.session.id} session={view.session} />}
       <Proposing />
       {modal === "new" && <NewTask />}
       {modal === "palette" && <Palette />}

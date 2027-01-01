@@ -1,4 +1,4 @@
-import { Check, X } from "lucide-react";
+import { Check, LogIn, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type Tool } from "../lib/ipc";
 import { useT } from "../i18n/useT";
@@ -11,7 +11,10 @@ const INSTALL: Record<string, string> = {
   claude: "npm i -g @anthropic-ai/claude-code",
   codex: "npm i -g @openai/codex",
   opencode: "opencode.ai",
+  antigravity: "agy",
 };
+
+const SIGN_IN_TOOLS = new Set(["gh", "antigravity", "claude", "codex", "opencode"]);
 
 /** The programs Orpheus needs, and which of them this machine has. */
 export function ToolsStatus() {
@@ -28,6 +31,17 @@ export function ToolsStatus() {
   }, []);
   useEffect(check, [check]);
 
+  const signIn = (tool: string) => {
+    api
+      .authLogin(tool)
+      .then((terminal) => {
+        const app = useApp.getState();
+        app.apply({ type: "terminal_opened", terminal });
+        app.open({ name: "terminal", id: terminal.id });
+      })
+      .catch((e) => useApp.getState().fail(e));
+  };
+
   return (
     <div className="tools" style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", textAlign: "left" }}>
       {tools?.map((tool) => {
@@ -41,8 +55,20 @@ export function ToolsStatus() {
                 {!tool.found ? t.tools.notFound : tool.signed_in === false ? t.tools.notSignedIn : (tool.version ?? t.tools.found)}
               </span>
               {!tool.found && <div className="meta">{t.tools.install(INSTALL[tool.name] ?? tool.name)}</div>}
-              {tool.found && tool.signed_in === false && <div className="meta">gh auth login</div>}
+              {tool.found && tool.signed_in === false && (
+                <div className="meta">{tool.name === "antigravity" ? "agy login" : "gh auth login"}</div>
+              )}
             </div>
+            {tool.found && SIGN_IN_TOOLS.has(tool.name) && (
+              <button
+                type="button"
+                className={`btn sm ${tool.signed_in === false ? "white" : "ghost"}`}
+                onClick={() => signIn(tool.name)}
+              >
+                <LogIn size={13} />
+                Sign in
+              </button>
+            )}
           </div>
         );
       })}

@@ -2,18 +2,19 @@ import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
-import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { Popover } from "../components/Popover";
 import { addProject } from "../components/Sidebar";
 import { Avatar } from "../components/Sprite";
+import { ModeSelector, type PermissionMode } from "../components/ModeSelector";
+import { UnifiedPicker } from "../components/UnifiedPicker";
 import { CloseButton, Dialog, Switch } from "../components/ui";
-import { type AgentKind, api, type Bot, type Branches, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
+import { type AgentKind, api, type Branches, type Issue, type IssueRef, type ProjectSetup, type Runner } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
-import { clock, KINDS, nearlyOut, PROVIDERS, takesModel } from "../store/board";
-import { effortsFor, type Family } from "../store/models";
+import { clock, KINDS, nearlyOut, PROVIDERS } from "../store/board";
+import { type Family } from "../store/models";
 import { baseRows, type Choices, insertText, loadChoices, type Mode, proposedBranch, saveChoices, teamChoice, templatesFor, withTemplate } from "../store/task";
 import { useProjectName } from "../lib/useProjectName";
 
@@ -86,6 +87,8 @@ export function NewTask() {
   /** `null` until a branch name is typed. */
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(settings.saving.enabled);
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
+  const [account, setAccount] = useState("");
   const [mode, setMode] = useState<Mode>(first.mode);
   const [unchecked, setUnchecked] = useState(first.unchecked);
   const pickProject = (next: string) => {
@@ -123,6 +126,7 @@ export function NewTask() {
   };
 
   const agent = useAgent(who, saving);
+  const accounts = (settings.accounts ?? []).filter((a) => a.provider === agent.kind);
   const usage = useApp((s) => s.usage);
   const out = nearlyOut(usage, agent.kind, Date.now());
   const shell = who === "shell";
@@ -167,12 +171,6 @@ export function NewTask() {
   }, [project]);
 
   const close = () => useApp.setState({ modal: null });
-  const choose = (next: string) => {
-    touch(setWho)(next);
-    // The bot's own model shows as the default; sending it would override token saving.
-    setModel("");
-    setEffort("");
-  };
   const title = prompt.trim().split("\n")[0];
   const proposed = proposedBranch(prompt, issue, terminal);
   const baseBranch = base ?? branches?.default ?? "";
@@ -225,6 +223,8 @@ export function NewTask() {
         kind: botName ? undefined : (who as AgentKind),
         model: shell ? undefined : model,
         effort: shell ? undefined : effort,
+        permission_mode: shell || permissionMode === "default" ? undefined : permissionMode,
+        account: shell || !account ? undefined : account,
         saving: shell ? undefined : saving,
         coordinator: coordinating,
         ...(mates.length ? teamChoice(bots.map((b) => b.name), who, unchecked) : {}),
@@ -333,28 +333,41 @@ export function NewTask() {
           <span className="what">{t.newTask.run}</span>
           {!racing && (
             <>
-              <AgentChip value={who} onPick={choose} />
-              {takesModel(agent.kind) && (
-                <>
-                  <ModelChip
-                    key={agent.family}
-                    family={agent.family}
-                    value={model}
-                    fallback={agent.model}
-                    onPick={(next) => {
-                      touch(setModel)(next);
-                      setEffort("");
-                    }}
-                  />
-                  <EffortChip
-                    family={agent.family}
-                    model={model || agent.model || ""}
-                    value={effort}
-                    fallback={agent.effort}
-                    onPick={touch(setEffort)}
-                    saving={{ on: saving, toggle: () => setSaving(!saving), brief: settings.saving.brief }}
-                  />
-                </>
+              <UnifiedPicker
+                who={who}
+                model={model}
+                effort={effort}
+                fallbackModel={agent.model}
+                fallbackEffort={agent.effort}
+                saving={{ on: saving, toggle: () => setSaving(!saving), brief: settings.saving.brief }}
+                onChange={(next) => {
+                  touched.current = true;
+                  if (next.who !== who) setAccount("");
+                  setWho(next.who);
+                  setModel(next.model);
+                  setEffort(next.effort);
+                }}
+              />
+              {!shell && <ModeSelector value={permissionMode} onPick={setPermissionMode} />}
+              {!shell && accounts.length > 0 && (
+                <Popover
+                  label="Account"
+                  width={260}
+                  chip={<span>{accounts.find((a) => a.id === account)?.label ?? "Default account"}</span>}
+                >
+                  {(close) => (
+                    <div className="popbody">
+                      <span className="pophead">Account</span>
+                      <Item on={!account} onClick={() => (setAccount(""), close())}>Default account</Item>
+                      {accounts.map((a) => (
+                        <Item key={a.id} on={account === a.id} onClick={() => (setAccount(a.id), close())}>
+                          <span className="name">{a.label}</span>
+                          <span className="meta ell">{a.config_dir}</span>
+                        </Item>
+                      ))}
+                    </div>
+                  )}
+                </Popover>
               )}
             </>
           )}
@@ -530,7 +543,7 @@ const parentOf = (path: string) =>
     .replace(/^\/(?:home|Users)\/[^/]+/, "~")
     .replace(/^[A-Za-z]:[\\/]Users[\\/][^\\/]+/, "~");
 
-function ProjectChip({ projects, value, onPick }: { projects: string[]; value: string; onPick: (project: string) => void }) {
+export function ProjectChip({ projects, value, onPick }: { projects: string[]; value: string; onPick: (project: string) => void }) {
   const t = useT();
   const pname = useProjectName();
   const mark = (p: string) => <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>;
@@ -556,85 +569,6 @@ function ProjectChip({ projects, value, onPick }: { projects: string[]; value: s
           >
             <Plus size={14} />{t.sidebar.addProject}…
           </Item>
-        </div>
-      )}
-    </Popover>
-  );
-}
-
-const agentOf = (bot: Bot) => KINDS.find(([k]) => k === bot.agent)?.[1] ?? bot.agent;
-
-function AgentFace({ who }: { who: string }) {
-  return who.startsWith("bot:") ? <Avatar bot={who.slice(4)} size={16} /> : <AgentIcon kind={who as AgentKind} />;
-}
-
-function AgentChip({ value, onPick, label, terminal = true }: { value: string; onPick: (who: string) => void; label?: string; terminal?: boolean }) {
-  const t = useT();
-  const bots = useApp((s) => s.bots);
-  const name = value.startsWith("bot:") ? value.slice(4) : KINDS.find(([k]) => k === value)?.[1];
-  return (
-    <Popover label={label ?? t.newTask.agent} width={300} chip={<><AgentFace who={value} /><span className="ell">{name}</span></>}>
-      {(close) => {
-        const row = (who: string, text: string, hint?: string) => (
-          <Item key={who} on={value === who} onClick={() => (onPick(who), close())}>
-            <AgentFace who={who} />
-            <span className="name">{text}</span>
-            {hint && <span className="meta ell">{hint}</span>}
-          </Item>
-        );
-        return (
-          <div className="popbody">
-            <span className="pophead">{t.newTask.runBy}</span>
-            {row("claude", "Claude Code")}
-            {row("codex", "Codex")}
-            {row("opencode", "OpenCode")}
-            {row("antigravity", "Antigravity")}
-            {terminal && row("shell", "Terminal", t.newTask.noPrompt)}
-            {bots.length > 0 && (
-              <>
-                <hr />
-                <span className="pophead">{t.sidebar.bots}</span>
-                {bots.map((b) => row(`bot:${b.name}`, b.name, [b.role, agentOf(b)].filter(Boolean).join(" · ")))}
-              </>
-            )}
-          </div>
-        );
-      }}
-    </Popover>
-  );
-}
-
-function EffortChip(props: {
-  family: Family;
-  /** The model that will run, `""` for the CLI's default. */
-  model: string;
-  value: string;
-  fallback?: string | null;
-  onPick: (effort: string) => void;
-  label?: string;
-  unset?: string;
-  saving?: { on: boolean; toggle: () => void; brief: boolean };
-}) {
-  const t = useT();
-  const { value, fallback, saving } = props;
-  const levels = effortsFor(useCatalog(props.family), props.family, props.model);
-  const unset = props.unset ?? (fallback ? t.newTask.defaultOf(fallback) : t.newTask.defaultEffort);
-  return (
-    <Popover label={props.label ?? t.newTask.effort} width={290} chip={value || unset}>
-      {(close) => (
-        <div className="popbody">
-          <span className="pophead">{levels.length ? t.newTask.effortHead : t.newTask.noEfforts}</span>
-          {["", ...levels].map((v) => (
-            <Item key={v} on={value === v} onClick={() => (props.onPick(v), close())}>
-              {v || (fallback ? t.newTask.defaultOf(fallback) : t.newTask.default)}
-            </Item>
-          ))}
-          {saving && (
-            <>
-              <hr />
-              <SwitchItem on={saving.on} onClick={saving.toggle} label={t.newTask.saveTokens} hint={t.newTask.savingHint(saving.brief)} />
-            </>
-          )}
         </div>
       )}
     </Popover>
@@ -875,26 +809,16 @@ function RunnerRow({ n, entry, saving, change, remove }: { n: number; entry: Ent
   return (
     <div className="line runner">
       <span className="meta" style={{ width: 14, flex: "none" }}>{n}</span>
-      <AgentChip label={t.newTask.agentOfRunner(n)} terminal={false} value={entry.who} onPick={(who) => change({ who, model: "", effort: "" })} />
-      {takesModel(agent.kind) && <ModelChip
-        key={agent.family}
-        label={t.newTask.modelOfRunner(n)}
-        icon
-        wide
-        family={agent.family}
-        value={entry.model}
-        fallback={agent.model}
-        onPick={(model) => change({ ...entry, model, effort: "" })}
-      />}
-      {takesModel(agent.kind) && <EffortChip
-        label={t.newTask.effortOfRunner(n)}
-        unset={agent.effort ? t.newTask.defaultOf(agent.effort) : t.newTask.effortUnset}
-        family={agent.family}
-        model={entry.model || agent.model || ""}
-        value={entry.effort}
-        fallback={agent.effort}
-        onPick={(effort) => change({ ...entry, effort })}
-      />}
+      <UnifiedPicker
+        label={t.newTask.agentOfRunner(n)}
+        allowShell={false}
+        who={entry.who}
+        model={entry.model}
+        effort={entry.effort}
+        fallbackModel={agent.model}
+        fallbackEffort={agent.effort}
+        onChange={(next) => change({ who: next.who, model: next.model, effort: next.effort })}
+      />
       {remove && (
         <button
           type="button"
