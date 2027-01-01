@@ -1,10 +1,11 @@
 import { useT } from "../i18n/useT";
 import { useNow } from "../lib/useNow";
 import { useApp } from "../store/app";
-import { clock, elapsed, limitState, PROVIDERS } from "../store/board";
+import { clock, elapsed, limitState, usageLabel } from "../store/board";
 
 export function PlanLimits() {
   const t = useT();
+  const settings = useApp(s => s.settings);
   const usage = useApp((s) => s.usage);
   const now = useNow(30_000);
   const providers = [...usage].sort((a, b) => a.provider.localeCompare(b.provider));
@@ -16,10 +17,10 @@ export function PlanLimits() {
         <span className="meta">{t.plan.empty}</span>
       )}
       {providers.map((u) => {
-        const name = PROVIDERS[u.provider];
+        const name = usageLabel(settings, u.provider, u.account);
         const age = elapsed(u.updated_at, now);
         return (
-          <div key={u.provider} className="botcard" style={{ borderStyle: "solid", borderWidth: 1, flexDirection: "column", alignItems: "stretch", gap: 8 }}>
+          <div key={`${u.provider}:${u.account ?? ""}`} className="botcard" style={{ borderStyle: "solid", borderWidth: 1, flexDirection: "column", alignItems: "stretch", gap: 8 }}>
             <span className="row">
               <span className="u-bold">{name}</span>
               <span className="meta u-push">{t.plan.updated(t.time.ago(age))}</span>

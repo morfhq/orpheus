@@ -208,7 +208,8 @@ export interface LimitWindow {
 
 /** A provider's plan limits, as it last reported them. */
 export interface Usage {
-  provider: "claude" | "codex";
+  provider: Exclude<AgentKind, "shell">;
+  account?: string | null;
   windows: LimitWindow[];
   updated_at: number;
 }

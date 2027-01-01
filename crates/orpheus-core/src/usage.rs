@@ -25,6 +25,8 @@ pub struct Window {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Usage {
     pub provider: AgentKind,
+    #[serde(default)]
+    pub account: Option<String>,
     pub windows: Vec<Window>,
     /// When the provider reported it, in milliseconds since 1970.
     pub updated_at: u64,
@@ -85,6 +87,7 @@ pub fn codex(line: &Value) -> Option<Usage> {
         .collect();
     let at = chrono::DateTime::parse_from_rfc3339(line["timestamp"].as_str()?).ok()?;
     (!windows.is_empty()).then(|| Usage {
+        account: None,
         provider: AgentKind::Codex,
         windows,
         updated_at: u64::try_from(at.timestamp_millis()).unwrap_or(0),
@@ -124,6 +127,7 @@ pub fn antigravity(out: &str, now: u64) -> Option<Usage> {
         }
     }
     (!windows.is_empty()).then_some(Usage {
+        account: None,
         provider: AgentKind::Antigravity,
         windows,
         updated_at: now,
@@ -151,6 +155,7 @@ pub fn opencode(out: &str, now: u64) -> Option<Usage> {
         });
     }
     (!windows.is_empty()).then_some(Usage {
+        account: None,
         provider: AgentKind::OpenCode,
         windows,
         updated_at: now,
@@ -195,7 +200,7 @@ impl Limits {
     pub fn nearly_out(&self, provider: AgentKind, now: u64) -> Option<Window> {
         self.all
             .iter()
-            .find(|u| u.provider == provider)?
+            .find(|u| u.provider == provider && u.account.is_none())?
             .windows
             .iter()
             .filter(|w| w.used_percent >= PAUSE_AT && w.resets_at.is_some_and(|r| r > now))
@@ -205,7 +210,7 @@ impl Limits {
 
     /// A dated reading, which replaces an older one. Says whether it did.
     pub fn read(&mut self, usage: Usage) -> bool {
-        match self.all.iter_mut().find(|u| u.provider == usage.provider) {
+        match self.all.iter_mut().find(|u| u.provider == usage.provider && u.account == usage.account) {
             Some(old) if old.updated_at >= usage.updated_at => false,
             Some(old) => {
                 *old = usage;
@@ -221,6 +226,10 @@ impl Limits {
     /// What an agent's status line shows. It runs again without a new answer,
     /// repeating old numbers, so only what changed for that agent counts.
     pub fn report(&mut self, agent: &str, windows: Vec<Window>, now: u64) -> bool {
+        self.report_account(agent, None, windows, now)
+    }
+
+    pub fn report_account(&mut self, agent: &str, account: Option<String>, windows: Vec<Window>, now: u64) -> bool {
         let last = self.reported.entry(agent.to_string()).or_default();
         let news: Vec<Window> = windows
             .iter()
@@ -234,9 +243,10 @@ impl Limits {
         let at = self
             .all
             .iter()
-            .position(|u| u.provider == AgentKind::Claude);
+            .position(|u| u.provider == AgentKind::Claude && u.account == account);
         let at = at.unwrap_or_else(|| {
             self.all.push(Usage {
+                account,
                 provider: AgentKind::Claude,
                 windows: Vec::new(),
                 updated_at: now,
@@ -278,6 +288,7 @@ mod tests {
     fn a_window_that_is_nearly_out_blocks_only_until_it_resets() {
         let mut limits = Limits::default();
         limits.read(Usage {
+            account: None,
             provider: AgentKind::Claude,
             windows: vec![win("5-hour", 96.0), win("Weekly", 40.0)],
             updated_at: 1,
@@ -288,6 +299,7 @@ mod tests {
         assert!(limits.nearly_out(AgentKind::Claude, 1000).is_none());
         assert!(limits.nearly_out(AgentKind::Codex, 999).is_none());
         limits.read(Usage {
+            account: None,
             provider: AgentKind::Claude,
             windows: vec![win("5-hour", 94.9)],
             updated_at: 2,
@@ -373,9 +385,21 @@ mod tests {
     }
 
     #[test]
+    fn profile_limits_do_not_overwrite_or_block_the_default_account() {
+        let mut limits = Limits::default();
+        limits.report_account("a", Some("work".into()), vec![win("5-hour", 99.0)], 1);
+        limits.report("b", vec![win("5-hour", 25.0)], 2);
+        let rows = limits.all();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].account.as_deref(), Some("work"));
+        assert!(limits.nearly_out(AgentKind::Claude, 1).is_none());
+    }
+
+    #[test]
     fn keeps_the_newest_reading_on_disk() {
         let dir = tempfile::tempdir().unwrap();
         let usage = |used, at| Usage {
+            account: None,
             provider: AgentKind::Codex,
             windows: vec![win("Weekly", used)],
             updated_at: at,

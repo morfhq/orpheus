@@ -216,6 +216,10 @@ describe("nearlyOut", () => {
   ] }];
   it("is the nearly used window that resets last, and nothing once it has reset", () => {
     expect(nearlyOut(usage, "claude", 1000)?.label).toBe("Weekly");
+    expect(nearlyOut(usage, "claude", 1000, "work")).toBeUndefined();
+    const work = [{ ...usage[0], account: "work" }];
+    expect(nearlyOut(work, "claude", 1000, "work")?.label).toBe("Weekly");
+    expect(nearlyOut(work, "claude", 1000)).toBeUndefined();
     expect(nearlyOut(usage, "claude", 5000)?.label).toBe("Weekly");
     expect(nearlyOut(usage, "claude", 9000)).toBeUndefined();
     expect(nearlyOut(usage, "codex", 1000)).toBeUndefined();

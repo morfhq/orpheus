@@ -1,6 +1,6 @@
 // Board rules without React, so they can be tested.
 import { locale, t } from "../i18n";
-import type { Agent, AgentKind, AgentState, ExternalSession, HubEvent, LimitWindow, Message, ProjectTerminal, Sum, Tokens, Usage } from "../lib/ipc";
+import type { Agent, AgentKind, AgentState, ExternalSession, HubEvent, LimitWindow, Message, ProjectTerminal, Sum, Tokens, Usage, Settings } from "../lib/ipc";
 
 export type ColumnId = "turn" | "working" | "done" | "idle";
 
@@ -266,24 +266,30 @@ export function limitState(w: LimitWindow, now: number): "reset" | "reached" | "
 export const PAUSE_AT = 95;
 
 /** The window of `kind`'s plan that is almost used up and has not reset yet, the one that resets last. */
-export function nearlyOut(usage: Usage[], kind: AgentKind, now: number): (LimitWindow & { resets_at: number }) | undefined {
-  const windows = usage.find((u) => u.provider === kind)?.windows ?? [];
+export function nearlyOut(usage: Usage[], kind: AgentKind, now: number, account = ""): (LimitWindow & { resets_at: number }) | undefined {
+  const windows = usage.find((u) => u.provider === kind && (u.account ?? "") === account)?.windows ?? [];
   return windows
     .filter((w): w is LimitWindow & { resets_at: number } => w.used_percent >= PAUSE_AT && w.resets_at !== null && w.resets_at > now)
     .sort((a, b) => b.resets_at - a.resets_at)[0];
 }
 
-export const PROVIDERS: Record<Usage["provider"], string> = { claude: "Claude", codex: "Codex" };
+export const PROVIDERS: Record<Usage["provider"], string> = { claude: "Claude", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" };
+
+export function usageLabel(settings: Settings, provider: Usage["provider"], account?: string | null) {
+  const name = settings.providers?.[provider]?.display_name || PROVIDERS[provider];
+  if (!account) return name;
+  return name + " · " + (settings.providers?.[account]?.display_name || settings.accounts?.find(a => a.id === account)?.label || account);
+}
 
 /**
  * The windows to warn about, the worst first: full ones before near ones, then
  * the full one that resets last, or the near one with the most used.
  */
 export function limitWarnings(usage: Usage[], now: number) {
-  const found = usage.flatMap(({ provider, windows }) =>
+  const found = usage.flatMap(({ provider, account, windows }) =>
     windows.flatMap((window) => {
       const state = limitState(window, now);
-      return state === "near" || state === "reached" ? [{ provider, window, state }] : [];
+      return state === "near" || state === "reached" ? [{ provider, account, window, state }] : [];
     }),
   );
   // An unknown reset may be the furthest one.
@@ -306,9 +312,8 @@ export function clock(at: number, now: number): string {
  * not stopped by the limit, and a terminal has no plan.
  */
 export function limitNote(agent: Agent, usage: Usage[], now: number): string | null {
-  // Only Claude and Codex report plan limits.
-  if ((agent.kind !== "claude" && agent.kind !== "codex") || agent.state === "done") return null;
-  const windows = usage.find((u) => u.provider === agent.kind)?.windows ?? [];
+  if (agent.kind === "shell" || agent.state === "done") return null;
+  const windows = usage.find((u) => u.provider === agent.kind && (u.account ?? null) === (agent.account ?? null))?.windows ?? [];
   const reached = windows.filter((w) => limitState(w, now) === "reached");
   if (!reached.length) return null;
   const name = PROVIDERS[agent.kind];

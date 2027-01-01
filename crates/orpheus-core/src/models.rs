@@ -433,7 +433,7 @@ pub(crate) fn capture(
     capture_with_environment(program, args, input, dir, limit, &[])
 }
 
-fn capture_with_environment(
+pub(crate) fn capture_with_environment(
     program: &str,
     args: &[&str],
     input: &str,

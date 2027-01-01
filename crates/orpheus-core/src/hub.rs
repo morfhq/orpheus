@@ -396,12 +396,11 @@ impl Hub {
         std::thread::spawn(move || {
             loop {
                 if let Some(hub) = weak_usage.upgrade() {
-                    let agents = hub.agents();
-                    if agents.iter().any(|a| a.kind == AgentKind::Antigravity) {
-                        hub.refresh_antigravity_usage();
-                    }
-                    if agents.iter().any(|a| a.kind == AgentKind::OpenCode) {
-                        hub.refresh_opencode_usage();
+                    let providers = hub.agents().into_iter()
+                        .filter(|a| matches!(a.kind, AgentKind::OpenCode | AgentKind::Antigravity))
+                        .map(|a| (a.kind, a.account)).collect::<HashSet<_>>();
+                    for (kind, account) in providers {
+                        hub.refresh_provider_usage(kind, account);
                     }
                 } else {
                     break;
@@ -2052,7 +2051,8 @@ impl Hub {
         };
         let mut scan = self.store.lock().unwrap().scan(id)?;
         let mut used = agent.spend;
-        if let Some(usage) = spend::scan(&mut scan, &mut used, Path::new(transcript)) {
+        if let Some(mut usage) = spend::scan(&mut scan, &mut used, Path::new(transcript)) {
+            usage.account = agent.account.clone();
             self.keep_limits(|limits| limits.read(usage));
         }
         let total = spend::sum(&used, None, &self.settings().prices);
@@ -2139,50 +2139,30 @@ impl Hub {
     pub fn usage(&self) -> Vec<Usage> {
         let settings = self.settings();
         self.limits.lock().unwrap().all().into_iter()
-            .filter(|u| settings.visible(u.provider, None)).collect()
+            .filter(|u| settings.visible(u.provider, u.account.as_deref())
+                && u.account.as_ref().is_none_or(|id| settings.accounts.iter().any(|a| a.id == *id && a.provider == u.provider)))
+            .collect()
     }
 
-    fn refresh_opencode_usage(&self) {
-        let program = &self.config.programs.opencode;
-        let (target, leading) = crate::platform::launch_target(program);
-        let Ok(output) = std::process::Command::new(target)
-            .args(leading)
-            .args([
-                "api",
-                "--standalone",
-                "GET",
-                "/api/experimental/usage/limits",
-            ])
-            .current_dir(&self.config.data_dir)
-            .output()
-        else {
-            return;
+    fn refresh_provider_usage(&self, kind: AgentKind, account: Option<String>) {
+        let settings = self.settings();
+        if !settings.visible(kind, account.as_deref()) { return; }
+        let Ok(cfg) = settings.provider(kind, account.as_deref()) else { return };
+        let programs = self.config.programs.configured(kind, cfg.command.as_deref());
+        let mut env: Vec<_> = cfg.env.into_iter().collect();
+        env.extend(launch::account_environment(kind, cfg.config_dir.as_deref().map(Path::new)));
+        let (program, args): (&str, &[&str]) = match kind {
+            AgentKind::OpenCode => (&programs.opencode, &["api", "--standalone", "GET", "/api/experimental/usage/limits"]),
+            AgentKind::Antigravity => (&programs.antigravity, &["usage", "--json"]),
+            _ => return,
         };
-        if !output.status.success() {
-            return;
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        if let Some(usage) = usage::opencode(&text, now_ms()) {
-            self.keep_limits(|limits| limits.read(usage));
-        }
-    }
-
-    fn refresh_antigravity_usage(&self) {
-        let program = &self.config.programs.antigravity;
-        let (target, leading) = crate::platform::launch_target(program);
-        let Ok(output) = std::process::Command::new(target)
-            .args(leading)
-            .args(["usage", "--json"])
-            .current_dir(&self.config.data_dir)
-            .output()
-        else {
-            return;
+        let Ok(text) = models::capture_with_environment(program, args, "", &self.config.data_dir, Duration::from_secs(15), &env) else { return };
+        let reading = match kind {
+            AgentKind::OpenCode => usage::opencode(&text, now_ms()),
+            _ => usage::antigravity(&text, now_ms()),
         };
-        if !output.status.success() {
-            return;
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        if let Some(usage) = usage::antigravity(&text, now_ms()) {
+        if let Some(mut usage) = reading {
+            usage.account = account;
             self.keep_limits(|limits| limits.read(usage));
         }
     }
@@ -2190,7 +2170,8 @@ impl Hub {
     /// The `rate_limits` an agent's status line was given.
     pub(crate) fn report_limits(&self, id: &str, rate_limits: &serde_json::Value) {
         let windows = usage::claude_windows(rate_limits);
-        self.keep_limits(|limits| limits.report(id, windows, now_ms()));
+        let Ok(agent) = self.agent(id) else { return };
+        self.keep_limits(|limits| limits.report_account(id, agent.account, windows, now_ms()));
     }
 
     /// The `context_window` an agent's status line was given.

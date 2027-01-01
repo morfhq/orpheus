@@ -139,7 +139,7 @@ export function NewTask() {
   const agent = useAgent(who, saving);
   const accounts = (settings.accounts ?? []).filter((a) => a.provider === agent.kind && settings.providers?.[a.id]?.enabled !== false);
   const usage = useApp((s) => s.usage);
-  const out = nearlyOut(usage, agent.kind, Date.now());
+  const out = nearlyOut(usage, agent.kind, Date.now(), account);
   const shell = who === "shell";
   const racing = mode === "race";
   const coordinating = mode === "coordinate" && !shell;
