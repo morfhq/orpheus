@@ -36,7 +36,12 @@ export function Welcome() {
 
   const recall = (p: string) => {
     const { settings, bots } = useApp.getState();
-    return loadChoices(p, settings.default_agent, bots.map((b) => b.name));
+    const fallbackWho = settings.default_custom_agent ? `custom:${settings.default_custom_agent}` : settings.default_agent;
+    const loaded = loadChoices(p, fallbackWho, bots.map((b) => b.name));
+    if (!loaded.model && settings.default_custom_agent && loaded.who === fallbackWho && settings.custom_default_model) {
+      loaded.model = settings.custom_default_model;
+    }
+    return loaded;
   };
   const [initial] = useState(() => recall(project));
   const [who, setWho] = useState(initial.who);
@@ -76,9 +81,10 @@ export function Welcome() {
   const drop = useFileDrop(field, (next) => setPrompt((cur) => next(cur)), who !== "shell");
 
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
-  const kind: AgentKind = bot?.agent ?? (who as AgentKind);
+  const isCustom = who.startsWith("custom:");
+  const kind: AgentKind = bot?.agent ?? (isCustom ? "shell" : (who as AgentKind));
   const family: Family = kind === "shell" ? "claude" : kind;
-  const fallbackModel = (saving ? settings.saving[family]?.model : null) ?? bot?.model ?? settings[family]?.model ?? null;
+  const fallbackModel = isCustom ? (settings.custom_default_model ?? null) : ((saving ? settings.saving[family]?.model : null) ?? bot?.model ?? settings[family]?.model ?? null);
   const fallbackEffort = (saving ? settings.saving[family]?.effort : null) ?? bot?.effort ?? settings[family]?.effort ?? null;
 
   const pickProject = (next: string) => {
@@ -121,13 +127,14 @@ export function Welcome() {
       const created = await api.createAgent({
         project: targetProject,
         bot: bot?.name,
-        kind: bot ? undefined : kind,
-        model: shell ? undefined : model,
+        custom_agent: isCustom ? who.slice(7) : undefined,
+        kind: bot || isCustom ? undefined : kind,
+        model: shell && !isCustom ? undefined : model,
         effort: shell ? undefined : effort,
         permission_mode: shell || permissionMode === "default" ? undefined : permissionMode,
         saving: shell ? undefined : saving,
         coordinator: false,
-        prompt: shell ? "" : prompt,
+        prompt: shell && !isCustom ? "" : prompt,
         worktree,
         base_branch: worktree ? known || undefined : undefined,
         auto_fix: !shell && worktree && settings.auto_fix.enabled,

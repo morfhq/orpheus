@@ -207,6 +207,10 @@ impl Default for ReachConfig {
 pub struct Settings {
     pub language: Language,
     pub default_agent: AgentKind,
+    #[serde(default)]
+    pub default_custom_agent: Option<String>,
+    #[serde(default)]
+    pub custom_default_model: Option<String>,
     pub claude: AgentDefaults,
     pub codex: AgentDefaults,
     pub opencode: AgentDefaults,
@@ -246,6 +250,8 @@ impl Default for Settings {
         Settings {
             language: Language::default(),
             default_agent: AgentKind::Claude,
+            default_custom_agent: None,
+            custom_default_model: None,
             claude: AgentDefaults::default(),
             codex: AgentDefaults::default(),
             opencode: AgentDefaults::default(),
@@ -448,6 +454,8 @@ impl Settings {
         );
         self.spend_warning = self.spend_warning.filter(|v| *v > 0.0);
         self.editor.open_command = text(&self.editor.open_command);
+        self.default_custom_agent = text(&self.default_custom_agent);
+        self.custom_default_model = text(&self.custom_default_model);
         self.editor.server_path = text(&self.editor.server_path);
         self.editor.font_family = text(&self.editor.font_family);
         self.editor.imported_from = text(&self.editor.imported_from);

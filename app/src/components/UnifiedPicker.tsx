@@ -335,6 +335,12 @@ function UnifiedPanel({
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.ctrlKey) return;
               e.preventDefault();
+              if (activeCustom) {
+                const pickedModel = query.trim() || (who === rail ? model : "");
+                onChange({ who: rail, model: pickedModel, effort: "" });
+                close();
+                return;
+              }
               if (rail === "shell") {
                 onChange({ who: "shell", model: "", effort: "" });
                 close();
@@ -400,6 +406,20 @@ function UnifiedPanel({
                     </button>
                   );
                 })}
+              {query.trim() && !activeCustom.models.includes(query.trim()) && (
+                <button
+                  type="button"
+                  data-item
+                  className="item"
+                  onClick={() => {
+                    onChange({ who: rail, model: query.trim(), effort: "" });
+                    close();
+                  }}
+                >
+                  <Plus size={14} />
+                  <span className="ell">{t.models.useCustom(query.trim())}</span>
+                </button>
+              )}
             </>
           ) : rail === "shell" ? (
             <button

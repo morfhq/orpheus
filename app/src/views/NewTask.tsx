@@ -70,7 +70,11 @@ export function NewTask() {
   useEffect(() => useApp.setState({ newTaskBot: null }), []);
   const recall = (p: string): Choices => {
     const { settings, bots } = useApp.getState();
-    const last = loadChoices(p, settings.default_agent, bots.map((b) => b.name));
+    const fallbackWho = settings.default_custom_agent ? `custom:${settings.default_custom_agent}` : settings.default_agent;
+    const last = loadChoices(p, fallbackWho, bots.map((b) => b.name));
+    if (!last.model && settings.default_custom_agent && last.who === fallbackWho && settings.custom_default_model) {
+      last.model = settings.custom_default_model;
+    }
     return asked ? { ...last, who: `bot:${asked}`, model: "", effort: "", mode: "coordinate" } : last;
   };
   const [first] = useState(() => recall(project));

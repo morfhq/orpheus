@@ -6,6 +6,7 @@ import { EditorIcon } from "../components/EditorIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ProvidersSettings } from "../components/ProvidersSettings";
+import { UnifiedPicker } from "../components/UnifiedPicker";
 import { type AccountProfile, type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ReachHost, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { defaultEditorPrefs } from "../store/settingsUtils";
 import { type Copy, t as texts } from "../i18n";
@@ -305,21 +306,52 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
   const ctx = { settings, save, hit };
   const savingSave = (change: Partial<Settings["saving"]>) => save({ saving: { ...settings.saving, ...change } });
   switch (page) {
-    case "agents":
+    case "agents": {
+      const defWho = settings.default_custom_agent ? `custom:${settings.default_custom_agent}` : settings.default_agent;
+      const defFamily = settings.default_agent === "shell" ? "claude" : settings.default_agent;
+      const defModel = settings.default_custom_agent
+        ? (settings.custom_default_model ?? "")
+        : (settings[defFamily]?.model ?? "");
+      const defEffort = settings.default_custom_agent ? "" : (settings[defFamily]?.effort ?? "");
       return (
         <>
           <Card>
-            <Item id="default-agent" hit={hit} title={s.defaultAgent} desc={s.defaultAgentDesc}>
-              {KINDS.map(([kind, label]) => (
-                <Option key={kind} on={settings.default_agent === kind} onClick={() => save({ default_agent: kind })}>
-                  <AgentIcon kind={kind} />{label}
-                </Option>
-              ))}
+            <Item
+              id="default-agent"
+              hit={hit}
+              title="Default model & provider"
+              desc="Chosen automatically when you start a new task — pick any built-in model, custom provider, or terminal."
+            >
+              <UnifiedPicker
+                label="Default model & provider"
+                who={defWho}
+                model={defModel}
+                effort={defEffort}
+                onChange={({ who: nextWho, model: nextModel, effort: nextEffort }) => {
+                  if (nextWho.startsWith("custom:")) {
+                    void save({
+                      default_custom_agent: nextWho.slice(7),
+                      custom_default_model: nextModel || null,
+                    });
+                  } else if (nextWho === "shell") {
+                    void save({ default_agent: "shell", default_custom_agent: null, custom_default_model: null });
+                  } else {
+                    const f = nextWho as Exclude<AgentKind, "shell">;
+                    void save({
+                      default_agent: f,
+                      default_custom_agent: null,
+                      custom_default_model: null,
+                      [f]: { model: nextModel || null, effort: nextEffort || null },
+                    });
+                  }
+                }}
+              />
             </Item>
           </Card>
           <ProvidersSettings settings={settings} save={save} hit={hit} />
         </>
       );
+    }
     case "templates":
       return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":

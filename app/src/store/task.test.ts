@@ -84,4 +84,11 @@ describe("templates", () => {
     expect(insertText("ab", 1, "T")).toEqual({ text: "a\nT\nb", cursor: 3 });
     expect(insertText("a\n\nb", 2, "T")).toEqual({ text: "a\nT\nb", cursor: 3 });
   });
+
+  it("preserves custom provider choices and models", () => {
+    const saved = withChoices(null, "/repo", { who: "custom:openrouter", model: "xai/grok-4" });
+    const parsed = parseChoices(saved, "/repo", "claude", []);
+    expect(parsed.who).toBe("custom:openrouter");
+    expect(parsed.model).toBe("xai/grok-4");
+  });
 });

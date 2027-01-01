@@ -401,6 +401,8 @@ export interface Settings {
   workers: { waiting_minutes: number; quiet_minutes: number; claude: AgentDefaults; codex: AgentDefaults };
   auto_fix: { enabled: boolean; minutes: number };
   default_agent: AgentKind;
+  default_custom_agent?: string | null;
+  custom_default_model?: string | null;
   claude: AgentDefaults;
   codex: AgentDefaults;
   opencode: AgentDefaults;
@@ -489,6 +491,7 @@ export interface CustomAgentDef {
   model_flag: string | null;
   prompt_flag: string | null;
   models: string[];
+  env?: Record<string, string>;
 }
 
 export interface Template {

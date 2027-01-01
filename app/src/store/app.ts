@@ -88,6 +88,8 @@ interface AppState extends Data {
 const DEFAULT_SETTINGS: Settings = {
   language: "auto",
   default_agent: "claude",
+  default_custom_agent: null,
+  custom_default_model: null,
   claude: { model: null, effort: null },
   codex: { model: null, effort: null },
   opencode: { model: null, effort: null },

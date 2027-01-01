@@ -56,9 +56,13 @@ export function ProvidersSettings({
     model_flag: "--model",
     prompt_flag: "",
     models: [],
+    env: {},
   });
   const [customArgsText, setCustomArgsText] = useState("");
   const [customModelsText, setCustomModelsText] = useState("");
+  const [cEnvKey, setCEnvKey] = useState("");
+  const [cEnvVal, setCEnvVal] = useState("");
+  const [addingCEnv, setAddingCEnv] = useState(false);
 
   const refreshTools = () => {
     setChecking(true);
@@ -178,7 +182,7 @@ export function ProvidersSettings({
           className="btn sm"
           onClick={() => {
             if (adding) return setAdding(null);
-            setCustomDraft({ id: "", name: "", command: "", args: [], model_flag: "--model", prompt_flag: "", models: [] });
+            setCustomDraft({ id: "", name: "", command: "", args: [], model_flag: "--model", prompt_flag: "", models: [], env: {} });
             setCustomArgsText("");
             setCustomModelsText("");
             setAdding("custom");
@@ -248,6 +252,60 @@ export function ProvidersSettings({
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+                <span className="meta">Quick presets:</span>
+                {([
+                  {
+                    label: "OpenRouter",
+                    name: "OpenRouter",
+                    cmd: "aider",
+                    args: "--no-auto-commits",
+                    model_flag: "--model",
+                    models: "openrouter/anthropic/claude-sonnet-4.6, openrouter/openai/gpt-5",
+                    env: { OPENROUTER_API_KEY: "" },
+                  },
+                  {
+                    label: "Ollama (Local)",
+                    name: "Ollama",
+                    cmd: "aider",
+                    args: "--no-auto-commits",
+                    model_flag: "--model",
+                    models: "ollama_chat/qwen2.5-coder:32b, ollama_chat/llama3.3",
+                    env: { OLLAMA_API_BASE: "http://127.0.0.1:11434" },
+                  },
+                  {
+                    label: "Grok / xAI",
+                    name: "Grok",
+                    cmd: "aider",
+                    args: "--no-auto-commits",
+                    model_flag: "--model",
+                    models: "xai/grok-4",
+                    env: { XAI_API_KEY: "" },
+                  },
+                ] as { label: string; name: string; cmd: string; args: string; model_flag: string; models: string; env: Record<string, string> }[]).map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => {
+                      setCustomDraft({
+                        id: "",
+                        name: preset.name,
+                        command: preset.cmd,
+                        args: [],
+                        model_flag: preset.model_flag,
+                        prompt_flag: "",
+                        models: [],
+                        env: preset.env,
+                      });
+                      setCustomArgsText(preset.args);
+                      setCustomModelsText(preset.models);
+                    }}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
               <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
                 <input
                   className="field"
@@ -389,6 +447,22 @@ export function ProvidersSettings({
                   <div style={{ fontWeight: 600, fontSize: 15 }}>{active.def.name}</div>
                   <div className="meta mono">~/.orpheus/agents/{active.def.id}.toml</div>
                 </div>
+                {settings.default_custom_agent === active.def.id ? (
+                  <span className="kbd">Default</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() =>
+                      void save({
+                        default_custom_agent: active.def.id,
+                        custom_default_model: active.def.models[0] ?? null,
+                      })
+                    }
+                  >
+                    Set as default
+                  </button>
+                )}
                 <button type="button" className="btn sm danger" onClick={() => void deleteCustom(active.def.id)}>
                   <Trash2 size={13} />
                   {t.settings.remove}
@@ -447,6 +521,81 @@ export function ProvidersSettings({
                     onChange={(e) => setCustomModelsText(e.target.value)}
                   />
                 </label>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="prov-row">
+                  <div>
+                    <div style={{ fontWeight: 500 }}>Environment variables</div>
+                    <div className="meta">Saved into {active.def.id}.toml and injected when running tasks (API key, base URL, etc.).</div>
+                  </div>
+                  <button type="button" className="btn sm" onClick={() => setAddingCEnv((v) => !v)}>
+                    <Plus size={12} />
+                    Add variable
+                  </button>
+                </div>
+                {Object.entries(customDraft.env ?? {}).map(([k, v]) => (
+                  <div key={k} className="row" style={{ gap: 8 }}>
+                    <input className="field mono" style={{ flex: 1 }} readOnly value={k} />
+                    <input
+                      className="field mono"
+                      style={{ flex: 1.4 }}
+                      type={k.toUpperCase().includes("KEY") || k.toUpperCase().includes("TOKEN") ? "password" : "text"}
+                      value={v}
+                      onChange={(e) =>
+                        setCustomDraft({
+                          ...customDraft,
+                          env: { ...(customDraft.env ?? {}), [k]: e.target.value },
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn sm ghost"
+                      aria-label={`Remove ${k}`}
+                      onClick={() => {
+                        const next = { ...(customDraft.env ?? {}) };
+                        delete next[k];
+                        setCustomDraft({ ...customDraft, env: next });
+                      }}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+                {addingCEnv && (
+                  <div className="row" style={{ gap: 8 }}>
+                    <input
+                      className="field mono"
+                      style={{ flex: 1 }}
+                      placeholder="KEY (e.g. OPENROUTER_API_KEY)"
+                      value={cEnvKey}
+                      onChange={(e) => setCEnvKey(e.target.value)}
+                    />
+                    <input
+                      className="field mono"
+                      style={{ flex: 1.4 }}
+                      placeholder="Value"
+                      value={cEnvVal}
+                      onChange={(e) => setCEnvVal(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn sm white"
+                      disabled={!cEnvKey.trim()}
+                      onClick={() => {
+                        setCustomDraft({
+                          ...customDraft,
+                          env: { ...(customDraft.env ?? {}), [cEnvKey.trim()]: cEnvVal },
+                        });
+                        setCEnvKey("");
+                        setCEnvVal("");
+                        setAddingCEnv(false);
+                      }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="row" style={{ justifyContent: "flex-end" }}>
                 <button
@@ -550,6 +699,18 @@ function BuiltinProviderDetail({
             {entry.kind === "account" ? ` · Account profile` : ""}
           </div>
         </div>
+        {entry.kind === "builtin" &&
+          (!settings.default_custom_agent && settings.default_agent === entry.family ? (
+            <span className="kbd">Default</span>
+          ) : (
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => void save({ default_agent: entry.family, default_custom_agent: null, custom_default_model: null })}
+            >
+              Set as default
+            </button>
+          ))}
         {entry.kind === "account" && (
           <button
             type="button"

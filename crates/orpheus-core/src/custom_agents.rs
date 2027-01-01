@@ -1,5 +1,6 @@
 //! User-defined CLI agents read from `~/.orpheus/agents/*.toml`.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anyhow::{Context, Result};
@@ -15,6 +16,7 @@ pub struct CustomAgentDef {
     pub model_flag: Option<String>,
     pub prompt_flag: Option<String>,
     pub models: Vec<String>,
+    pub env: BTreeMap<String, String>,
 }
 
 pub fn load_all(dir: &Path) -> Vec<CustomAgentDef> {
@@ -89,6 +91,12 @@ pub fn save(dir: &Path, mut def: CustomAgentDef) -> Result<CustomAgentDef> {
         .collect();
     def.model_flag = def.model_flag.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     def.prompt_flag = def.prompt_flag.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    def.env = def
+        .env
+        .into_iter()
+        .map(|(k, v)| (k.trim().to_string(), v))
+        .filter(|(k, _)| !k.is_empty())
+        .collect();
 
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let toml_text = toml::to_string_pretty(&def).context("serializing custom agent TOML")?;
@@ -177,6 +185,7 @@ models = ["sonnet", "gpt-4o"]
             model_flag: Some("--model".into()),
             prompt_flag: Some("-p".into()),
             models: vec![],
+            env: BTreeMap::new(),
         };
         let (prog, argv) = command_and_args(&def, "Refactor auth", None);
         assert_eq!(prog, "qwen");
@@ -196,12 +205,14 @@ models = ["sonnet", "gpt-4o"]
                 model_flag: Some("--model".into()),
                 prompt_flag: Some("-p".into()),
                 models: vec!["claude-sonnet-4-6".into(), "".into()],
+                env: BTreeMap::from([("OPENROUTER_API_KEY".into(), "sk-test".into()), ("".into(), "drop".into())]),
             },
         )
         .unwrap();
         assert_eq!(saved.id, "my-goose");
         assert_eq!(saved.args, ["session"]);
         assert_eq!(saved.models, ["claude-sonnet-4-6"]);
+        assert_eq!(saved.env.len(), 1);
         assert_eq!(load_all(dir.path()).len(), 1);
 
         delete(dir.path(), "my-goose").unwrap();

@@ -33,7 +33,11 @@ function stored(text: string | null): Record<string, unknown> {
 export function parseChoices(text: string | null, project: string, fallback: string, bots: string[]): Choices {
   const all = stored(text);
   const value = record(Object.hasOwn(all, project) ? all[project] : undefined);
-  const who = typeof value.who === "string" && (AGENTS.includes(value.who) || bots.some((b) => value.who === `bot:${b}`)) ? value.who : undefined;
+  const who =
+    typeof value.who === "string" &&
+    (AGENTS.includes(value.who) || value.who.startsWith("custom:") || bots.some((b) => value.who === `bot:${b}`))
+      ? value.who
+      : undefined;
   return {
     who: who ?? fallback,
     // A model and an effort only mean something with the agent they were picked for.

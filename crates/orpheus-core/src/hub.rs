@@ -1456,11 +1456,14 @@ impl Hub {
             cwd: Path::new(&agent.cwd),
             data_dir: &self.config.data_dir,
         };
-        let (mut program, mut args) = if let Some(cid) = agent.custom_agent.as_deref() {
+        let (mut program, mut args, custom_env) = if let Some(cid) = agent.custom_agent.as_deref() {
             let def = crate::custom_agents::load_one(&self.custom_agents_dir(), cid)?;
-            crate::custom_agents::command_and_args(&def, prompt, agent.model.as_deref())
+            let (p, a) =
+                crate::custom_agents::command_and_args(&def, prompt, agent.model.as_deref());
+            (p, a, Some(def.env))
         } else {
-            launch::command(&self.config.programs, launch)?
+            let (p, a) = launch::command(&self.config.programs, launch)?;
+            (p, a, None)
         };
         if let Some(cfg) = override_cfg {
             if let Some(cmd) = cfg.command.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -1489,6 +1492,11 @@ impl Hub {
             ("PATH".to_string(), path),
         ];
         env.extend(provider_env);
+        if let Some(c_env) = custom_env {
+            for (k, v) in c_env {
+                env.push((k, v));
+            }
+        }
         if let Some(cfg) = base_cfg {
             for (k, v) in &cfg.env {
                 env.push((k.clone(), v.clone()));
