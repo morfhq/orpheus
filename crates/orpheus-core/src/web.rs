@@ -312,6 +312,7 @@ fn api(hub: &Arc<Hub>, path: &str, request: &mut Request) -> Result<Value, Refus
             "task": visitor.task,
             "writes": visitor.task.is_none() || visitor.writes,
             "device": hub.settings().reach.device_name,
+            "theme": hub.settings().theme,
         })),
         "/api/changes" => {
             let after = body["after"].as_u64().unwrap_or(0);

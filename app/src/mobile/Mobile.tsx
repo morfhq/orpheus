@@ -12,6 +12,7 @@ import { baseName, columnOf, elapsed, KINDS } from "../store/board";
 import { composed } from "../store/chat";
 import { effortFor, effortLabel, effortsFor, type Family } from "../store/models";
 import { modesFor } from "../components/ModeSelector";
+import { applyTheme } from "../store/theme";
 import { Items, Scroll } from "../views/ChatView";
 import { Ended, enter, follow, leave, type Me, sendImage } from "./transport";
 
@@ -37,6 +38,7 @@ export function Mobile() {
     entering ??= enter();
     entering.then(async (who) => {
       await load();
+      applyTheme(who.theme);
       setMe(who);
       if (who.task) setScreen({ name: "task", id: who.task });
     }).catch((e) => setEnded(e instanceof Ended ? e.message : String(e)));

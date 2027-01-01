@@ -558,6 +558,8 @@ export const en = {
     create: "Create a token",
     kept: "Kept in your system's credential store. Agents never get it.",
   },
+  themes: { title: "Theme", system: "System", dark: "Dark", light: "Light", midnight: "Midnight", ember: "Ember", contrast: "High contrast" },
+  speech: { read: "Read aloud", stop: "Stop reading", code: "Code" },
   pulls: {
     title: "Pull requests",
     search: "Search pull requests",
@@ -817,13 +819,14 @@ export const en = {
       workers: { title: "Workers", hint: "The models coordinators start workers on." },
       worktrees: { title: "Worktrees", hint: "Where new worktrees are created." },
       editor: { title: "Editor", hint: "The built-in editor and the one tasks open in." },
-      language: { title: "Language", hint: "What the agents write does not change." },
+      language: { title: "Appearance", hint: "Theme and language." },
       notifications: { title: "Notifications", hint: "Shown while Orpheus is open." },
       shortcuts: { title: "Shortcuts", hint: "Click one and press the new combination. Esc cancels." },
       prices: { title: "Prices", hint: "USD per million tokens, to estimate spend." },
     },
     // Label, then other words the search finds the row by.
     index: {
+      theme: ["Theme", "appearance color dark light contrast"],
       web: ["Open Orpheus in a browser", "phone mobile web guest link share qr"],
       "default-agent": ["Default agent & providers", "claude codex opencode antigravity terminal provider"],
       "claude-model": ["Model, Claude Code", "opus sonnet haiku"],
@@ -873,7 +876,7 @@ export const en = {
       templates: ["Prompt templates", "template snippet text modelo"],
       "prices-custom": ["Set a price", "usd million tokens cost spend input output cache"],
     } as Record<
-      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "opencode-model" | "antigravity-model" | "antigravity-effort" | "codex-effort" | "custom-agents" | "accounts" | "mcp-servers" | "skills" | "secrets" | "reach" | "web"
+      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "opencode-model" | "antigravity-model" | "antigravity-effort" | "codex-effort" | "custom-agents" | "accounts" | "mcp-servers" | "skills" | "secrets" | "reach" | "web" | "theme"
       | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-antigravity-model" | "saving-antigravity-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "compact-at" | "spend-warning" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"

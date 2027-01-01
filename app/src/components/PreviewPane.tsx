@@ -341,7 +341,7 @@ export function PreviewPane({ agentId, first = "http://127.0.0.1:5173", onWeb }:
         </div>
       )}
 
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", background: "#050505", padding: viewport === "desktop" ? 0 : 12 }}>
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto", background: "var(--sunken)", padding: viewport === "desktop" ? 0 : 12 }}>
         {iframeSrc && <iframe
           ref={frameRef}
           onLoad={connect}

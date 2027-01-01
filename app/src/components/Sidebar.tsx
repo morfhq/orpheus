@@ -303,7 +303,7 @@ export function Sidebar() {
                     title={`${h.name} · ${h.target}`}
                     onClick={() => open({ name: "settings", page: "reach" })}
                   >
-                    <Radio size={14} style={{ color: snap?.ok ? "#4ade80" : "var(--muted)" }} />
+                    <Radio size={14} style={{ color: snap?.ok ? "var(--done)" : "var(--muted)" }} />
                     <span className="ell">{h.name}</span>
                     <span className="n">{remoteAgents.length || ""}</span>
                   </button>

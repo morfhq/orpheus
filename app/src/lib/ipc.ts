@@ -531,6 +531,7 @@ export interface Settings {
   accounts?: AccountProfile[];
   providers?: Record<string, ProviderConfig>;
   reach?: ReachConfig;
+  theme?: string;
   web?: WebConfig;
   trackers?: Partial<Record<Tracker, TrackerConnection>>;
   project_overrides?: Record<string, ProjectSettings>;
@@ -994,6 +995,8 @@ export const api = {
   webPairLink: () => rpc<WebLink>("web_pair_link"),
   guestLink: (id: string, label: string, writes: boolean, hours: number) => rpc<WebLink>("guest_link", { id, label, writes, hours }),
   revokeVisitor: (id: string) => rpc<void>("revoke_visitor", { id }),
+  speak: (text: string, language: string) => rpc<void>("speak", { text, language }),
+  hush: () => rpc<void>("hush"),
   scratch: () => rpc<string>("scratch"),
   adoptScratch: (id: string) => rpc<string>("adopt_scratch", { id }),
   projectRepos: (project: string) => rpc<ProjectRepo[]>("project_repos", { project }),

@@ -10,6 +10,7 @@ import type { PanelTab } from "./panel";
 import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
+import { applyTheme } from "./theme";
 
 export type SettingsPage =
   | "agents"
@@ -317,4 +318,5 @@ export const useApp = create<AppState>((set, get) => ({
 // Subscribed before any component, so what they render already reads the new language.
 useApp.subscribe((s, before) => {
   if (s.settings.language !== before.settings.language) setLanguage(s.settings.language);
+  if (s.settings.theme !== before.settings.theme) applyTheme(s.settings.theme);
 });

@@ -31,6 +31,7 @@ pub mod reach;
 pub mod rpc;
 pub mod secrets;
 pub mod settings;
+pub mod speech;
 pub mod spend;
 pub mod status;
 pub mod status_line;

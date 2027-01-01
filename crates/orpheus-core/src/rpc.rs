@@ -175,6 +175,14 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             arg(p, "hours")?,
         )?),
         "revoke_visitor" => reply(hub.revoke_visitor(&id()?)?),
+        "speak" => reply(
+            hub.speech
+                .say(&arg::<String>(p, "text")?, &arg::<String>(p, "language")?)?,
+        ),
+        "hush" => {
+            hub.speech.stop();
+            reply(())
+        }
         "scratch" => reply(hub.scratch()?),
         "adopt_scratch" => reply(hub.adopt_scratch(&id()?)?),
         "project_repos" => reply(hub.project_repos(&arg::<String>(p, "project")?)),

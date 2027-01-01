@@ -8,6 +8,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./styles.css";
+import "./themes.css";
+import { startTheme } from "./store/theme";
+
+startTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -778,7 +778,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               </div>
             ) : activeTab.error ? (
               <div className="zed-empty">
-                <span className="meta" style={{ color: "#ef4444" }}>{activeTab.error}</span>
+                <span className="meta" style={{ color: "var(--del)" }}>{activeTab.error}</span>
               </div>
             ) : activeTab.binary ? (
               <div className="zed-empty">
@@ -847,11 +847,11 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                       onClick={() => editorRef.current?.goTo(d.line, d.col)}
                     >
                       {d.severity === "error" ? (
-                        <AlertCircle size={13} style={{ color: "#ef4444", flex: "none" }} />
+                        <AlertCircle size={13} style={{ color: "var(--del)", flex: "none" }} />
                       ) : d.severity === "warning" ? (
-                        <AlertTriangle size={13} style={{ color: "#f59e0b", flex: "none" }} />
+                        <AlertTriangle size={13} style={{ color: "var(--warn)", flex: "none" }} />
                       ) : (
-                        <Info size={13} style={{ color: "#60a5fa", flex: "none" }} />
+                        <Info size={13} style={{ color: "var(--sx-fn)", flex: "none" }} />
                       )}
                       <span className="ell u-fill" style={{ textAlign: "left" }}>{d.message}</span>
                       <span className="meta">{d.code ? `${d.source}:${d.code}` : d.source}</span>
@@ -886,13 +886,13 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               onClick={() => setProblemsOpen((v) => !v)}
               title={t.fileEditor.problemsToggle}
             >
-              <AlertCircle size={11} style={counts.errors ? { color: "#ef4444" } : undefined} />
+              <AlertCircle size={11} style={counts.errors ? { color: "var(--del)" } : undefined} />
               <span>{counts.errors}</span>
-              <AlertTriangle size={11} style={counts.warnings ? { color: "#f59e0b" } : undefined} />
+              <AlertTriangle size={11} style={counts.warnings ? { color: "var(--warn)" } : undefined} />
               <span>{counts.warnings}</span>
             </button>
             {dirtyCount > 0 && (
-              <span className="zed-status-item" style={{ color: "#e5c07b" }}>
+              <span className="zed-status-item" style={{ color: "var(--sx-type)" }}>
                 {dirtyCount} {t.fileEditor.dirty}
               </span>
             )}
@@ -1034,7 +1034,7 @@ function TreeBranch({
           onClick={() => onToggle(node.path)}
         >
           {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          {isOpen ? <FolderOpen size={13} style={{ color: "#9ca3af" }} /> : <Folder size={13} style={{ color: "#9ca3af" }} />}
+          {isOpen ? <FolderOpen size={13} style={{ color: "var(--muted)" }} /> : <Folder size={13} style={{ color: "var(--muted)" }} />}
           <span className="ell u-fill" style={{ textAlign: "left" }}>{node.name}</span>
           {node.status && <span className="zed-dir-dot" />}
         </button>

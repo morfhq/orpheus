@@ -238,6 +238,8 @@ impl Default for ReachConfig {
 #[serde(default)]
 pub struct Settings {
     pub language: Language,
+    /// The colors of the interface, by the name it gives them.
+    pub theme: String,
     pub default_agent: AgentKind,
     #[serde(default)]
     pub default_custom_agent: Option<String>,
@@ -349,6 +351,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             language: Language::default(),
+            theme: "dark".into(),
             default_agent: AgentKind::Claude,
             default_custom_agent: None,
             custom_default_model: None,

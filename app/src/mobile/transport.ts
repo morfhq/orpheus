@@ -11,6 +11,7 @@ export interface Me {
   task: string | null;
   writes: boolean;
   device: string;
+  theme: string;
 }
 
 async function post<T>(path: string, body: unknown, auth = token, signal?: AbortSignal): Promise<T> {
@@ -71,6 +72,7 @@ export function follow(changed: (tasks: string[]) => void, lost: (e: unknown) =>
 
 // What `invoke` of the desktop looks for.
 Object.assign(window, {
+  __ORPHEUS_WEB__: true,
   __TAURI_INTERNALS__: {
     invoke: (command: string, args: { method: string; params: unknown }) =>
       command === "rpc" ? post("/api/rpc", args) : Promise.reject(`${command} is not available here`),

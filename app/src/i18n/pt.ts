@@ -559,6 +559,8 @@ export const pt: Copy = {
     create: "Criar um token",
     kept: "Fica no cofre de credenciais do sistema. Os agentes nunca o recebem.",
   },
+  themes: { title: "Tema", system: "Sistema", dark: "Escuro", light: "Claro", midnight: "Meia-noite", ember: "Brasa", contrast: "Alto contraste" },
+  speech: { read: "Ler em voz alta", stop: "Parar de ler", code: "Código" },
   pulls: {
     title: "Pull requests",
     search: "Buscar pull requests",
@@ -818,12 +820,13 @@ export const pt: Copy = {
       workers: { title: "Workers", hint: "Os modelos em que os coordenadores iniciam workers." },
       worktrees: { title: "Worktrees", hint: "Onde as novas worktrees são criadas." },
       editor: { title: "Editor", hint: "O editor integrado e o que abre as tarefas." },
-      language: { title: "Idioma", hint: "O que os agentes escrevem não muda." },
+      language: { title: "Aparência", hint: "Tema e idioma." },
       notifications: { title: "Notificações", hint: "Aparecem enquanto o Orpheus está aberto." },
       shortcuts: { title: "Atalhos", hint: "Clique em um e pressione a nova combinação. Esc cancela." },
       prices: { title: "Preços", hint: "USD por milhão de tokens, para estimar gastos." },
     },
     index: {
+      theme: ["Tema", "aparência cor escuro claro contraste"],
       web: ["Abrir o Orpheus no navegador", "celular telefone web convidado link compartilhar qr"],
       "default-agent": ["Agente padrão e provedores", "default agent provider claude codex opencode antigravity terminal"],
       "claude-model": ["Modelo, Claude Code", "model opus sonnet haiku"],

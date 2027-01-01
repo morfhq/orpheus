@@ -7,6 +7,7 @@ import { api } from "../lib/ipc";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { insertPaths } from "../store/board";
+import { THEME_EVENT } from "../store/theme";
 
 export type TerminalClient = Pick<typeof api, "attach" | "detach" | "input" | "resize">;
 
@@ -58,20 +59,25 @@ export function Terminal({ id, client = api, handle, drops, agentKeys, hidden, a
     const start = () => {
     const css = getComputedStyle(document.documentElement);
     const token = (name: string) => css.getPropertyValue(name).trim();
+    const colors = () => ({
+      background: token("--sunken"),
+      foreground: token("--code"),
+      cursor: token("--text"),
+      selectionBackground: `${token("--text")}33`,
+      red: token("--del"),
+      green: token("--done"),
+      // What programs print in white or black would not be seen on paper.
+      ...(css.colorScheme === "light" && { white: "#55554f", brightWhite: "#2b2b29", yellow: "#8f5a00", brightYellow: "#7d5a00", cyan: "#0c6b78", brightCyan: "#0c6b78", brightBlack: "#6c6c65" }),
+    });
     const term = new XTerm({
       cursorBlink: true,
       fontFamily: token("--font-mono"),
       fontSize: 13,
       scrollback: 5000,
-      theme: {
-        background: token("--sunken"),
-        foreground: token("--code"),
-        cursor: token("--text"),
-        selectionBackground: "#ffffff33",
-        red: token("--del"),
-        green: token("--done"),
-      },
+      theme: colors(),
     });
+    const repaint = () => void (term.options.theme = colors());
+    window.addEventListener(THEME_EVENT, repaint);
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(box.current!);
@@ -124,6 +130,7 @@ export function Terminal({ id, client = api, handle, drops, agentKeys, hidden, a
     observer.observe(box.current!);
 
     dispose = () => {
+      window.removeEventListener(THEME_EVENT, repaint);
       closed = true;
       handle.current = null;
       observer.disconnect();

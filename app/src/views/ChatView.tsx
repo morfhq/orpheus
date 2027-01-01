@@ -1,5 +1,5 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, ChevronDown, ChevronRight, KeyRound, Paperclip, Square, Target, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, KeyRound, Paperclip, Square, Target, Volume2, VolumeX, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { saveSecret } from "../lib/projectSecrets";
 import { extractSecret, quote, sensitive } from "../store/drafts";
@@ -19,6 +19,7 @@ import { VoiceButton } from "../components/VoiceButton";
 import { type Agent, api, type ChatSubagent } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
+import { hush, speak, spoken } from "../lib/speech";
 import { type Fetch, useChat, useConversation } from "../lib/useChat";
 import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
@@ -517,7 +518,7 @@ export function Items({ onQuote, onReplay, agentId, items, subagents, cwd, live,
             <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, true)}>{t.common.retry}</button>
           </div>}
         </div>;
-        if (first.type === "agent") return <div data-message={first.id} key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} />{reply && <div className="row message-actions">{reply}</div>}</div>;
+        if (first.type === "agent") return <div data-message={first.id} key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} /><div className="row message-actions">{reply}<ReadAloud text={first.text} /></div></div>;
         return (
           <div key={first.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {group.map((item) => {
@@ -540,6 +541,22 @@ export function Items({ onQuote, onReplay, agentId, items, subagents, cwd, live,
       })}
     </>
   );
+}
+
+function ReadAloud({ text }: { text: string }) {
+  const t = useT();
+  const [speaking, setSpeaking] = useState(false);
+  // What it reads goes with it: leaving the conversation ends it.
+  const on = useRef(false);
+  on.current = speaking;
+  useEffect(() => () => void (on.current && hush()), []);
+  const toggle = () => {
+    if (speaking) return hush();
+    setSpeaking(true);
+    void speak(spoken(text, t.speech.code)).catch((e) => useApp.getState().fail(e)).finally(() => setSpeaking(false));
+  };
+  const label = speaking ? t.speech.stop : t.speech.read;
+  return <button className="btn sm ghost" aria-label={label} title={label} aria-pressed={speaking} onClick={toggle}>{speaking ? <VolumeX size={13} /> : <Volume2 size={13} />}</button>;
 }
 
 const Tool = memo(

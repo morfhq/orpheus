@@ -1,0 +1,101 @@
+/* Each theme gives the tokens of design/tokens.css other values. Those above the
+   themes are the ones only the app uses, as they are in the dark one. */
+:root {
+  --ring: #ffffff14;
+  --scrim: #030303b8;
+  --shadow: #000000b8;
+  --hover-white: #ffffff;
+
+  --sx-key: #c678dd;
+  --sx-name: #e06c75;
+  --sx-fn: #61afef;
+  --sx-num: #d19a66;
+  --sx-def: #abb2bf;
+  --sx-type: #e5c07b;
+  --sx-op: #56b6c2;
+  --sx-str: #98c379;
+  --sx-dim: #8890a0;
+  --warn: #f59e0b;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f4f2;
+  --s1: #fbfbfa;
+  --s2: #efefec;
+  --s3: #e3e3df;
+  --sunken: #ffffff;
+  --line: #dededa;
+  --line2: #bdbdb7;
+  --text: #1b1b1a;
+  --muted: #56564f;
+  --faint: #6c6c65;
+  --code: #2b2b29;
+  --turn: #ab4b09;
+  --turn-soft: #b4500b17;
+  --turn-ink: #ffffff;
+  --done: #177a41;
+  --done-soft: #177a4114;
+  --del: #c0282d;
+  --del-soft: #c0282d12;
+  --ring: #0000001a;
+  --scrim: #2a2a2866;
+  --shadow: #00000030;
+  --hover-white: #000000;
+  --sx-key: #8a2fb0;
+  --sx-name: #b3333f;
+  --sx-fn: #1d5fb8;
+  --sx-num: #94520a;
+  --sx-def: #40444f;
+  --sx-type: #7d5a00;
+  --sx-op: #0c6b78;
+  --sx-str: #3a6e14;
+  --sx-dim: #636873;
+  --warn: #8f5a00;
+}
+
+:root[data-theme="midnight"] {
+  --bg: #0b1020;
+  --s1: #10172b;
+  --s2: #172038;
+  --s3: #212c4a;
+  --sunken: #080c19;
+  --line: #24304f;
+  --line2: #3c4c77;
+  --text: #e6ebf7;
+  --muted: #a3afcc;
+  --faint: #8792b3;
+  --code: #cfd8ee;
+}
+
+:root[data-theme="ember"] {
+  --bg: #14100d;
+  --s1: #1b1612;
+  --s2: #241d18;
+  --s3: #312821;
+  --sunken: #0f0c0a;
+  --line: #352b24;
+  --line2: #564639;
+  --text: #f1e7da;
+  --muted: #bcab99;
+  --faint: #9f8f7e;
+  --code: #e2d5c5;
+}
+
+:root[data-theme="contrast"] {
+  --bg: #000000;
+  --s1: #000000;
+  --s2: #111111;
+  --s3: #262626;
+  --sunken: #000000;
+  --line: #6a6a6a;
+  --line2: #b0b0b0;
+  --text: #ffffff;
+  --muted: #e0e0e0;
+  --faint: #c4c4c4;
+  --code: #ffffff;
+  --turn: #ffa35c;
+  --done: #7cf0a9;
+  --del: #ff9a9a;
+  --ring: #ffffff80;
+}

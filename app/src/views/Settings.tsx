@@ -19,6 +19,7 @@ import { defaultEditorPrefs } from "../store/settingsUtils";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { applyTheme, THEMES } from "../store/theme";
 import { useProjectName } from "../lib/useProjectName";
 import { effortFor, splitChoice } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
@@ -110,6 +111,7 @@ function indexOf(t: Copy): Row[] {
     row("editor-vim", "editor"),
     row("editor-command", "editor"),
     row("editor-server", "editor"),
+    row("theme", "language"),
     row("language", "language"),
     row("notify-needs", "notifications"),
     row("notify-done", "notifications"),
@@ -841,6 +843,11 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
     case "language":
       return (
         <>
+          <Card>
+            <Item id="theme" hit={hit} title={t.themes.title} stack>
+              {THEMES.map((theme) => <Option key={theme} on={(settings.theme ?? "dark") === theme} onClick={() => { applyTheme(theme); void save({ theme }); }}>{t.themes[theme]}</Option>)}
+            </Item>
+          </Card>
           <Card>
             <Item id="language" hit={hit} title={s.language} desc={s.languageDesc} stack>
               {/* Each language is named in itself, so it can be found from the other one. */}

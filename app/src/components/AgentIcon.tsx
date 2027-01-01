@@ -10,5 +10,7 @@ const ICONS = { claude, codex, gemini, opencode, antigravity };
 
 export function AgentIcon({ kind, size = 16 }: { kind: AgentKind | "gemini"; size?: number }) {
   if (kind === "shell") return <SquareTerminal size={size} />;
-  return <img alt="" width={size} height={size} style={{ flex: "none" }} src={ICONS[kind]} />;
+  // White marks, which a light theme turns over.
+  const mono = kind === "codex" || kind === "opencode";
+  return <img className={mono ? "mono" : undefined} alt="" width={size} height={size} style={{ flex: "none" }} src={ICONS[kind]} />;
 }

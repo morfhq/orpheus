@@ -337,6 +337,7 @@ pub struct Hub {
     preview: Mutex<preview::PreviewRuntime>,
     browsers: crate::browser::Browsers,
     web: web::Web,
+    pub speech: crate::speech::Speech,
     store: Mutex<Store>,
     settings: Mutex<Settings>,
     /// Plan limits, as the providers last reported them.
@@ -414,6 +415,7 @@ impl Hub {
             preview: Mutex::default(),
             browsers,
             web: web::Web::default(),
+            speech: Default::default(),
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
@@ -2216,6 +2218,7 @@ impl Hub {
         self.stop_all_checks();
         self.end_terminals();
         self.browsers.quit();
+        self.speech.stop();
         {
             let mut inner = self.inner.lock().unwrap();
             for session in inner.streams.values() {
