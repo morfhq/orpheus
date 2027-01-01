@@ -156,6 +156,7 @@ impl Tray {
                 | HubEvent::Usage { .. }
                 | HubEvent::TerminalOpened { .. }
                 | HubEvent::TerminalClosed { .. }
+                | HubEvent::ChatChanged { .. }
                 | HubEvent::Sessions { .. } => {}
             }
             if *waiting == before {
