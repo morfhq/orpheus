@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { api, type Source } from "../lib/ipc";
+import { useApp } from "../store/app";
 import { SourceControl } from "./SourceControl";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
@@ -86,6 +87,10 @@ it("stages, unstages, commits, inspects history, and confirms branch switches", 
     branchSelect.dispatchEvent(new Event("change", { bubbles: true }));
   });
   expect(source).toHaveBeenCalledTimes(4);
+  const settings = useApp.getState().settings;
+  await act(() => useApp.setState({ settings: { ...settings, language: "pt-BR" } }));
+  expect(dialog.textContent).toContain("Controle de versão");
+  expect(dialog.querySelector('[aria-label="Mensagem do commit"]')).toBeTruthy();
 
   await act(async () => {
     branchSelect.value = "topic";
@@ -93,6 +98,8 @@ it("stages, unstages, commits, inspects history, and confirms branch switches", 
   });
   expect(source).toHaveBeenNthCalledWith(5, "task-1", "switch", "topic");
   expect(refresh).toHaveBeenCalledTimes(3);
+  expect(ask).toHaveBeenLastCalledWith(expect.stringContaining("As correções automáticas de PR serão desativadas"));
+  await act(() => useApp.setState({ settings }));
 
   await act(() => root.unmount());
   el.remove();
