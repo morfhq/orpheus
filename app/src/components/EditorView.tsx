@@ -5,6 +5,7 @@ import { useT } from "../i18n/useT";
 import { t as texts } from "../i18n";
 import { useApp } from "../store/app";
 import { columnOf } from "../store/board";
+import { ZedEditor } from "./ZedEditor";
 
 type Phase =
   | { kind: "loading" }
@@ -17,11 +18,33 @@ type Phase =
 const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
 /**
- * VS Code in the browser (code-server), running on this computer, on the
- * task's folder. It stays mounted once opened, so going to the terminal and
- * back does not reload it.
+ * Built-in Zed-style code editor with CodeMirror 6 language highlighting and
+ * live + workspace linting, with optional fallback to `code-server` if installed.
  */
 export function EditorView({ agent, active }: { agent: Agent; active: boolean }) {
+  const [backend, setBackend] = useState<"zed" | "code-server">("zed");
+  const [hasCodeServer, setHasCodeServer] = useState(false);
+
+  useEffect(() => {
+    api.editorStatus().then((s) => setHasCodeServer(s.installed)).catch(() => setHasCodeServer(false));
+  }, []);
+
+  return (
+    <>
+      <ZedEditor
+        agent={agent}
+        active={active && backend === "zed"}
+        hasCodeServer={hasCodeServer}
+        onSwitchToCodeServer={() => setBackend("code-server")}
+      />
+      {backend === "code-server" && (
+        <CodeServerView agent={agent} active={active} onSwitchToZed={() => setBackend("zed")} />
+      )}
+    </>
+  );
+}
+
+function CodeServerView({ agent, active, onSwitchToZed }: { agent: Agent; active: boolean; onSwitchToZed: () => void }) {
   const t = useT();
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [dismissed, setDismissed] = useState(false);
@@ -73,16 +96,23 @@ export function EditorView({ agent, active }: { agent: Agent; active: boolean })
 
   return (
     <div style={{ position: "absolute", inset: 0, display: active ? "flex" : "none", flexDirection: "column", background: "var(--bg)", zIndex: 1 }} inert={!active}>
-      {phase.kind === "ready" && working && !dismissed && (
+      {phase.kind === "ready" && (
         <div className="banner" role="status">
-          <TriangleAlert size={15} aria-hidden style={{ color: "var(--muted)", flex: "none" }} />
-          <span style={{ fontSize: 13, flex: 1 }}>{t.webEditor.agentEditing}</span>
-          <button type="button" className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}>
-            <Pause size={14} />{t.agent.pause}
-          </button>
-          <button type="button" className="btn sm ghost" aria-label={t.common.dismiss} style={{ width: 28, padding: 0, justifyContent: "center" }} onClick={() => setDismissed(true)}>
-            <X size={14} />
-          </button>
+          {working && !dismissed ? (
+            <>
+              <TriangleAlert size={15} aria-hidden style={{ color: "var(--muted)", flex: "none" }} />
+              <span style={{ fontSize: 13, flex: 1 }}>{t.webEditor.agentEditing}</span>
+              <button type="button" className="btn sm" onClick={() => api.pause(id).catch((e) => fail(e))}>
+                <Pause size={14} />{t.agent.pause}
+              </button>
+              <button type="button" className="btn sm ghost" aria-label={t.common.dismiss} style={{ width: 28, padding: 0, justifyContent: "center" }} onClick={() => setDismissed(true)}>
+                <X size={14} />
+              </button>
+            </>
+          ) : (
+            <span style={{ fontSize: 12, color: "var(--muted)", flex: 1 }}>VS Code Web (code-server)</span>
+          )}
+          <button type="button" className="btn sm ghost" onClick={onSwitchToZed}>Zed Editor</button>
         </div>
       )}
       {phase.kind === "ready" ? (
