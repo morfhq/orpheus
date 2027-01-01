@@ -2,6 +2,7 @@ import type { Terminal as XTerm } from "@xterm/xterm";
 import { Plus, SquareTerminal, X } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import type { Agent } from "../lib/ipc";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { resizeHandle, usePaneRoom } from "./resizeHandle";
 import { Terminal } from "./Terminal";
@@ -16,6 +17,7 @@ export function TerminalDrawer({
   hidden?: boolean;
   onClose: () => void;
 }) {
+  const t = useT();
   const allTerminals = useApp((s) => s.terminals);
   const { openTerminal, closeTerminal, apply } = useApp.getState();
   const directory = agent.cwd || agent.project;
@@ -65,7 +67,7 @@ export function TerminalDrawer({
 
   return (
     <section ref={drawer}
-      aria-label="Shell drawer"
+      aria-label={t.shellControls.drawer}
       style={{
         height,
         maxHeight: "55%",
@@ -78,12 +80,12 @@ export function TerminalDrawer({
     >
       <div
         {...resizeHandle("horizontal", visibleHeight, min, max, -20, setHeight)}
-        aria-label="Resize shell drawer"
+        aria-label={t.shellControls.resize}
         onPointerDown={startResize}
         onDoubleClick={() => setHeight(240)}
         style={{ height: 4, cursor: "row-resize", background: "var(--line)" }}
       />
-      <div className="row" role="tablist" aria-label="Task terminals" style={{ padding: "4px 10px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
+      <div className="row" role="tablist" aria-label={t.shellControls.terminals} style={{ padding: "4px 10px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
         <span className="meta ell" title={directory}>{directory.split(/[\\/]/).pop()}</span>
         {matching.map((tab) => {
           const isCurrent = tab.id === active?.id;
@@ -114,7 +116,7 @@ export function TerminalDrawer({
               <button
                 type="button"
                 className="btn sm ghost"
-                aria-label={`Close ${tab.name}`}
+                aria-label={`${t.common.close} ${tab.name}`}
                 style={{ height: 18, width: 18, padding: 0, justifyContent: "center" }}
                 onClick={() => void closeTerminal(tab.id)}
               >
@@ -123,11 +125,11 @@ export function TerminalDrawer({
             </div>
           );
         })}
-        <button type="button" className="btn sm" aria-label="New shell tab" onClick={() => void addTab()}>
+        <button type="button" className="btn sm" aria-label={t.shellControls.add} onClick={() => void addTab()}>
           <Plus size={12} />
-          New shell
+          {t.shellControls.newShell}
         </button>
-        <button type="button" className="btn sm ghost u-push" aria-label="Hide shell drawer" onClick={onClose}>
+        <button type="button" className="btn sm ghost u-push" aria-label={t.shellControls.hide} onClick={onClose}>
           <X size={13} />
         </button>
       </div>
@@ -143,7 +145,7 @@ export function TerminalDrawer({
             onGone={() => apply({ type: "terminal_closed", id: active.id })}
           />
         ) : (
-          <p className="meta" style={{ padding: 12 }}>{spawnedOnce.current ? "No active shell" : "Starting shell…"}</p>
+          <p className="meta" style={{ padding: 12 }}>{spawnedOnce.current ? t.shellControls.empty : t.shellControls.starting}</p>
         )}
       </div>
     </section>

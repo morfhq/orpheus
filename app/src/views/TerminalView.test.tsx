@@ -64,6 +64,11 @@ it("renders multi-tab terminals, opens new tabs, and switches split layouts", as
     closeTabBtn.click();
   });
   expect(closeSpy).toHaveBeenCalledWith("t2");
+  const settings = useApp.getState().settings;
+  await act(() => useApp.setState({ settings: { ...settings, language: "pt-BR" } }));
+  expect(el.querySelector('[aria-label="Nova aba de terminal"]')).toBeTruthy();
+  expect(el.querySelector('[title="Dividir lado a lado"]')).toBeTruthy();
+  await act(() => useApp.setState({ settings }));
 
   await act(() => root.unmount());
   el.remove();

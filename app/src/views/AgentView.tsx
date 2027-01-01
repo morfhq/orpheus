@@ -273,9 +273,9 @@ export function AgentView({ id, initialTab, quiet }: {
         <button
           type="button"
           className={`btn sm ${shellDrawer ? "pressed" : ""}`}
-          aria-label="Toggle shell drawer"
+          aria-label={t.shellControls.toggle}
           aria-pressed={shellDrawer}
-          title="Open multi-tab shell drawer"
+          title={t.shellControls.toggleHint}
           onClick={() => shellDrawer ? closeDrawer() : setShellDrawer(true)}
         >
           <SquareTerminal size={14} />

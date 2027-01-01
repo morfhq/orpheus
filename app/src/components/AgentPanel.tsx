@@ -145,8 +145,8 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
     return (
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
         <div className="row" style={{ padding: "8px 12px", gap: 8, borderBottom: "1px solid var(--line)" }}>
-          <div className="switch" role="group" aria-label="Split pane mode">
-            <button type="button" aria-pressed={false} onClick={() => setSplitKind("task")}>Task</button>
+          <div className="switch" role="group" aria-label={t.shellControls.splitMode}>
+            <button type="button" aria-pressed={false} onClick={() => setSplitKind("task")}>{t.shellControls.task}</button>
             <button type="button" aria-pressed={true} onClick={() => setSplitKind("terminal")}>Terminal</button>
           </div>
           <button
@@ -160,10 +160,10 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
             }}
           >
             <Plus size={12} />
-            New tab
+            {t.shellControls.tab}
           </button>
         </div>
-        <div className="row" role="tablist" aria-label="Split terminals" style={{ padding: "4px 10px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
+        <div className="row" role="tablist" aria-label={t.shellControls.splitTabs} style={{ padding: "4px 10px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
           {terminals.map((item) => {
             const on = item.id === activeTerm?.id;
             return (
@@ -172,7 +172,7 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
                   <SquareTerminal size={12} />
                   <span>{item.name}</span>
                 </button>
-                <button type="button" className="btn sm ghost" aria-label={`Close ${item.name}`} style={{ height: 18, width: 18, padding: 0, justifyContent: "center" }} onClick={() => void closeTerminal(item.id)}>
+                <button type="button" className="btn sm ghost" aria-label={`${t.common.close} ${item.name}`} style={{ height: 18, width: 18, padding: 0, justifyContent: "center" }} onClick={() => void closeTerminal(item.id)}>
                   <X size={11} />
                 </button>
               </div>
@@ -191,7 +191,7 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
               onGone={() => apply({ type: "terminal_closed", id: activeTerm.id })}
             />
           ) : (
-            <p className="meta" style={{ padding: 12 }}>No terminal open yet.</p>
+            <p className="meta" style={{ padding: 12 }}>{t.shellControls.none}</p>
           )}
         </div>
       </div>
@@ -205,7 +205,7 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
         {current && (
           <button type="button" className="btn sm" onClick={() => void openShellSplit()}>
             <SquareTerminal size={13} />
-            Open terminal split
+            {t.shellControls.openSplit}
           </button>
         )}
       </div>
@@ -215,8 +215,8 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <div className="row" style={{ padding: "8px 12px", gap: 8, borderBottom: "1px solid var(--line)" }}>
-        <div className="switch" role="group" aria-label="Split pane mode">
-          <button type="button" aria-pressed={true} onClick={() => setSplitKind("task")}>Task</button>
+        <div className="switch" role="group" aria-label={t.shellControls.splitMode}>
+          <button type="button" aria-pressed={true} onClick={() => setSplitKind("task")}>{t.shellControls.task}</button>
           <button type="button" aria-pressed={false} onClick={() => void openShellSplit()}>Terminal</button>
         </div>
         <select

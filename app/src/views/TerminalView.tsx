@@ -86,21 +86,21 @@ export function TerminalView({ id }: { id: string }) {
           <span className="meta ell" title={terminal.project}>{pname(terminal.project)} · {terminal.project}</span>
         </div>
         <span className="u-push" />
-        <div className="switch" role="group" aria-label="Terminal split layout">
-          <button type="button" aria-pressed={layout === "single"} title="Single pane" onClick={() => void startSplit("single")}>
+        <div className="switch" role="group" aria-label={t.shellControls.split}>
+          <button type="button" aria-pressed={layout === "single"} title={t.shellControls.single} onClick={() => void startSplit("single")}>
             <Square size={12} />
           </button>
-          <button type="button" aria-pressed={layout === "columns"} title="Split left/right" onClick={() => void startSplit("columns")}>
+          <button type="button" aria-pressed={layout === "columns"} title={t.shellControls.cols} onClick={() => void startSplit("columns")}>
             <Columns2 size={12} />
           </button>
-          <button type="button" aria-pressed={layout === "rows"} title="Split top/bottom" onClick={() => void startSplit("rows")}>
+          <button type="button" aria-pressed={layout === "rows"} title={t.shellControls.rows} onClick={() => void startSplit("rows")}>
             <Rows2 size={12} />
           </button>
         </div>
         <button className="btn sm ghost" onClick={() => closeTerminal(id)}>{t.common.close}</button>
       </header>
 
-      <div className="row" role="tablist" aria-label="Open terminals" style={{ padding: "6px 12px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
+      <div className="row" role="tablist" aria-label={t.shellControls.open} style={{ padding: "6px 12px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
         {terminals.map((tab) => {
           const active = tab.id === id;
           return (
@@ -131,7 +131,7 @@ export function TerminalView({ id }: { id: string }) {
               <button
                 type="button"
                 className="btn sm ghost"
-                aria-label={`Close ${tab.name}`}
+                aria-label={`${t.common.close} ${tab.name}`}
                 style={{ height: 20, width: 20, padding: 0, justifyContent: "center" }}
                 onClick={() => void closeTerminal(tab.id)}
               >
@@ -143,11 +143,11 @@ export function TerminalView({ id }: { id: string }) {
         <button
           type="button"
           className="btn sm"
-          aria-label="New terminal tab"
+          aria-label={t.shellControls.addTerminal}
           onClick={() => void openTerminal(terminal.project)}
         >
           <Plus size={13} />
-          New tab
+          {t.shellControls.tab}
         </button>
       </div>
 
@@ -176,7 +176,7 @@ export function TerminalView({ id }: { id: string }) {
           <>
             <div
               {...resizeHandle(layout === "columns" ? "vertical" : "horizontal", ratio, 20, 80, 5, setRatio, "%")}
-              aria-label="Resize split terminal"
+              aria-label={t.shellControls.resizeSplit}
               onPointerDown={startDrag}
               onDoubleClick={() => setRatio(50)}
               style={{
@@ -191,7 +191,7 @@ export function TerminalView({ id }: { id: string }) {
               <div className="row" style={{ padding: "4px 10px", gap: 8, borderBottom: "1px solid var(--line)", background: "var(--s1)", flex: "none" }}>
                 <SquareTerminal size={12} color="var(--muted)" />
                 <select
-                  aria-label="Split terminal"
+                  aria-label={t.shellControls.splitTerminal}
                   className="field"
                   style={{ height: 24, fontSize: 12, flex: 1, maxWidth: 260 }}
                   value={secondary.id}
@@ -208,7 +208,7 @@ export function TerminalView({ id }: { id: string }) {
                 <button
                   type="button"
                   className="btn sm ghost u-push"
-                  aria-label="Close split pane"
+                  aria-label={t.shellControls.closeSplit}
                   onClick={() => setLayout("single")}
                 >
                   <X size={12} />
