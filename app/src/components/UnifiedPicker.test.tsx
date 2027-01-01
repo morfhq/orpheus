@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { useApp } from "../store/app";
+import { defaultProviderConfig } from "../store/settingsUtils";
+import { forgetProvider, loadChoices, saveChoices, taskDefault } from "../store/task";
+import { UnifiedPicker } from "./UnifiedPicker";
+
+vi.mock("./Popover", () => ({
+  Popover: ({ children }: { children: (close: () => void) => ReactNode }) => children(() => {}),
+}));
+
+it("recovers from a removed custom provider while open and when reopening a project", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const loadModels = vi.fn();
+  const settings = { ...useApp.getState().settings, default_agent: "claude" as const,
+    default_custom_agent: "old", providers: {
+      codex: { ...defaultProviderConfig(), enabled: false },
+      claude: { ...defaultProviderConfig(), display_name: "Work CLI" },
+    },
+  };
+  const custom = { id: "old", name: "Old CLI", command: "old", args: [], models: ["basic"],
+    env: {}, prompt_flag: null, model_flag: null };
+  useApp.setState({ settings, customAgents: [custom], loadModels });
+  saveChoices("/repo", { who: "custom:old", model: "basic", effort: "high" });
+  try {
+    await act(async () => root.render(<UnifiedPicker
+      who="custom:old" model="basic" effort="" allowCustom allowBots={false} onChange={vi.fn()} />));
+    expect(el.querySelector('[title="Old CLI (old)"]')).not.toBeNull();
+    await act(() => useApp.setState({ customAgents: [] }));
+    expect(el.querySelector('[title="Old CLI (old)"]')).toBeNull();
+    expect(el.querySelector('[title="Codex"]')).toBeNull();
+    expect(el.querySelector('[title="Work CLI"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(loadModels).toHaveBeenCalledWith("claude", false, undefined);
+    const fallback = taskDefault(settings, []);
+    expect(loadChoices("/repo", fallback, [])).toMatchObject({ who: "claude", model: "", effort: "" });
+    forgetProvider("old");
+    expect(loadChoices("/repo", fallback, [], ["old"]).who).toBe("claude");
+  } finally {
+    await act(() => root.unmount());
+    localStorage.removeItem("task_choices");
+    vi.unstubAllGlobals();
+  }
+});
