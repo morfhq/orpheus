@@ -7,6 +7,7 @@ import { type Agent, api } from "../lib/ipc";
 import { ownsEditorKeys } from "../store/shortcuts";
 import { fileLinks } from "./FileLinks";
 import { useApp } from "../store/app";
+import { focusWorkspaceEditor } from "./EditorView";
 import { ZedEditor } from "./ZedEditor";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
@@ -218,5 +219,17 @@ it("switches tabs with arrows and keeps Close and file actions separately focusa
   expect(tabs[0].querySelector("button")).toBeNull();
   expect(tabs[0].nextElementSibling?.getAttribute("aria-label")).toBe("Close a.ts");
   expect(el.querySelector('[aria-label="Rename b.ts"]')).toBeTruthy();
+  el.remove();
+});
+
+it("restores focus to the code surface after closing a drawer and skips hidden editors", async () => {
+  document.body.appendChild(el);
+  await mount();
+  const surface = input();
+  surface.classList.add("cm-content");
+  expect(focusWorkspaceEditor(el)).toBe(true);
+  expect(document.activeElement).toBe(surface);
+  await act(() => root.render(<ZedEditor agent={agent} active={false} />));
+  expect(focusWorkspaceEditor(el)).toBe(false);
   el.remove();
 });

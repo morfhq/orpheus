@@ -5,7 +5,7 @@ import { useShallow } from "zustand/react/shallow";
 import { AgentAvatar } from "../components/AgentAvatar";
 import { AgentPanel } from "../components/AgentPanel";
 import { CheckBar } from "../components/CheckBar";
-import { EditorView } from "../components/EditorView";
+import { EditorView, focusWorkspaceEditor } from "../components/EditorView";
 import { TaskActions } from "../components/TaskActions";
 import { TerminalDrawer } from "../components/TerminalDrawer";
 import { MergeDialog } from "../components/MergeDialog";
@@ -128,10 +128,8 @@ export function AgentView({ id, initialTab, quiet }: {
   const wasCovered = useRef(false);
   const workspace = useRef<HTMLDivElement>(null);
   const focusInput = () => {
-    const editor = workspace.current?.querySelector<HTMLElement>(".zed-shell:not([inert])");
-    if (editor && editor.style.display !== "none") {
-      (editor.querySelector<HTMLElement>(".cm-content, .zed-tree-btn, button") ?? editor).focus();
-    } else (chat ? composer.current : term.current)?.focus();
+    if (!workspace.current || workspace.current.closest("[inert]")) return;
+    if (!focusWorkspaceEditor(workspace.current)) (chat ? composer.current : term.current)?.focus();
   };
   const closeDrawer = () => {
     setShellDrawer(false);
@@ -145,7 +143,7 @@ export function AgentView({ id, initialTab, quiet }: {
   }, [covered]);
   const wasChat = useRef(chat);
   useEffect(() => {
-    if (wasChat.current && !chat && !covered) term.current?.focus();
+    if (wasChat.current && !chat && !covered && !editing) term.current?.focus();
     wasChat.current = chat;
   }, [chat]);
 

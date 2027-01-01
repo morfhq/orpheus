@@ -17,6 +17,17 @@ type Phase =
 
 const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
 
+/** Restore typing to the editor surface before falling back to its controls. */
+export function focusWorkspaceEditor(workspace: HTMLElement | null) {
+  const editor = workspace?.querySelector<HTMLElement>(".zed-shell:not([inert]), .server-editor:not([inert])");
+  if (!editor || editor.closest("[inert]")) return false;
+  const target = editor.querySelector<HTMLElement>(".cm-content, iframe")
+    ?? editor.querySelector<HTMLElement>(".zed-tree-btn")
+    ?? editor.querySelector<HTMLElement>("button:not(:disabled)");
+  target?.focus();
+  return true;
+}
+
 /**
  * Built-in Zed-style code editor with CodeMirror 6 language highlighting and
  * live + workspace linting, with optional fallback to `code-server` if installed.
@@ -99,7 +110,7 @@ function CodeServerView({ agent, active, onSwitchToZed }: { agent: Agent; active
   const working = columnOf(agent.state) === "working";
 
   return (
-    <div style={{ position: "absolute", inset: 0, display: active ? "flex" : "none", flexDirection: "column", background: "var(--bg)", zIndex: 1 }} inert={!active}>
+    <div className="server-editor" style={{ position: "absolute", inset: 0, display: active ? "flex" : "none", flexDirection: "column", background: "var(--bg)", zIndex: 1 }} inert={!active}>
       {phase.kind === "ready" && (
         <div className="banner" role="status">
           {working && !dismissed ? (
