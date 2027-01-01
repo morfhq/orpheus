@@ -313,8 +313,9 @@ pub struct Hub {
     listener: OnceLock<Listener>,
     server_url: OnceLock<String>,
     sessions: Mutex<sessions::Sessions>,
-    /// One session is brought in at a time, so none is brought in twice.
+    /// Serialize saves with explorer changes from every connected client.
     editor_writes: Mutex<()>,
+    /// One session is brought in at a time, so none is brought in twice.
     adopting: Mutex<()>,
     /// One automation starts at a time.
     automating: Mutex<()>,

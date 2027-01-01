@@ -205,6 +205,7 @@ impl Hub {
     }
 
     pub fn editor_create(&self, id: &str, rel_path: &str, is_dir: bool) -> Result<()> {
+        let _guard = self.editor_writes.lock().unwrap();
         let a = self.agent(id)?;
         let root = Path::new(&a.cwd);
         let full = resolve_in_root(root, rel_path, true)?;
@@ -220,6 +221,7 @@ impl Hub {
     }
 
     pub fn editor_rename(&self, id: &str, from_rel: &str, to_rel: &str) -> Result<()> {
+        let _guard = self.editor_writes.lock().unwrap();
         let a = self.agent(id)?;
         let root = Path::new(&a.cwd);
         let from = resolve_in_root(root, from_rel, false)?;
@@ -235,6 +237,7 @@ impl Hub {
     }
 
     pub fn editor_delete(&self, id: &str, rel_path: &str) -> Result<()> {
+        let _guard = self.editor_writes.lock().unwrap();
         let a = self.agent(id)?;
         let root = Path::new(&a.cwd);
         let full = resolve_in_root(root, rel_path, false)?;

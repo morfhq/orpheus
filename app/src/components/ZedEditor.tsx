@@ -371,6 +371,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
     const clean = newFileName.trim().replace(/^\/+/, "");
     if (!clean) return setCreatingFile(false);
     try {
+      if (store.getState().tabs.some((tab) => tab.path === clean)) throw new Error(t.common.fileBusy);
       await client.editorCreate(agent.id, clean, false);
       setCreatingFile(false);
       setNewFileName("");
@@ -386,12 +387,23 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
     setRenamingPath(null);
     if (!clean || clean === fromPath) return;
     try {
-      if (tabs.some((tab) => tab.path === clean || (tab.path === fromPath && tab.saving))) {
+      if (store.getState().tabs.some((tab) => tab.path === clean || (tab.path === fromPath && (tab.saving || tab.loading)))) {
         throw new Error(t.common.fileBusy);
       }
       await client.editorRename(agent.id, fromPath, clean);
-      setTabs((prev) => prev.map((t) => (t.path === fromPath ? { ...t, path: clean } : t)));
-      if (activePath === fromPath) setActivePath(clean);
+      const state = store.getState();
+      if (state.tabs.some((tab) => tab.path === clean && tab.content !== tab.savedContent)) {
+        // A second tab was edited while the filesystem operation was in flight.
+        // Keep both drafts at their original paths for recovery.
+        await loadTree();
+        throw new Error(t.common.fileBusy);
+      }
+      if (state.tabs.some((tab) => tab.path === fromPath)) {
+        store.setState({
+          tabs: state.tabs.filter((t) => t.path !== clean).map((t) => t.path === fromPath ? { ...t, path: clean } : t),
+          activePath: state.activePath === fromPath ? clean : state.activePath,
+        });
+      }
       await loadTree();
     } catch (e) {
       fail(e, "Could not rename file");
@@ -406,7 +418,8 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
       if (!await ask([t.common.deleteFile, targetPath, warning].join("\n"), { kind: "warning" })) return;
       if (store.getState().tabs.find((item) => item.path === targetPath) !== tab) return;
       await client.editorDelete(agent.id, targetPath);
-      await closeTab(targetPath, true);
+      const current = store.getState().tabs.find((item) => item.path === targetPath);
+      if (tab && current?.id === tab.id && current.version === tab.version) await closeTab(targetPath, true);
       await loadTree();
     } catch (e) {
       fail(e, "Could not delete file");

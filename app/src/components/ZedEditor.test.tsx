@@ -172,3 +172,32 @@ it("keeps an explicit target while its contents load after the tree", async () =
   expect(input().value).toBe("disk");
   expect(useApp.getState().editorTarget).toBeNull();
 });
+
+it("blocks a rename onto a dirty destination tab", async () => {
+  vi.mocked(api.editorTree).mockResolvedValue({ ...tree, files: [...tree.files, { path: "b.ts", status: null }] });
+  const rename = vi.spyOn(api, "editorRename").mockResolvedValue();
+  const fail = vi.spyOn(useApp.getState(), "fail").mockImplementation(() => {});
+  await mount();
+  await type("unsaved");
+  await act(() => el.querySelectorAll<HTMLButtonElement>('[title="Rename"]')[1]!.click());
+  const field = el.querySelector<HTMLInputElement>(".zed-tree-list input")!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "a.ts");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(() => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  expect(rename).not.toHaveBeenCalled();
+  expect(fail).toHaveBeenCalledOnce();
+  expect(input().value).toBe("unsaved");
+});
+
+it("retains edits made while a confirmed delete is in flight", async () => {
+  let finish!: () => void;
+  vi.spyOn(api, "editorDelete").mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  vi.mocked(ask).mockResolvedValueOnce(true);
+  await mount();
+  await act(async () => el.querySelector<HTMLButtonElement>('[title="Delete"]')!.click());
+  await type("unsaved");
+  await act(async () => finish());
+  expect(input().value).toBe("unsaved");
+});
