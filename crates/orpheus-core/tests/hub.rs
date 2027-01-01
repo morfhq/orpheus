@@ -2787,3 +2787,31 @@ fn conversation_forks_and_rewinds_keep_the_source_transcript_intact() {
     assert_eq!(hub.chat(&a.id, None, None).unwrap().entries.len(), 1);
     hub.shutdown();
 }
+
+#[test]
+fn queued_followups_are_editable_claimed_once_and_paused_on_restart() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let output = terminal(&f.hub, &a.id);
+    f.hub.handle_hook(&a.id, &event("UserPromptSubmit"));
+    let queue = |op: &str, item: Option<i64>, text: &str| {
+        f.hub.outbox(&a.id, op, item, Some(text.into())).unwrap()
+    };
+    let first = queue("queue", None, "draft")[0].id;
+    queue("edit", Some(first), "edited followup");
+    let second = queue("queue", None, "later")[1].id;
+    queue("cancel", Some(second), "");
+    assert_eq!(queue("list", None, "").len(), 1);
+    stop(&f, &a.id);
+    until(|| contains(&output, "edited followup"));
+    until(|| queue("list", None, "").is_empty());
+    assert!(f.hub.outbox(&a.id, "send", Some(first), None).is_err());
+    queue("queue", None, "paused");
+    f.hub.shutdown();
+    let hub = Hub::start(test_config(&canonical(f.dir.path()).unwrap())).unwrap();
+    assert_eq!(
+        hub.outbox(&a.id, "list", None, None).unwrap()[0].status,
+        "paused"
+    );
+    hub.shutdown();
+}

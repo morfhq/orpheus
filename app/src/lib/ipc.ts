@@ -655,8 +655,11 @@ export function editorClient(call: typeof rpc) {
   };
 }
 
+export interface Queued { id: number; body: string; due: number | null; status: string }
 export interface Turn { id: number; prompt: string; created: number; complete: boolean }
 export const api = {
+  outbox: (id: string, action: "list" | "queue" | "edit" | "cancel" | "send" | "reset" = "list", item?: number, text?: string) =>
+    rpc<Queued[]>("outbox", { id, action, item, text }),
   continueThread: (id: string, fork: boolean, before: string | null, kind: AgentKind, model: string | null) =>
     rpc<Agent>("continue_thread", {id, fork, before, kind, model}),
   turns: (id: string) => rpc<Turn[]>("turns", { id }),

@@ -1,6 +1,7 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Outbox } from "../components/Outbox";
 import { ThreadActions, replay } from "../components/ThreadActions";
 import { TurnHistory } from "../components/TurnHistory";
 import { FileLinks } from "../components/FileLinks";
@@ -85,20 +86,22 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
   const slash = useSlashMenu(agent, draft, !disabled && !question, (next) => editChat(id, () => ({ draft: next })));
 
   const message = composed(draft, files);
-  const send = () => {
+  const [queueRevision, refreshQueue] = useState(0);
+  const send = (steer = false) => {
     // Before the first reading there is nothing to tell the message apart by.
     if (!message || disabled || sending || !chat.loaded) return;
     setSending(true);
     const after = userCount(chat.items);
     // Neither an answer nor a command is sure to show as a message of its own.
     const unseen = !!question || message.startsWith("/");
-    api
-      .instruct(id, message)
-      .then(() => {
+    const queue = working && !question && (!steer || (agent.native && agent.kind !== "codex"));
+    const delivery = queue ? api.outbox(id, "queue", undefined, message) : api.instruct(id, message);
+    delivery.then(() => {
+        if (queue) refreshQueue(r => r + 1);
         editChat(id, (box) => ({
           draft: box.draft === draft ? "" : box.draft,
           files: box.files.filter((f) => !files.includes(f)),
-          pending: unseen ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
+          pending: unseen || queue ? box.pending : [...box.pending, { id: nextPending++, text: message, after }],
         }));
         acted(id, question?.id);
       })
@@ -108,7 +111,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
   const stop = () => void api.pause(id).catch((e) => fail(e));
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || slash.onKey(e)) return;
-    if (e.key === "Enter" && !e.shiftKey) send();
+    if (e.key === "Enter" && !e.shiftKey) send(e.metaKey || e.ctrlKey);
     else if (e.key === "Escape" && working) stop();
     else return;
     e.preventDefault();
@@ -178,6 +181,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
       {footer}
       {composing && (
         <div className="chat-foot">
+          <Outbox agent={agent} revision={queueRevision}/>
           {waiting.map((p) => (
             <div key={p.id} className="pending">
               <span className="meta">{working ? t.chat.queued : t.chat.sent}</span>
@@ -288,7 +292,8 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                     <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
                   </button>
                 )}
-                <button className="btn sm white" disabled={!message || disabled || sending || !chat.loaded} onClick={send}>
+                {working && (!agent.native || agent.kind === "codex") && <button className="btn sm" disabled={!message || sending || !chat.loaded} title="Send immediately (Ctrl/Cmd+Enter)" onClick={() => send(true)}>Steer</button>}
+                <button className="btn sm white" disabled={!message || disabled || sending || !chat.loaded} onClick={() => send()}>
                   {working ? t.chat.queue : t.chat.send}<span className="kbd">Enter</span>
                 </button>
               </span>

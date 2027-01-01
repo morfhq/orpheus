@@ -38,6 +38,7 @@ mod continuity;
 mod editor;
 mod editor_import;
 mod native;
+mod outbox;
 mod sessions;
 mod terminals;
 mod turns;
@@ -351,6 +352,7 @@ impl Hub {
         let (cli, cli_sh) = write_cli_script(&config.data_dir.join("bin"), &config.cli_command)?;
         let store = Store::open(&config.data_dir.join("orpheus.db"))?;
 
+        store.db.execute("UPDATE outbox SET status='paused' WHERE status='sending' OR (status='ready' AND due IS NULL)", [])?;
         let mut inner = Inner::default();
         for mut agent in store.agents()? {
             // A check that was under way ended with the daemon.
@@ -432,6 +434,7 @@ impl Hub {
                 let Some(hub) = weak.upgrade() else { break };
                 tick = tick.wrapping_add(1);
                 hub.quiet_shells();
+                hub.flush_outbox();
                 if tick.is_multiple_of(5) {
                     hub.refresh_diffs();
                     hub.refresh_sessions();
@@ -1833,6 +1836,7 @@ impl Hub {
             self.hush(&worker.id);
             self.kill_agent(&worker.id);
         }
+        self.pause_outbox(id);
         self.stop_check(id);
         if let Some(session) = self.stream(id) {
             session.kill();
@@ -2578,6 +2582,10 @@ impl Hub {
     /// Free text from the user for an agent, as if typed in the terminal. An
     /// exited conversation is resumed with it.
     pub fn instruct(self: &Arc<Self>, id: &str, text: &str) -> Result<()> {
+        self.submit_message(id, text, true)
+    }
+
+    fn submit_message(self: &Arc<Self>, id: &str, text: &str, allow_answer: bool) -> Result<()> {
         // Compacting from the card or the chat asks the agent for no work.
         if text.trim() == COMPACT {
             return self.compact(id);
@@ -2586,12 +2594,12 @@ impl Hub {
         if agent.question.is_none() && (is_free(agent.state) || agent.state == AgentState::Exited) {
             self.capture_turn(&agent, text);
         }
-        self.deliver_text(id, text)?;
+        self.deliver_text(id, text, allow_answer)?;
         self.user_message(id);
         Ok(())
     }
 
-    fn deliver_text(self: &Arc<Self>, id: &str, text: &str) -> Result<()> {
+    fn deliver_text(self: &Arc<Self>, id: &str, text: &str, allow_answer: bool) -> Result<()> {
         let text = sanitize(text.trim());
         if text.is_empty() {
             bail!("write the instruction");
@@ -2604,6 +2612,7 @@ impl Hub {
         }
         // With a dialog open the text becomes the answer: pasting it would confirm the selected option.
         if let Some(q) = agent.question {
+            anyhow::ensure!(allow_answer, "A permission prompt is waiting");
             let allow = (q.kind != QuestionKind::Choice).then_some(false);
             return self.answer(
                 id,
@@ -2648,6 +2657,7 @@ impl Hub {
     }
 
     pub fn pause(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.pause_outbox(id);
         if self.agent(id)?.kind == AgentKind::Shell {
             bail!("a terminal cannot be paused");
         }
@@ -2775,7 +2785,7 @@ impl Hub {
         if agent.state == AgentState::Exited {
             self.resume_with(id, &sanitize(&text))?;
         } else {
-            self.deliver_text(id, &text)?;
+            self.deliver_text(id, &text, false)?;
         }
         let sent: Vec<String> = failed
             .iter()

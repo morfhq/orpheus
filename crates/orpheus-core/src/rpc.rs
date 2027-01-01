@@ -84,6 +84,12 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "list_archived" => reply(hub.archived()?),
         "uncommitted" => reply(hub.uncommitted(&id()?)?),
         "answer" => reply(hub.answer(&id()?, arg(p, "answer")?)?),
+        "outbox" => reply(hub.outbox(
+            &id()?,
+            &arg::<String>(p, "action")?,
+            arg(p, "item")?,
+            arg(p, "text")?,
+        )?),
         "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),
         "pause" => reply(hub.pause(&id()?)?),
         "run_check" => reply(hub.rerun_check(&id()?)?),

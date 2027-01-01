@@ -155,6 +155,10 @@ impl Hub {
                 "INSERT INTO continuations VALUES (?1,?2)",
                 rusqlite::params![key, serde_json::to_string(&entries)?],
             )?;
+            tx.execute(
+                "UPDATE outbox SET status='paused' WHERE agent=?1",
+                [&next.id],
+            )?;
             tx.execute("DELETE FROM stream_items WHERE agent=?1", [&next.id])?;
             tx.execute("INSERT INTO agents (id,data) VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",rusqlite::params![next.id,serde_json::to_string(&next)?])?;
             tx.commit()?;
