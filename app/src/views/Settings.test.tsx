@@ -112,6 +112,21 @@ it("keeps local edits through slow saves and serializes changes to different fie
   const permission = el.querySelector('[data-setting="project-permission"]')!;
   expect(permission.textContent).toContain("Read only");
   expect(permission.textContent).not.toContain("Plan");
+  const english = useApp.getState().settings;
+  const search = (value: string) => {
+    const input = el.querySelector<HTMLInputElement>(".setsearch input")!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  await act(() => search("permissions"));
+  expect(el.querySelector(".hitrow")?.textContent).toContain("Default permission mode");
+  await act(() => useApp.setState({ settings: { ...english, language: "pt-BR" } }));
+  await act(() => search("permissões"));
+  expect(el.querySelector(".hitrow")?.textContent).toContain("Modo de permissão padrão");
+  await act(() => el.querySelector<HTMLButtonElement>(".hitrow")!.click());
+  expect(el.querySelector('[data-setting="project-permission"]')?.textContent).toContain("Somente leitura");
+  expect(el.querySelector('[aria-label="Comando de codex no projeto"]')).toBeTruthy();
+  await act(() => useApp.setState({ settings: english }));
   await act(() => root.unmount());
   el.remove();
   vi.restoreAllMocks();

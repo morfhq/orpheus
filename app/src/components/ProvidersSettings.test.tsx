@@ -60,11 +60,11 @@ it("preserves the first command across refresh and updates the actual account di
     issues: ["Provider credentials were not detected for this profile."],
     suggestions: ["Use Sign in or add an API key in Environment variables / Secrets."],
   });
-  const diagBtn = Array.from(el.querySelectorAll("button")).find((b) => b.textContent?.includes("Diagnose"))!;
+  const diagBtn = Array.from(el.querySelectorAll("button")).find((b) => b.textContent?.includes("Diagnosticar"))!;
   await act(async () => { diagBtn.click(); });
   expect(diagSpy).toHaveBeenCalled();
   expect(el.textContent).toContain("/usr/bin/codex");
-  expect(el.textContent).toContain("Needs sign in");
+  expect(el.textContent).toContain("É preciso entrar");
   diagSpy.mockRestore();
 
   await act(() => root.unmount());

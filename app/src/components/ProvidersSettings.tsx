@@ -751,7 +751,7 @@ function BuiltinProviderDetail({
         <div className="row" style={{ gap: 6 }}>
           <button type="button" className="btn sm" disabled={diagnosing} onClick={runDiagnostics}>
             <Activity size={13} />
-            {diagnosing ? "Checking…" : "Diagnose"}
+            {diagnosing ? t.providerChoices.checking : t.providerChoices.diagnose}
           </button>
           <button type="button" className="btn sm" onClick={signIn}>
             <LogIn size={13} />
@@ -763,27 +763,27 @@ function BuiltinProviderDetail({
       {diag && (
         <div style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--bg)", display: "grid", gap: 6, fontSize: 12 }}>
           <div className="row" style={{ gap: 8 }}>
-            <strong>Diagnostics</strong>
+            <strong>{t.providerChoices.diagnostics}</strong>
             <span className="kbd">{diag.latency_ms}ms</span>
             <span className={`meta u-push ${diag.issues.length === 0 ? "u-done" : "err"}`}>
-              {diag.issues.length === 0 ? "Healthy" : `${diag.issues.length} issue(s)`}
+              {diag.issues.length === 0 ? t.providerChoices.healthy : t.providerChoices.problems(diag.issues.length)}
             </span>
           </div>
-          <div className="meta mono ell">Binary: {diag.resolved_path ?? `Missing (${diag.command})`}</div>
-          {diag.version && <div className="meta mono ell">Version: {diag.version}</div>}
+          <div className="meta mono ell">{t.providerChoices.binary} · {diag.resolved_path ?? `${t.providerChoices.missing} (${diag.command})`}</div>
+          {diag.version && <div className="meta mono ell">{t.providerChoices.version} · {diag.version}</div>}
           {diag.config_dir && (
             <div className="meta mono ell">
-              Config folder: {diag.config_dir} ({diag.config_dir_exists ? "exists" : "not created yet"})
+              {t.providerChoices.config} · {diag.config_dir} ({diag.config_dir_exists ? t.providerChoices.exists : t.providerChoices.absent})
             </div>
           )}
           <div className="meta">
-            Auth: {diag.auth_ok === true ? "Ready" : diag.auth_ok === false ? "Needs sign in" : "N/A"} · Models: {diag.catalog_count} ({diag.catalog_source})
+            {t.providerChoices.auth} · {diag.auth_ok === true ? t.providerChoices.ready : diag.auth_ok === false ? t.providerChoices.signIn : "N/A"} · {t.providerChoices.models} · {diag.catalog_count} ({diag.catalog_source})
           </div>
           {diag.issues.map((issue, idx) => (
             <div key={idx} className="err">{issue}</div>
           ))}
           {diag.suggestions.map((tip, idx) => (
-            <div key={idx} className="meta">Fix: {tip}</div>
+            <div key={idx} className="meta">{t.providerChoices.fix} · {tip}</div>
           ))}
         </div>
       )}

@@ -553,10 +553,10 @@ function ProjectOverridesView({
                     ))}
                   </div>
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                    <OverrideField label={`${kind} project command`} value={pov.command ?? ""}
+                    <OverrideField label={t.providerChoices.projectCommand(kind)} value={pov.command ?? ""}
                       placeholder={settings.providers?.[kind]?.command || s.inheritCommand(kind)}
                       onSave={(command) => updateProv({ command: command || null })} />
-                    <OverrideField label={`${kind} project config dir`} value={pov.config_dir ?? ""}
+                    <OverrideField label={t.providerChoices.projectConfig(kind)} value={pov.config_dir ?? ""}
                       placeholder={settings.providers?.[kind]?.config_dir || s.inheritFolder}
                       onSave={(dir) => updateProv({ config_dir: dir || null })} />
                   </div>
@@ -635,7 +635,7 @@ function ProjectOverridesView({
             </button>
             {override.worktrees_dir && (
               <button type="button" className="btn sm ghost" style={{ height: 32 }} onClick={() => void patchOverride({ worktrees_dir: null })}>
-                Inherit global
+                {t.providerChoices.inherit}
               </button>
             )}
           </Item>

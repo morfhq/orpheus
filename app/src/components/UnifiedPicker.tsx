@@ -19,21 +19,8 @@ const CLI_NAMES: Record<Family, string> = {
   antigravity: "Antigravity",
 };
 
-const EFFORT_LABELS: Record<string, string> = {
-  "": "Default",
-  none: "None",
-  minimal: "Minimal",
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "Extra High",
-  max: "Max",
-  ultra: "Ultra",
-};
-
-export function effortLabel(level: string, fallback?: string | null): string {
-  if (!level) return fallback ? `Default (${EFFORT_LABELS[fallback] ?? fallback})` : "Default";
-  return EFFORT_LABELS[level] ?? level.charAt(0).toUpperCase() + level.slice(1);
+function effortLabel(level: string, t: ReturnType<typeof useT>) {
+  return level ? t.providerChoices.levels[level] ?? level.charAt(0).toUpperCase() + level.slice(1) : t.models.default;
 }
 
 export interface UnifiedPickerProps {
@@ -96,8 +83,8 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
         ? kindLabel
         : effectiveModel
           ? modelName(catalog, effectiveModel)
-          : `${kindLabel} · Default`;
-  const chipEffort = takesModel(kind) && effectiveEffort ? ` ${effortLabel(effectiveEffort)}` : "";
+          : `${kindLabel} · ${t.models.default}`;
+  const chipEffort = takesModel(kind) && effectiveEffort ? ` ${effortLabel(effectiveEffort, t)}` : "";
 
   return (
     <Popover
@@ -225,7 +212,7 @@ function UnifiedPanel({
     const cat = catalogs[catalogKey(p, p === who ? account : undefined)];
     const items = (cat?.models ?? []).filter((m) => !m.folded).slice(0, 2);
     if (!items.length) {
-      return [{ who: p, model: "", name: name(p), hint: p === "opencode" ? "Configured in OpenCode" : "Default" }];
+      return [{ who: p, model: "", name: name(p), hint: p === "opencode" ? t.providerChoices.openCode : t.models.default }];
     }
     return items.map((m) => ({ who: p, model: m.value, name: m.name, hint: name(p) }));
   }).filter((r) => !query.trim() || `${r.name} ${r.hint}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -345,8 +332,8 @@ function UnifiedPanel({
         <div className="popsearch">
           <Search size={14} />
           <input
-            aria-label="Search models"
-            placeholder="Search models…"
+            aria-label={t.providerChoices.search}
+            placeholder={t.providerChoices.hint}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -397,7 +384,7 @@ function UnifiedPanel({
                 }}
               >
                 <Bot size={16} />
-                <span className="name ell">{activeCustom.name} · Default</span>
+                <span className="name ell">{activeCustom.name} · {t.models.default}</span>
                 <span className="meta mono ell">{activeCustom.command}</span>
                 {who === rail && !model && <Check size={14} />}
               </button>
@@ -496,8 +483,8 @@ function UnifiedPanel({
                 }}
               >
                 <AgentFace who={rail} />
-                <span className="name">{CLI_NAMES[family]} Default</span>
-                <span className="meta ell">Uses OpenCode config</span>
+                <span className="name">{CLI_NAMES[family]} {t.models.default}</span>
+                <span className="meta ell">{t.providerChoices.openCode}</span>
                 {who === rail && <Check size={14} className="tick" />}
               </button>
               {catalog?.models.slice(0, 8).map((m) => (
@@ -540,7 +527,7 @@ function UnifiedPanel({
                   aria-expanded={expanded}
                   onClick={() => setExpanded(!expanded)}
                 >
-                  {expanded ? t.models.fewer : "Show more"}
+                  {expanded ? t.models.fewer : t.providerChoices.more}
                   {expanded ? <ChevronDown size={14} className="tick" /> : <ChevronRight size={14} className="tick" />}
                 </button>
               )}
@@ -603,7 +590,7 @@ function UnifiedPanel({
       {/* Right reasoning effort column */}
       <div className="upick-right">
         <div className="upick-rhead">
-          <span>Reasoning</span>
+          <span>{t.providerChoices.reason}</span>
           <span className="meta ell">
             {rail === "favorites" ? null : rail === "shell"
               ? "Terminal"
@@ -627,9 +614,9 @@ function UnifiedPanel({
                   aria-pressed={active}
                   onClick={() => handleEffortClick(lvl)}
                 >
-                  <span className="name">{lvl ? effortLabel(lvl) : "Default"}</span>
+                  <span className="name">{effortLabel(lvl, t)}</span>
                   {!lvl && providerFallbackEffort && (
-                    <span className="meta u-push">{effortLabel(providerFallbackEffort)}</span>
+                    <span className="meta u-push">{effortLabel(providerFallbackEffort, t)}</span>
                   )}
                   {active && <Check size={14} className="tick" />}
                 </button>
@@ -638,8 +625,8 @@ function UnifiedPanel({
           ) : (
             <p className="popnote" style={{ fontSize: 12 }}>
               {rail === "favorites"
-                ? "Select a provider on the left to adjust reasoning depth."
-                : "This runner uses its own default reasoning."}
+                ? t.providerChoices.pick
+                : t.providerChoices.runner}
             </p>
           )}
         </div>
@@ -653,9 +640,9 @@ function UnifiedPanel({
               onClick={saving.toggle}
             >
               <span className="stack" style={{ flex: 1 }}>
-                <span style={{ fontSize: 12, color: "var(--muted)" }}>Save tokens</span>
+                <span style={{ fontSize: 12, color: "var(--muted)" }}>{t.newTask.saveTokens}</span>
                 <span style={{ fontSize: 12, fontWeight: 500 }}>
-                  {saving.on ? (saving.brief ? "Cheaper · brief" : "Cheaper model") : "Standard"}
+                  {saving.on ? (saving.brief ? t.providerChoices.brief : t.providerChoices.cheap) : t.providerChoices.standard}
                 </span>
               </span>
               <span className="sw" aria-hidden />

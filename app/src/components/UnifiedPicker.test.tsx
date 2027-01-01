@@ -68,6 +68,10 @@ it("uses the chosen project's enabled list in both the rail and quick pick", asy
   expect(document.activeElement).toBe(selected);
   expect(selected.getAttribute("aria-label")).toBe("Codex");
   expect(favorite.tabIndex).toBe(-1);
+  await act(() => useApp.setState({ settings: { ...settings, language: "pt-BR" } }));
+  expect(el.querySelector('[aria-label="Buscar modelos"]')).toBeTruthy();
+  expect(el.textContent).toContain("Raciocínio");
+  expect(el.textContent).toContain("Alto");
   el.remove();
   await act(() => root.unmount());
   vi.unstubAllGlobals();

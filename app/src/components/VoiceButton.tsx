@@ -1,3 +1,4 @@
+import { useT } from "../i18n/useT";
 import { Mic, MicOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -27,6 +28,7 @@ function speechCtor(): SpeechCtor | null {
  * Dictation toggle using the browser's SpeechRecognition API when available.
  */
 export function VoiceButton({ onText, disabled }: { onText: (text: string) => void; disabled?: boolean }) {
+  const copy = useT().providerChoices;
   const ctor = speechCtor();
   const [listening, setListening] = useState(false);
   const rec = useRef<SpeechRecognitionLike | null>(null);
@@ -70,8 +72,8 @@ export function VoiceButton({ onText, disabled }: { onText: (text: string) => vo
       style={{ padding: "0 6px" }}
       disabled={disabled}
       aria-pressed={listening}
-      aria-label={listening ? "Stop voice input" : "Voice input"}
-      title={listening ? "Stop voice input" : "Dictate with microphone"}
+      aria-label={listening ? copy.stop : copy.voice}
+      title={listening ? copy.stop : copy.dictate}
       onClick={toggle}
     >
       {listening ? <MicOff size={15} /> : <Mic size={15} />}
