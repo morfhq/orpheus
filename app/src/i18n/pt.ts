@@ -4,6 +4,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const pt: Copy = {
   common: {
+    discardEdits: "Descartar alterações não salvas?",
+    reloadDisk: "Recarregar do disco",
     allowTools: "Permitir ferramentas locais",
     disableTools: "Desativar ferramentas locais",
     toolWarning: "Permitir que linters, formatadores e scripts de compilação executem código nesta pasta até reiniciar o serviço?",

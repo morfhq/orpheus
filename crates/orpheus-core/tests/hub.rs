@@ -2206,3 +2206,32 @@ fn profile_is_used_for_lead_worker_and_resume_and_skips_global_naming() {
     assert_eq!(logged.lines().collect::<Vec<_>>(), vec![profile.to_string_lossy(); 3]);
     f.hub.shutdown();
 }
+
+#[test]
+fn editor_saves_require_a_current_text_revision_and_preserve_permissions() {
+    let f = fixture();
+    let a = coordinator(&f, false);
+    let path = f.repo.join("a.txt");
+    let read = || f.hub.editor_read(&a.id, "a.txt");
+    let save = |rev: &str| f.hub.editor_write(&a.id, "a.txt", "mine", rev);
+    let old = read().unwrap();
+    std::fs::write(&path, "theirs").unwrap();
+    assert!(save(&old.revision).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "theirs");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o751)).unwrap();
+    }
+    let perms = path.metadata().unwrap().permissions();
+    let saved = save(&read().unwrap().revision).unwrap();
+    assert_eq!(saved.revision, read().unwrap().revision);
+    assert_eq!(perms, path.metadata().unwrap().permissions());
+    std::fs::write(&path, [0xff]).unwrap();
+    assert!(read().is_err() && save("").is_err());
+    std::fs::write(&path, [0]).unwrap();
+    assert!(save("").is_err());
+    std::fs::remove_file(&path).unwrap();
+    assert!(save(&saved.revision).is_err() && !path.exists());
+    f.hub.shutdown();
+}

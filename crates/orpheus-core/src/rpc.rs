@@ -123,7 +123,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "editor_tree" => reply(hub.editor_tree(&id()?)?),
         "editor_read" => reply(hub.editor_read(&id()?, &arg::<String>(p, "path")?)?),
         "editor_write" => {
-            reply(hub.editor_write(&id()?, &arg::<String>(p, "path")?, &arg::<String>(p, "content")?)?)
+            reply(hub.editor_write(&id()?, &arg::<String>(p, "path")?, &arg::<String>(p, "content")?, &arg::<String>(p, "revision")?)?)
         }
         "editor_lint" => reply(hub.editor_lint(&id()?, &arg::<String>(p, "path")?)?),
         "editor_create" => {

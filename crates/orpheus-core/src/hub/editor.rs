@@ -48,6 +48,7 @@ pub struct EditorTree {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct EditorContent {
+    pub revision: String,
     pub path: String,
     pub content: String,
     pub size: u64,
@@ -56,6 +57,7 @@ pub struct EditorContent {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct EditorWriteResult {
+    pub revision: String,
     pub path: String,
     pub size: usize,
 }
@@ -142,6 +144,7 @@ impl Hub {
                 path: rel_path.to_string(),
                 content: String::new(),
                 size,
+                revision: String::new(),
                 binary: true,
             });
         }
@@ -151,14 +154,13 @@ impl Hub {
                 path: rel_path.to_string(),
                 content: String::new(),
                 size,
+                revision: String::new(),
                 binary: true,
             });
         }
-        let content = match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
-        };
+        let content = String::from_utf8(bytes).context("Unsupported encoding. Only UTF-8 files can be edited")?;
         Ok(EditorContent {
+            revision: crate::reach::sha256_hex(content.as_bytes()),
             path: rel_path.to_string(),
             content,
             size,
@@ -166,15 +168,24 @@ impl Hub {
         })
     }
 
-    pub fn editor_write(&self, id: &str, rel_path: &str, content: &str) -> Result<EditorWriteResult> {
+    pub fn editor_write(&self, id: &str, rel_path: &str, content: &str, expected: &str) -> Result<EditorWriteResult> {
+        use std::io::Write;
+        let _guard = self.editor_writes.lock().unwrap();
         let a = self.agent(id)?;
-        let root = Path::new(&a.cwd);
-        let full = resolve_in_root(root, rel_path, true)?;
-        if let Some(parent) = full.parent() {
-            std::fs::create_dir_all(parent).with_context(|| format!("creating {rel_path} parent"))?;
-        }
-        std::fs::write(&full, content.as_bytes()).with_context(|| format!("writing {rel_path}"))?;
+        let full = resolve_in_root(Path::new(&a.cwd), rel_path, false)?;
+        anyhow::ensure!(content.len() as u64 <= MAX_READ_BYTES && !content.contains('\0'), "File cannot be reopened as text");
+        let mut tmp = tempfile::NamedTempFile::new_in(full.parent().context("missing parent")?)?;
+        tmp.write_all(content.as_bytes())?;
+        let meta = full.metadata()?;
+        anyhow::ensure!(meta.is_file() && !meta.permissions().readonly(), "File is read-only");
+        tmp.as_file().set_permissions(meta.permissions())?;
+        tmp.as_file().sync_all()?;
+        let current = self.editor_read(id, rel_path)?;
+        anyhow::ensure!(!current.binary && current.revision == expected,
+            "File changed on disk. Copy your edits before reloading the file.");
+        tmp.persist(&full).with_context(|| format!("saving {rel_path}"))?;
         Ok(EditorWriteResult {
+            revision: crate::reach::sha256_hex(content.as_bytes()),
             path: rel_path.to_string(),
             size: content.len(),
         })

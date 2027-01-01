@@ -3,6 +3,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const en = {
   common: {
+    discardEdits: "Discard unsaved edits?",
+    reloadDisk: "Reload from disk",
     allowTools: "Allow workspace tools",
     disableTools: "Disable workspace tools",
     toolWarning: "Allow linters, formatters and build scripts to execute code in this workspace until the daemon restarts?",

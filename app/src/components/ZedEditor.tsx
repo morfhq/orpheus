@@ -29,6 +29,7 @@ import { CodeEditor, type CodeEditorHandle } from "./CodeEditor";
 import { EditorIcon } from "./EditorIcon";
 
 interface TabBuffer {
+  revision: string;
   path: string;
   content: string;
   savedContent: string;
@@ -150,7 +151,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   }, [agent.id, agent.branch]);
 
   const openFile = useCallback(
-    async (filePath: string) => {
+    async (filePath: string, reload = false) => {
       // Expand parent directories so the active file stays visible in the tree.
       const parts = filePath.split("/");
       if (parts.length > 1) {
@@ -165,7 +166,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
 
       setActivePath(filePath);
       const existing = tabs.find((t) => t.path === filePath);
-      if (existing && !existing.error) {
+      if (!reload && existing && !existing.error) {
         void runLint(filePath);
         return;
       }
@@ -176,6 +177,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
           ...without,
           {
             path: filePath,
+            revision: "",
             content: "",
             savedContent: "",
             binary: false,
@@ -196,6 +198,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
             t.path === filePath
               ? {
                   ...t,
+                  revision: data.revision,
                   content: data.content,
                   savedContent: data.content,
                   binary: data.binary,
@@ -232,7 +235,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   }, [agent.id]);
 
   const formatActive = useCallback(async () => {
-    if (!activeTab || activeTab.binary || activeTab.loading) return;
+    if (!activeTab || activeTab.binary || activeTab.loading || activeTab.error || !activeTab.revision) return;
     try {
       const res = await api.editorFormat(agent.id, activeTab.path, activeTab.content);
       if (res.formatted) {
@@ -247,7 +250,8 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   }, [activeTab, agent.id]);
 
   const saveActive = useCallback(async () => {
-    if (!activeTab || activeTab.binary || activeTab.loading) return;
+    if (!activeTab || activeTab.binary || activeTab.loading || activeTab.error || !activeTab.revision) return;
+    if (activeTab.content === activeTab.savedContent) return;
     setSaving(true);
     try {
       let textToSave = activeTab.content;
@@ -255,10 +259,10 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
         const res = await api.editorFormat(agent.id, activeTab.path, textToSave).catch(() => null);
         if (res?.formatted) textToSave = res.content;
       }
-      await api.editorWrite(agent.id, activeTab.path, textToSave);
+      const { revision } = await api.editorWrite(agent.id, activeTab.path, textToSave, activeTab.revision);
       setTabs((prev) =>
         prev.map((t) =>
-          t.path === activeTab.path ? { ...t, content: textToSave, savedContent: textToSave } : t,
+          t.path === activeTab.path ? { ...t, revision, content: textToSave, savedContent: textToSave } : t,
         ),
       );
       void loadTree();
@@ -523,6 +527,12 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
                 <Search size={13} />
                 <span className="kbd">Ctrl+P</span>
               </button>
+              {activeTab && <button className="btn sm ghost" disabled={saving || activeTab.loading}
+                onClick={async () => {
+                  if (activeTab.content === activeTab.savedContent || await ask(t.common.discardEdits + "\n" + activeTab.path, { kind: "warning" })) {
+                    void openFile(activeTab.path, true);
+                  }
+                }}>{t.common.reloadDisk}</button>}
               {activeTab && activeTab.content !== activeTab.savedContent && (
                 <button
                   type="button"

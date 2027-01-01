@@ -580,6 +580,7 @@ export interface EditorTree {
 }
 
 export interface EditorContent {
+  revision: string;
   path: string;
   content: string;
   size: number;
@@ -587,6 +588,7 @@ export interface EditorContent {
 }
 
 export interface EditorWriteResult {
+  revision: string;
   path: string;
   size: number;
 }
@@ -720,7 +722,7 @@ export const api = {
   editorAllowTools: (id: string, allow: boolean) => rpc<void>("editor_allow_tools", { id, allow }),
   editorTree: (id: string) => rpc<EditorTree>("editor_tree", { id }),
   editorRead: (id: string, path: string) => rpc<EditorContent>("editor_read", { id, path }),
-  editorWrite: (id: string, path: string, content: string) => rpc<EditorWriteResult>("editor_write", { id, path, content }),
+  editorWrite: (id: string, path: string, content: string, revision: string) => rpc<EditorWriteResult>("editor_write", { id, path, content, revision }),
   editorLint: (id: string, path: string) => rpc<LintReport>("editor_lint", { id, path }),
   editorCreate: (id: string, path: string, isDir = false) => rpc<void>("editor_create", { id, path, is_dir: isDir }),
   editorRename: (id: string, from: string, to: string) => rpc<void>("editor_rename", { id, from, to }),

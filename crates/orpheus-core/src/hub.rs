@@ -314,6 +314,7 @@ pub struct Hub {
     server_url: OnceLock<String>,
     sessions: Mutex<sessions::Sessions>,
     /// One session is brought in at a time, so none is brought in twice.
+    editor_writes: Mutex<()>,
     adopting: Mutex<()>,
     /// One automation starts at a time.
     automating: Mutex<()>,
@@ -377,6 +378,7 @@ impl Hub {
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
             sessions: Mutex::new(sessions::Sessions::new(config_home)),
+            editor_writes: Mutex::default(),
             adopting: Mutex::default(),
             automating: Mutex::default(),
             fixing: Mutex::default(),
