@@ -500,6 +500,20 @@ impl Hub {
         crate::tools::check(&self.config.programs)
     }
 
+    pub fn diagnose_provider(
+        &self,
+        kind: AgentKind,
+        account: Option<&str>,
+    ) -> crate::tools::ProviderDiagnostic {
+        crate::tools::diagnose_provider(
+            kind,
+            account,
+            &self.settings(),
+            &self.config.programs,
+            &self.config.data_dir,
+        )
+    }
+
     fn custom_agents_dir(&self) -> PathBuf {
         self.config.bots_dir.with_file_name("agents")
     }

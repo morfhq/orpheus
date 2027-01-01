@@ -1,7 +1,7 @@
 import { forgetProvider } from "../store/task";
-import { Bot, LogIn, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Activity, Bot, LogIn, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type AccountProfile, type AgentKind, type CustomAgentDef, type ProviderConfig, type Settings, type Tool } from "../lib/ipc";
+import { api, type AccountProfile, type AgentKind, type CustomAgentDef, type ProviderConfig, type ProviderDiagnostic, type Settings, type Tool } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { effortsFor, type Family } from "../store/models";
@@ -674,6 +674,17 @@ function BuiltinProviderDetail({
   const [envKey, setEnvKey] = useState("");
   const [envVal, setEnvVal] = useState("");
   const [addingEnv, setAddingEnv] = useState(false);
+  const [diag, setDiag] = useState<ProviderDiagnostic | null>(null);
+  const [diagnosing, setDiagnosing] = useState(false);
+
+  const runDiagnostics = () => {
+    setDiagnosing(true);
+    api
+      .diagnoseProvider(family, entry.kind === "account" ? entry.profile.id : undefined)
+      .then(setDiag)
+      .catch((e) => useApp.getState().fail(e))
+      .finally(() => setDiagnosing(false));
+  };
 
   const signIn = () => {
     const dir = entry.kind === "account" ? entry.profile.config_dir : cfg.config_dir ?? undefined;
@@ -737,11 +748,45 @@ function BuiltinProviderDetail({
             {entry.kind === "account" ? entry.profile.config_dir : t.settings.cliLogin}
           </div>
         </div>
-        <button type="button" className="btn sm" onClick={signIn}>
-          <LogIn size={13} />
-          {t.providerSettings.signIn}
-        </button>
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn sm" disabled={diagnosing} onClick={runDiagnostics}>
+            <Activity size={13} />
+            {diagnosing ? "Checking…" : "Diagnose"}
+          </button>
+          <button type="button" className="btn sm" onClick={signIn}>
+            <LogIn size={13} />
+            {t.providerSettings.signIn}
+          </button>
+        </div>
       </div>
+
+      {diag && (
+        <div style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--bg)", display: "grid", gap: 6, fontSize: 12 }}>
+          <div className="row" style={{ gap: 8 }}>
+            <strong>Diagnostics</strong>
+            <span className="kbd">{diag.latency_ms}ms</span>
+            <span className={`meta u-push ${diag.issues.length === 0 ? "u-done" : "err"}`}>
+              {diag.issues.length === 0 ? "Healthy" : `${diag.issues.length} issue(s)`}
+            </span>
+          </div>
+          <div className="meta mono ell">Binary: {diag.resolved_path ?? `Missing (${diag.command})`}</div>
+          {diag.version && <div className="meta mono ell">Version: {diag.version}</div>}
+          {diag.config_dir && (
+            <div className="meta mono ell">
+              Config folder: {diag.config_dir} ({diag.config_dir_exists ? "exists" : "not created yet"})
+            </div>
+          )}
+          <div className="meta">
+            Auth: {diag.auth_ok === true ? "Ready" : diag.auth_ok === false ? "Needs sign in" : "N/A"} · Models: {diag.catalog_count} ({diag.catalog_source})
+          </div>
+          {diag.issues.map((issue, idx) => (
+            <div key={idx} className="err">{issue}</div>
+          ))}
+          {diag.suggestions.map((tip, idx) => (
+            <div key={idx} className="meta">Fix: {tip}</div>
+          ))}
+        </div>
+      )}
 
       <div className="prov-row">
         <div>

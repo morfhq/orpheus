@@ -43,6 +43,30 @@ it("preserves the first command across refresh and updates the actual account di
   await act(() => useApp.setState({ settings: { ...settings, language: "pt-BR" } }));
   expect(el.textContent).toContain("Pasta da conta");
   expect(el.textContent).toContain("Mostrar em Uso");
+
+  const diagSpy = vi.spyOn(api, "diagnoseProvider").mockResolvedValue({
+    provider: "codex",
+    account: null,
+    enabled: true,
+    command: "codex",
+    resolved_path: "/usr/bin/codex",
+    config_dir: null,
+    config_dir_exists: false,
+    version: "codex 1.0",
+    latency_ms: 14,
+    auth_ok: false,
+    catalog_source: "built_in",
+    catalog_count: 3,
+    issues: ["Provider credentials were not detected for this profile."],
+    suggestions: ["Use Sign in or add an API key in Environment variables / Secrets."],
+  });
+  const diagBtn = Array.from(el.querySelectorAll("button")).find((b) => b.textContent?.includes("Diagnose"))!;
+  await act(async () => { diagBtn.click(); });
+  expect(diagSpy).toHaveBeenCalled();
+  expect(el.textContent).toContain("/usr/bin/codex");
+  expect(el.textContent).toContain("Needs sign in");
+  diagSpy.mockRestore();
+
   await act(() => root.unmount());
   vi.unstubAllGlobals();
 });

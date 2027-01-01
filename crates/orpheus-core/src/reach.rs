@@ -79,7 +79,20 @@ pub fn test_host(host: &ReachHost) -> ReachHostCheck {
         latency_ms: started.elapsed().as_millis() as u64,
         detail: match result {
             Ok(_) => format!("Authenticated with {}", host.name),
-            Err(e) => format!("{e:#}"),
+            Err(e) => {
+                let msg = format!("{e:#}");
+                let hint = if msg.contains("Pairing token")
+                    || msg.contains("token")
+                    || msg.contains("Unauthorized")
+                {
+                    "Generate a fresh pairing token on the remote machine and re-pair."
+                } else if host.ssh {
+                    "Ensure SSH key auth (`BatchMode=yes`) works and the remote daemon is listening on 127.0.0.1."
+                } else {
+                    "Ensure the remote daemon is reachable on the configured host:port."
+                };
+                format!("{msg} — {hint}")
+            }
         },
     }
 }

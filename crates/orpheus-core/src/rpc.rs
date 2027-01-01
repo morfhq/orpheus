@@ -23,6 +23,10 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
     let id = || arg::<String>(p, "id");
     match method {
         "check_tools" => reply(hub.check_tools()),
+        "diagnose_provider" => reply(hub.diagnose_provider(
+            arg(p, "agent")?,
+            arg::<Option<String>>(p, "account")?.as_deref(),
+        )),
         "list_projects" => reply(hub.projects()?),
         "add_project" => reply(hub.add_project(&arg::<String>(p, "path")?)?),
         "remove_project" => {

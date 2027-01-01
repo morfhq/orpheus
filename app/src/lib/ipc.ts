@@ -510,6 +510,23 @@ export interface PreviewState {
   snapshot: PreviewSnapshot | null;
 }
 
+export interface ProviderDiagnostic {
+  provider: string;
+  account: string | null;
+  enabled: boolean;
+  command: string;
+  resolved_path: string | null;
+  config_dir: string | null;
+  config_dir_exists: boolean;
+  version: string | null;
+  latency_ms: number;
+  auth_ok: boolean | null;
+  catalog_source: "cli" | "built_in" | "missing" | string;
+  catalog_count: number;
+  issues: string[];
+  suggestions: string[];
+}
+
 export interface ProjectProviderOverride {
   enabled?: boolean | null;
   show_in_usage?: boolean | null;
@@ -771,6 +788,8 @@ export const api = {
   addProject: (path: string) => rpc<string>("add_project", { path }),
   removeProject: (path: string) => rpc<void>("remove_project", { path }),
   checkTools: () => rpc<Tool[]>("check_tools"),
+  diagnoseProvider: (agent: AgentKind, account?: string | null) =>
+    rpc<ProviderDiagnostic>("diagnose_provider", { agent, account: account ?? null }),
   branches: (project: string) => rpc<Branches>("list_branches", { project }),
   models: (agent: AgentKind, refresh: boolean, account?: string) => rpc<Catalog>("list_models", { agent, refresh, account: account || null }),
   agents: () => rpc<Agent[]>("list_agents"),
