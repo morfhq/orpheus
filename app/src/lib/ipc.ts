@@ -895,7 +895,7 @@ export const api = {
   deleteSecret: (name: string) => rpc<void>("delete_secret", { name }),
   detectSecrets: (text: string, project?: string | null) =>
     rpc<SecretFinding[]>("detect_secrets", { text, project: project ?? null }),
-  provideSecret: (id: string, name: string, value: string, description = "", notify = true) =>
+  provideSecret: (id: string, name: string, value: string, description = "", notify = false) =>
     rpc<SecretMeta>("provide_secret", { id, name, value, description, notify }),
   listMcp: () => rpc<McpServerDef[]>("list_mcp"),
   saveMcp: (server: McpServerDef) => rpc<McpServerDef>("save_mcp", { server }),

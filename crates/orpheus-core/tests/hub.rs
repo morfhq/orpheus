@@ -290,6 +290,11 @@ fn permission_is_answered_through_the_hook() {
     assert_eq!(now.state, AgentState::NeedsYou);
     let q = now.question.unwrap();
     assert_eq!(q.detail, "make deploy");
+    // Old clients requested a notification. It must not be delivered as a reply.
+    f.hub.provide_secret(&a.id, "DEMO", "fixture", "", true).unwrap();
+    let pending = f.hub.agent(&a.id).unwrap();
+    assert_eq!(pending.state, AgentState::NeedsYou);
+    assert_eq!(pending.question.unwrap().id, q.id);
 
     let answer = |id: &str| Answer {
         question_id: id.into(),

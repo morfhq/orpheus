@@ -281,7 +281,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                 className="btn sm ghost"
                 style={{ padding: "0 6px" }}
                 aria-label="Provide secret"
-                title="Store a secret privately for this task without pasting it in chat"
+                title="Save a project secret for future launches"
                 onClick={() => setSecretModal(true)}
               >
                 <KeyRound size={15} />
@@ -356,13 +356,13 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               if (secBusy || !secName.trim() || !secVal) return;
               setSecBusy(true);
               void api
-                .provideSecret(id, secName, secVal, secDesc, !exited)
+                .provideSecret(id, secName, secVal, secDesc, false)
                 .then((meta) => {
                   setSecretModal(false);
                   setSecName("");
                   setSecVal("");
                   setSecDesc("");
-                  toast({ text: `Secret ${meta.name} saved privately (${meta.hint})` });
+                  toast({ text: `Saved ${meta.name} for future launches in ${agent.project}` });
                 })
                 .catch((err) => fail(err))
                 .finally(() => setSecBusy(false));
@@ -372,7 +372,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               <strong>Provide secret privately</strong>
               <button type="button" className="btn sm ghost u-push" onClick={() => setSecretModal(false)}>Close</button>
             </div>
-            <p className="meta">Stored in Orpheus Secrets (`0600`) for this project and never written to the chat transcript.</p>
+            <p className="meta">Available to new launches in <strong>{agent.project}</strong>. Saving leaves the running process and pending questions unchanged.</p>
             <input
               aria-label="Secret name"
               className="field mono"

@@ -40,7 +40,7 @@ impl Hub {
         name: &str,
         value: &str,
         description: &str,
-        notify: bool,
+        _notify: bool, // Kept for older clients. Saving must never act as a user message.
     ) -> Result<SecretMeta> {
         let agent = self.agent(id)?;
         let meta = secrets::set_secret(
@@ -50,15 +50,6 @@ impl Hub {
             description,
             vec![format!("project:{}", agent.project)],
         )?;
-        if notify && agent.state != AgentState::Exited {
-            let _ = self.instruct(
-                id,
-                &format!(
-                    "Provided secret {} in the environment (stored securely in Orpheus Secrets). Re-run or continue if needed.",
-                    meta.name
-                ),
-            );
-        }
         Ok(meta)
     }
 
