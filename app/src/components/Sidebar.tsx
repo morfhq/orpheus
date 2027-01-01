@@ -6,6 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
+import { queueCounts, useQueue } from "../store/queueState";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
 import { columnOf, machineName, modelsUsed, nested, pickSessions, providerOfModel, sessionsOf, terminalsOf } from "../store/board";
@@ -79,14 +80,15 @@ export function Sidebar() {
   const fresh = useApp((s) => s.loaded && s.projects.length === 0 && agents.length === 0);
   const { open, jumpOldest, openTerminal, closeTerminal } = useApp.getState();
   const count = (column: string) => agents.filter((a) => columnOf(a.state) === column).length;
-  const turns = count("turn");
+  const handled = useQueue(s => s.handled);
+  const { questions, reviews, total: turns } = useApp(useShallow(s => queueCounts(s.agents, handled)));
   const working = count("working");
   const botsWorking = new Set(agents.filter((a) => a.bot && columnOf(a.state) === "working").map((a) => a.bot)).size;
 
   return (
     <nav aria-label={t.sidebar.navigation} className="side">
       <div className="row" style={{ gap: 10, padding: "0 6px", height: 36, flex: "none" }}>
-        <Logo waiting={turns > 0} />
+        <Logo waiting={questions > 0} />
         <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.03em" }}>orpheus</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -106,8 +108,9 @@ export function Sidebar() {
         <button className={`nav ${view.name === "board" && !fresh && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
           <Columns3 size={16} />{t.sidebar.board}<span className="n">{agents.length}</span>
         </button>
-        <button className={`nav ${view.name === "queue" ? "on" : ""}`} style={{ color: "var(--text)" }} onClick={jumpOldest}>
-          <span className="dot turn" style={{ margin: "0 4px" }} />{t.sidebar.yourTurn}<span className="n turn">{turns}</span>
+        <button className={`nav ${view.name === "queue" ? "on" : ""}`} title={t.sidebar.queueSummary(questions, reviews)} onClick={jumpOldest}>
+          <span className={`dot ${questions ? "turn" : reviews ? "done" : "idle"}`} style={{ margin: "0 4px" }} />
+          {t.sidebar.yourTurn}<span className={questions ? "n turn" : "n"}>{turns}</span>
         </button>
         <button className={`nav ${view.name === "orchestration" ? "on" : ""}`} onClick={() => open({ name: "orchestration" })}>
           <Workflow size={16} />{t.sidebar.orchestration}<span className="n">{orchestrated || ""}</span>

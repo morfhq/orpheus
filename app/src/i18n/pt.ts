@@ -223,6 +223,7 @@ export const pt: Copy = {
     board: "Quadro",
     orchestration: "Orquestração",
     yourTurn: "Sua vez",
+    queueSummary: (q, r) => `${q} ${plural(q, "pergunta", "perguntas")} · ${r} ${plural(r, "revisão", "revisões")}`,
     bots: "Bots",
     office: "Escritório",
     archived: "Arquivados",

@@ -1,3 +1,5 @@
+import type { Agent } from "../lib/ipc";
+import { queueCounts, waitingIn } from "./queueState";
 import { describe, expect, it } from "vitest";
 import { answerKeyAllowed, nextItem, nextUnviewed, splitPatch, stillViewed } from "./queue";
 
@@ -40,4 +42,15 @@ describe("viewed files", () => {
     expect(nextUnviewed(["a", "b", "c"], { b: "", c: "" }, "c")).toBe("a");
     expect(nextUnviewed(["a", "b"], { a: "", b: "" }, "a")).toBe("a");
   });
+});
+
+it("counts grouped reviews once and removes handled items from the same queue as the badge", () => {
+  const a = { id: "a", state: "done", added: 1, race: "race" } as Agent;
+  const b = { ...a, id: "b" };
+  const q = { id: "q", state: "needs_you" } as Agent;
+  const agents = { a, b, q };
+  const [question, review] = waitingIn(agents, []);
+  expect(queueCounts(agents, [])).toEqual({ questions: 1, reviews: 1, total: 2 });
+  expect(queueCounts(agents, [question.key])).toEqual({ questions: 0, reviews: 1, total: 1 });
+  expect(queueCounts(agents, [question.key, review.key]).total).toBe(0);
 });

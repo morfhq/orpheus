@@ -222,6 +222,7 @@ export const en = {
     board: "Board",
     orchestration: "Orchestration",
     yourTurn: "Your turn",
+    queueSummary: (q: number, r: number) => `${q} ${plural(q, "question", "questions")} · ${r} ${plural(r, "review", "reviews")}`,
     bots: "Bots",
     office: "Office",
     archived: "Archived",

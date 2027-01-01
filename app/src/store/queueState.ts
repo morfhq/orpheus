@@ -16,6 +16,12 @@ export const useQueue = create<{
 export const waitingIn = (agents: Record<string, Agent>, handled: string[]) =>
   queueOf(Object.values(agents)).filter((i) => !handled.includes(i.key));
 
+export function queueCounts(agents: Record<string, Agent>, handled: string[]) {
+  const waiting = waitingIn(agents, handled);
+  const questions = waiting.filter(i => i.kind === "needs").length;
+  return { questions, reviews: waiting.length - questions, total: waiting.length };
+}
+
 const show = (id: string | undefined) => useApp.setState({ view: { name: "queue", id }, menu: null });
 
 const waitingIds = () => waitingIn(useApp.getState().agents, useQueue.getState().handled).map((i) => i.id);
