@@ -12,10 +12,13 @@ use crate::project_config::Commands;
 use crate::spend::Scan;
 
 pub struct Store {
-    db: Connection,
+    pub(crate) db: Connection,
 }
 
 const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS turns (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, prompt TEXT NOT NULL,
+    base TEXT NOT NULL, before_tree TEXT NOT NULL, after_tree TEXT, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS turns_agent ON turns(agent,id);
 CREATE TABLE IF NOT EXISTS stream_items (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, item TEXT NOT NULL, data TEXT NOT NULL,
     UNIQUE (agent, item)

@@ -531,3 +531,7 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .prov-row.stack{flex-direction:column;align-items:flex-start}
 .prov-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .prov-field{display:flex;flex-direction:column;gap:5px;font-size:12px}
+
+.task-sheet{display:flex;flex-direction:column;gap:12px;padding:18px;overflow:auto;max-height:75vh}
+.task-sheet>.row{gap:8px;flex-wrap:wrap}
+.task-patch{overflow:auto;min-height:110px;max-height:42vh;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:12px;line-height:1.55;user-select:text}

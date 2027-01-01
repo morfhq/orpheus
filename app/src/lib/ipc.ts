@@ -653,7 +653,11 @@ export function editorClient(call: typeof rpc) {
   };
 }
 
+export interface Turn { id: number; prompt: string; created: number; complete: boolean }
 export const api = {
+  turns: (id: string) => rpc<Turn[]>("turns", { id }),
+  turnDiff: (id: string, turn: number) => rpc<string>("turn_diff", { id, turn }),
+  restoreTurn: (id: string, turn: number) => rpc<string>("restore_turn", { id, turn }),
   projects: () => rpc<string[]>("list_projects"),
   addProject: (path: string) => rpc<string>("add_project", { path }),
   removeProject: (path: string) => rpc<void>("remove_project", { path }),

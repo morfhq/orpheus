@@ -1,6 +1,7 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { TurnHistory } from "../components/TurnHistory";
 import { FileLinks } from "../components/FileLinks";
 import { Markdown } from "../components/Markdown";
 import { modeLabel, ModeSelector, type PermissionMode } from "../components/ModeSelector";
@@ -234,6 +235,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               <button className="btn sm ghost" style={{ padding: "0 6px" }} aria-label={t.newTask.attach} title={t.newTask.attach} onClick={() => void choose().catch((e) => fail(e))}>
                 <Paperclip size={15} />
               </button>
+              <TurnHistory agent={agent} />
               <VoiceButton
                 disabled={blocked || (exited && !canResume(agent))}
                 onText={(spoken) => editChat(id, (box) => ({ draft: box.draft ? `${box.draft.trimEnd()} ${spoken}` : spoken }))}

@@ -2711,3 +2711,32 @@ read -r next
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Idle);
     f.hub.shutdown();
 }
+
+#[test]
+fn turn_checkpoints_keep_the_real_index_and_refuse_shared_or_staged_restores() {
+    let f = fixture();
+    let a = new_dev(&f, true);
+    let cwd = Path::new(&a.cwd);
+    let git = |args: &[&str]| worktree::git(cwd, args).unwrap();
+    change(&a, "updated\n");
+    std::fs::write(cwd.join("new.txt"), "new\n").unwrap();
+    git(&["add", "a.txt"]);
+    let staged = git(&["write-tree"]);
+    stop(&f, &a.id);
+    let turn = f.hub.turns(&a.id).unwrap()[0].id;
+    let patch = f.hub.turn_diff(&a.id, turn).unwrap();
+    assert!(patch.contains("+updated") && patch.contains("+new"));
+    assert_eq!(staged, git(&["write-tree"]));
+    assert!(f.hub.restore_turn(&a.id, turn).is_err());
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    assert!(f.hub.restore_turn(&a.id, turn).is_err());
+    git(&["restore", "--staged", "a.txt"]);
+    let recovery = f.hub.restore_turn(&a.id, turn).unwrap();
+    assert!(git(&["show", &format!("{recovery}:a.txt")]).contains("updated"));
+    assert!(!cwd.join("new.txt").exists());
+    assert_eq!(std::fs::read_to_string(cwd.join("a.txt")).unwrap(), "one\n");
+    let other = new_dev(&f, false);
+    assert!(f.hub.turn_diff(&other.id, turn).is_err());
+    f.hub.shutdown();
+}

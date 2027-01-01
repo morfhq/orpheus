@@ -39,6 +39,7 @@ mod editor_import;
 mod native;
 mod sessions;
 mod terminals;
+mod turns;
 mod workers;
 
 pub use automations::Scheduled;
@@ -322,6 +323,7 @@ pub struct Hub {
     sessions: Mutex<sessions::Sessions>,
     /// Serialize saves with explorer changes from every connected client.
     editor_writes: Mutex<()>,
+    turn_lock: Mutex<()>,
     /// One session is brought in at a time, so none is brought in twice.
     adopting: Mutex<()>,
     /// One automation starts at a time.
@@ -387,6 +389,7 @@ impl Hub {
             server_url: OnceLock::new(),
             sessions: Mutex::new(sessions::Sessions::new(config_home)),
             editor_writes: Mutex::default(),
+            turn_lock: Mutex::default(),
             adopting: Mutex::default(),
             automating: Mutex::default(),
             fixing: Mutex::default(),
@@ -1305,6 +1308,7 @@ impl Hub {
             agent.last_message = "Running the setup".into();
         }
 
+        self.capture_turn(&agent, &req.prompt);
         let system = bot.as_ref().map(Bot::system_prompt);
         self.spawn_process(
             &agent,
@@ -2420,6 +2424,9 @@ impl Hub {
         );
         // The end of a compaction is not the end of a turn.
         let compacted = self.follow_compaction(id, event);
+        if turn_ended && !compacted {
+            self.complete_turn(id);
+        }
         let check = if turn_ended && !compacted {
             self.end_turn(id, event)
         } else {
@@ -2549,6 +2556,10 @@ impl Hub {
         // Compacting from the card or the chat asks the agent for no work.
         if text.trim() == COMPACT {
             return self.compact(id);
+        }
+        let agent = self.agent(id)?;
+        if agent.question.is_none() && (is_free(agent.state) || agent.state == AgentState::Exited) {
+            self.capture_turn(&agent, text);
         }
         self.deliver_text(id, text)?;
         self.user_message(id);
