@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { EditorSettings, ProviderConfig } from "../lib/ipc";
 
 export function defaultProviderConfig(): ProviderConfig {
@@ -70,7 +71,7 @@ export function parseArgsLine(line: string): string[] {
       word += ch;
     }
   }
-  if (quote) throw new Error("Unclosed quote in launch arguments");
+  if (quote) throw new Error(t().providerSettings.unclosed);
   if (word.trim()) args.push(word);
   return args;
 }

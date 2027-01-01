@@ -324,12 +324,12 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
             <Item
               id="default-agent"
               hit={hit}
-              title="Default model & provider"
-              desc="Chosen automatically when you start a new task — pick any built-in model, custom provider, or terminal."
+              title={t.providerSettings.defaultModel}
+              desc={t.providerSettings.defaultHint}
             >
               <UnifiedPicker
                 allowBots={false} allowCustom
-                label="Default model & provider"
+                label={t.providerSettings.defaultModel}
                 who={defWho}
                 model={defModel}
                 effort={defEffort}

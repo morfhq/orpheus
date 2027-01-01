@@ -40,6 +40,9 @@ it("preserves the first command across refresh and updates the actual account di
   await act(async () => el.querySelector<HTMLButtonElement>(".prov-shell button[aria-label=Delete]")!.click());
   expect(el.querySelector('input[placeholder="/old"]')).not.toBeNull();
   expect(save.mock.calls.at(-1)?.[0].accounts).toEqual([]);
+  await act(() => useApp.setState({ settings: { ...settings, language: "pt-BR" } }));
+  expect(el.textContent).toContain("Pasta da conta");
+  expect(el.textContent).toContain("Mostrar em Uso");
   await act(() => root.unmount());
   vi.unstubAllGlobals();
 });

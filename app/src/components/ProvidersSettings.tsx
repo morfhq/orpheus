@@ -39,7 +39,7 @@ export function ProvidersSettings({
 
   const [tools, setTools] = useState<Tool[]>([]);
   const [checking, setChecking] = useState(false);
-  const [checkedAt, setCheckedAt] = useState("just now");
+  const [checkedAt, setCheckedAt] = useState("");
   const [selected, setSelected] = useState<string>("codex");
   const [adding, setAdding] = useState<"profile" | "custom" | null>(null);
 
@@ -71,7 +71,7 @@ export function ProvidersSettings({
       .checkTools()
       .then((list) => {
         setTools(list);
-        setCheckedAt("just now");
+        setCheckedAt(new Date().toLocaleTimeString());
       })
       .catch(() => {})
       .finally(() => setChecking(false));
@@ -150,9 +150,9 @@ export function ProvidersSettings({
       await reloadCustomAgents();
       setSelected(`custom:${saved.id}`);
       setAdding(null);
-      toast({ text: `Saved custom agent ${saved.name}` });
+      toast({ text: t.providerSettings.saved(saved.name) });
     } catch (e) {
-      fail(e, "Could not save custom agent");
+      fail(e, t.providerSettings.saveFailed);
     }
   };
 
@@ -162,7 +162,7 @@ export function ProvidersSettings({
       forgetProvider(id);
       await reloadCustomAgents();
       setSelected("codex");
-      toast({ text: `Removed ${id}` });
+      toast({ text: t.providerSettings.removed(id) });
     } catch (e) {
       fail(e);
     }
@@ -174,10 +174,10 @@ export function ProvidersSettings({
     <div className="prov-shell" data-setting="custom-agents" data-hit={hit === "custom-agents" ? "" : undefined}>
       {/* Top master-detail bar matching T3 Code Providers */}
       <div className="prov-bar">
-        <span style={{ fontWeight: 600, fontSize: 13.5 }}>Providers</span>
+        <span style={{ fontWeight: 600, fontSize: 13.5 }}>{t.providerSettings.providers}</span>
         <span className="u-fill" />
-        <span className="meta">Checked {checkedAt}</span>
-        <button type="button" className="btn sm ghost" title="Recheck installed CLIs" onClick={refreshTools}>
+        <span className="meta">{checkedAt && t.providerSettings.checked(checkedAt)}</span>
+        <button type="button" className="btn sm ghost" title={t.providerSettings.recheck} onClick={refreshTools}>
           <RefreshCw size={12} className={checking ? "spin" : undefined} />
         </button>
         <button
@@ -192,7 +192,7 @@ export function ProvidersSettings({
           }}
         >
           <Plus size={13} />
-          Add provider
+          {t.providerSettings.addProvider}
         </button>
       </div>
 
@@ -204,14 +204,14 @@ export function ProvidersSettings({
               className={`opt ${adding === "custom" ? "on" : ""}`}
               onClick={() => setAdding("custom")}
             >
-              Custom CLI (~/.orpheus/agents/*.toml)
+              {t.providerSettings.custom}
             </button>
             <button
               type="button"
               className={`opt ${adding === "profile" ? "on" : ""}`}
               onClick={() => setAdding("profile")}
             >
-              Account Profile (e.g. Work / Personal)
+              {t.providerSettings.accountProfile}
             </button>
             <span className="u-fill" />
             <button type="button" className="btn sm ghost" onClick={() => setAdding(null)}>
@@ -233,7 +233,7 @@ export function ProvidersSettings({
               <input
                 className="field"
                 style={{ flex: 1, minWidth: 140 }}
-                placeholder="Label (e.g. Work, Personal)"
+                placeholder={t.providerSettings.label}
                 value={profLabel}
                 onChange={(e) => setProfLabel(e.target.value)}
               />
@@ -250,13 +250,13 @@ export function ProvidersSettings({
                 disabled={!profLabel.trim() || !profDir.trim()}
                 onClick={() => void createProfile()}
               >
-                Add profile
+                {t.providerSettings.addProfile}
               </button>
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                <span className="meta">Aider presets · one reply per task</span>
+                <span className="meta">{t.providerSettings.presets}</span>
                 {([
                   {
                     label: "OpenRouter",
@@ -313,21 +313,21 @@ export function ProvidersSettings({
                 <input
                   className="field"
                   style={{ flex: 1, minWidth: 130 }}
-                  placeholder="Name (e.g. Aider)"
+                  placeholder={t.providerSettings.name}
                   value={customDraft.name}
                   onChange={(e) => setCustomDraft({ ...customDraft, name: e.target.value })}
                 />
                 <input
                   className="field mono"
                   style={{ flex: 1, minWidth: 130 }}
-                  placeholder="Command (e.g. aider)"
+                  placeholder={t.providerSettings.commandExample}
                   value={customDraft.command}
                   onChange={(e) => setCustomDraft({ ...customDraft, command: e.target.value })}
                 />
                 <input
                   className="field mono"
                   style={{ flex: 1.2, minWidth: 140 }}
-                  placeholder="Args (e.g. --no-auto-commits)"
+                  placeholder={t.providerSettings.argsExample}
                   value={customArgsText}
                   onChange={(e) => setCustomArgsText(e.target.value)}
                 />
@@ -336,20 +336,20 @@ export function ProvidersSettings({
                 <input
                   className="field mono"
                   style={{ width: 130 }}
-                  placeholder="Model flag (--model)"
+                  placeholder={t.providerSettings.modelExample}
                   value={customDraft.model_flag ?? ""}
                   onChange={(e) => setCustomDraft({ ...customDraft, model_flag: e.target.value || null })}
                 />
                 <input
                   className="field mono"
                   style={{ width: 130 }}
-                  placeholder="Prompt flag (-p)"
+                  placeholder={t.providerSettings.promptExample}
                   value={customDraft.prompt_flag ?? ""}
                   onChange={(e) => setCustomDraft({ ...customDraft, prompt_flag: e.target.value || null })}
                 />
                 <input
                   className="field mono u-fill"
-                  placeholder="Models comma-separated (e.g. sonnet, gpt-4o)"
+                  placeholder={t.providerSettings.modelsExample}
                   value={customModelsText}
                   onChange={(e) => setCustomModelsText(e.target.value)}
                 />
@@ -359,7 +359,7 @@ export function ProvidersSettings({
                   disabled={!customDraft.command.trim()}
                   onClick={() => void saveCustom(customDraft, customArgsText, customModelsText)}
                 >
-                  Save TOML
+                  {t.providerSettings.saveToml}
                 </button>
               </div>
             </div>
@@ -369,7 +369,7 @@ export function ProvidersSettings({
 
       <div className="prov-grid">
         {/* Left Provider Rail */}
-        <div className="prov-list" role="listbox" aria-label="Configured providers">
+        <div className="prov-list" role="listbox" aria-label={t.providerSettings.configured}>
           {entries.map((entry) => {
             const on = active?.uid === entry.uid;
             if (entry.kind === "custom") {
@@ -390,7 +390,7 @@ export function ProvidersSettings({
                     </div>
                     <div className="row" style={{ gap: 5 }}>
                       <span className="prov-dot ok" />
-                      <span className="meta">Custom CLI</span>
+                      <span className="meta">{t.providerSettings.custom}</span>
                     </div>
                   </div>
                 </button>
@@ -405,14 +405,14 @@ export function ProvidersSettings({
             const tool = toolFor(family);
             const ver = parseVersionTag(tool?.version);
             const statusText = !cfg.enabled
-              ? "Disabled"
+              ? t.providerSettings.disabled
               : tool?.found
                 ? entry.kind === "account"
-                  ? "Profile ready"
+                  ? t.providerSettings.profileReady
                   : tool.signed_in === false
-                    ? "Installed"
-                    : "Ready"
-                : "Not installed";
+                    ? t.providerSettings.installed
+                    : t.providerSettings.ready
+                : t.providerSettings.missing;
             const dotClass = !cfg.enabled ? "off" : tool?.found ? "ok" : "bad";
 
             return (
@@ -448,10 +448,10 @@ export function ProvidersSettings({
                 <Bot size={20} />
                 <div className="u-fill">
                   <div style={{ fontWeight: 600, fontSize: 15 }}>{active.def.name}</div>
-                  <div className="meta mono">~/.orpheus/agents/{active.def.id}.toml</div>
+                  <div className="meta mono">agents/{active.def.id}.toml</div>
                 </div>
                 {settings.default_custom_agent === active.def.id ? (
-                  <span className="kbd">Default</span>
+                  <span className="kbd">{t.providerSettings.default}</span>
                 ) : (
                   <button
                     type="button"
@@ -463,7 +463,7 @@ export function ProvidersSettings({
                       })
                     }
                   >
-                    Set as default
+                    {t.providerSettings.setDefault}
                   </button>
                 )}
                 <button type="button" className="btn sm danger" onClick={() => void deleteCustom(active.def.id)}>
@@ -473,7 +473,7 @@ export function ProvidersSettings({
               </div>
               <div className="prov-field-grid">
                 <label className="prov-field">
-                  <span className="u-bold">Display name</span>
+                  <span className="u-bold">{t.providerSettings.displayName}</span>
                   <input
                     className="field"
                     value={customDraft.name}
@@ -481,7 +481,7 @@ export function ProvidersSettings({
                   />
                 </label>
                 <label className="prov-field">
-                  <span className="u-bold">Command</span>
+                  <span className="u-bold">{t.providerSettings.command}</span>
                   <input
                     className="field mono"
                     value={customDraft.command}
@@ -489,7 +489,7 @@ export function ProvidersSettings({
                   />
                 </label>
                 <label className="prov-field">
-                  <span className="u-bold">Launch arguments</span>
+                  <span className="u-bold">{t.providerSettings.args}</span>
                   <input
                     className="field mono"
                     placeholder="--no-auto-commits"
@@ -498,7 +498,7 @@ export function ProvidersSettings({
                   />
                 </label>
                 <label className="prov-field">
-                  <span className="u-bold">Model flag</span>
+                  <span className="u-bold">{t.providerSettings.modelFlag}</span>
                   <input
                     className="field mono"
                     placeholder="--model"
@@ -507,16 +507,16 @@ export function ProvidersSettings({
                   />
                 </label>
                 <label className="prov-field">
-                  <span className="u-bold">Prompt flag</span>
+                  <span className="u-bold">{t.providerSettings.promptFlag}</span>
                   <input
                     className="field mono"
-                    placeholder="Empty = positional argument"
+                    placeholder={t.providerSettings.positional}
                     value={customDraft.prompt_flag ?? ""}
                     onChange={(e) => setCustomDraft({ ...customDraft, prompt_flag: e.target.value || null })}
                   />
                 </label>
                 <label className="prov-field">
-                  <span className="u-bold">Models (comma-separated)</span>
+                  <span className="u-bold">{t.providerSettings.models}</span>
                   <input
                     className="field mono"
                     placeholder="sonnet, gpt-4o"
@@ -528,12 +528,12 @@ export function ProvidersSettings({
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div className="prov-row">
                   <div>
-                    <div style={{ fontWeight: 500 }}>Environment variables</div>
-                    <div className="meta">Saved into {active.def.id}.toml and injected when running tasks (API key, base URL, etc.).</div>
+                    <div style={{ fontWeight: 500 }}>{t.providerSettings.env}</div>
+                    <div className="meta">{t.providerSettings.customEnv(active.def.id)}</div>
                   </div>
                   <button type="button" className="btn sm" onClick={() => setAddingCEnv((v) => !v)}>
                     <Plus size={12} />
-                    Add variable
+                    {t.providerSettings.addVariable}
                   </button>
                 </div>
                 {Object.entries(customDraft.env ?? {}).map(([k, v]) => (
@@ -542,7 +542,7 @@ export function ProvidersSettings({
                     <input
                       className="field mono"
                       style={{ flex: 1.4 }}
-                      type={k.toUpperCase().includes("KEY") || k.toUpperCase().includes("TOKEN") ? "password" : "text"}
+                      type="password"
                       value={v}
                       onChange={(e) =>
                         setCustomDraft({
@@ -554,7 +554,7 @@ export function ProvidersSettings({
                     <button
                       type="button"
                       className="btn sm ghost"
-                      aria-label={`Remove ${k}`}
+                      aria-label={t.providerSettings.remove(k)}
                       onClick={() => {
                         const next = { ...(customDraft.env ?? {}) };
                         delete next[k];
@@ -570,14 +570,14 @@ export function ProvidersSettings({
                     <input
                       className="field mono"
                       style={{ flex: 1 }}
-                      placeholder="KEY (e.g. OPENROUTER_API_KEY)"
+                      placeholder={t.providerSettings.key("OPENROUTER_API_KEY")}
                       value={cEnvKey}
                       onChange={(e) => setCEnvKey(e.target.value)}
                     />
                     <input
                       className="field mono"
                       style={{ flex: 1.4 }}
-                      placeholder="Value"
+                      placeholder={t.providerSettings.value}
                       value={cEnvVal}
                       onChange={(e) => setCEnvVal(e.target.value)}
                     />
@@ -595,7 +595,7 @@ export function ProvidersSettings({
                         setAddingCEnv(false);
                       }}
                     >
-                      Add
+                      {t.providerSettings.add}
                     </button>
                   </div>
                 )}
@@ -607,7 +607,7 @@ export function ProvidersSettings({
                   disabled={!customDraft.command.trim()}
                   onClick={() => void saveCustom(customDraft, customArgsText, customModelsText)}
                 >
-                  Save {active.def.id}.toml
+                  {t.common.save} {active.def.id}.toml
                 </button>
               </div>
             </div>
@@ -694,20 +694,20 @@ function BuiltinProviderDetail({
         <div className="u-fill" style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 600, fontSize: 15 }}>{displayName}</div>
           <div className="meta">
-            {tool?.found ? `Installed${ver ? ` · ${ver}` : ""}` : "CLI not detected in PATH"}
-            {entry.kind === "account" ? ` · Account profile` : ""}
+            {tool?.found ? `${t.providerSettings.installed}${ver ? ` · ${ver}` : ""}` : t.providerSettings.notDetected}
+            {entry.kind === "account" ? ` · ${t.providerSettings.profile}` : ""}
           </div>
         </div>
         {entry.kind === "builtin" &&
           (!settings.default_custom_agent && settings.default_agent === entry.family ? (
-            <span className="kbd">Default</span>
+            <span className="kbd">{t.providerSettings.default}</span>
           ) : (
             <button
               type="button"
               className="btn sm"
               onClick={() => void save({ default_agent: entry.family, default_custom_agent: null, custom_default_model: null })}
             >
-              Set as default
+              {t.providerSettings.setDefault}
             </button>
           ))}
         {entry.kind === "account" && (
@@ -721,7 +721,7 @@ function BuiltinProviderDetail({
           </button>
         )}
         <Switch
-          label={`Enable ${displayName}`}
+          label={t.providerSettings.enable(displayName)}
           on={cfg.enabled}
           onClick={() => onUpdateProvider(cfgKey, { enabled: !cfg.enabled })}
         >
@@ -732,24 +732,24 @@ function BuiltinProviderDetail({
       {/* Account & Show in Usage */}
       <div className="prov-row">
         <div>
-          <div style={{ fontWeight: 500 }}>Account</div>
+          <div style={{ fontWeight: 500 }}>{t.execution.account}</div>
           <div className="meta">
             {entry.kind === "account" ? entry.profile.config_dir : t.settings.cliLogin}
           </div>
         </div>
         <button type="button" className="btn sm" onClick={signIn}>
           <LogIn size={13} />
-          Sign in
+          {t.providerSettings.signIn}
         </button>
       </div>
 
       <div className="prov-row">
         <div>
-          <div style={{ fontWeight: 500 }}>Show in Usage</div>
-          <div className="meta">Counts its session history on your Usage &amp; Spend pages.</div>
+          <div style={{ fontWeight: 500 }}>{t.providerSettings.usage}</div>
+          <div className="meta">{t.providerSettings.usageHint}</div>
         </div>
         <Switch
-          label="Show in Usage"
+          label={t.providerSettings.usage}
           on={cfg.show_in_usage}
           onClick={() => onUpdateProvider(cfgKey, { show_in_usage: !cfg.show_in_usage })}
         >
@@ -760,11 +760,11 @@ function BuiltinProviderDetail({
       {/* Model & Reasoning Effort Defaults */}
       {entry.kind === "builtin" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4 }}>
-          <div className="meta u-bold">Model defaults</div>
+          <div className="meta u-bold">{t.providerSettings.modelDefaults}</div>
           <div className="prov-row" data-setting={`${family}-model`} data-hit={hit === `${family}-model` ? "" : undefined}>
             <div>
               <div style={{ fontWeight: 500 }}>{t.models.model}</div>
-              <div className="meta">Used when starting a new {displayName} task.</div>
+              <div className="meta">{t.providerSettings.modelHint(displayName)}</div>
             </div>
             <ModelChip
               label={t.settings.modelOf(displayName)}
@@ -801,11 +801,11 @@ function BuiltinProviderDetail({
 
       {/* Launch settings matching T3 Code */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4 }}>
-        <div className="meta u-bold">Launch settings</div>
+        <div className="meta u-bold">{t.providerSettings.launch}</div>
         <div className="prov-row">
           <div>
-            <div style={{ fontWeight: 500 }}>Command</div>
-            <div className="meta">Program to run, as a name or a full path.</div>
+            <div style={{ fontWeight: 500 }}>{t.providerSettings.command}</div>
+            <div className="meta">{t.providerSettings.program}</div>
           </div>
           <input
             className="field mono"
@@ -818,8 +818,8 @@ function BuiltinProviderDetail({
         </div>
         <div className="prov-row">
           <div>
-            <div style={{ fontWeight: 500 }}>{entry.kind === "account" ? "Account folder" : "Config folder"}</div>
-            <div className="meta">Optional isolated settings/session directory.</div>
+            <div style={{ fontWeight: 500 }}>{entry.kind === "account" ? t.providerSettings.accountFolder : t.providerSettings.configFolder}</div>
+            <div className="meta">{t.providerSettings.folderHint}</div>
           </div>
           <input
             className="field mono"
@@ -837,8 +837,8 @@ function BuiltinProviderDetail({
         </div>
         <div className="prov-row">
           <div>
-            <div style={{ fontWeight: 500 }}>Launch arguments</div>
-            <div className="meta">Extra CLI flags passed when starting {displayName}.</div>
+            <div style={{ fontWeight: 500 }}>{t.providerSettings.args}</div>
+            <div className="meta">{t.providerSettings.flags(displayName)}</div>
           </div>
           <input
             className="field mono"
@@ -858,12 +858,12 @@ function BuiltinProviderDetail({
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="prov-row">
             <div>
-              <div style={{ fontWeight: 500 }}>Environment variables</div>
-              <div className="meta">Set each time this provider starts (e.g. an API key or base URL).</div>
+              <div style={{ fontWeight: 500 }}>{t.providerSettings.env}</div>
+              <div className="meta">{t.providerSettings.envHint}</div>
             </div>
             <button type="button" className="btn sm" onClick={() => setAddingEnv((v) => !v)}>
               <Plus size={12} />
-              Add variable
+              {t.providerSettings.addVariable}
             </button>
           </div>
           {Object.entries(cfg.env).map(([k, v]) => (
@@ -873,7 +873,7 @@ function BuiltinProviderDetail({
               <button
                 type="button"
                 className="btn sm ghost"
-                aria-label={`Remove ${k}`}
+                aria-label={t.providerSettings.remove(k)}
                 onClick={() => {
                   const next = { ...cfg.env };
                   delete next[k];
@@ -889,14 +889,14 @@ function BuiltinProviderDetail({
               <input
                 className="field mono"
                 style={{ flex: 1 }}
-                placeholder="KEY (e.g. OPENAI_BASE_URL)"
+                placeholder={t.providerSettings.key("OPENAI_BASE_URL")}
                 value={envKey}
                 onChange={(e) => setEnvKey(e.target.value)}
               />
               <input
                 className="field mono"
                 style={{ flex: 1.4 }}
-                placeholder="Value"
+                placeholder={t.providerSettings.value}
                 value={envVal}
                 onChange={(e) => setEnvVal(e.target.value)}
               />
@@ -913,7 +913,7 @@ function BuiltinProviderDetail({
                   setAddingEnv(false);
                 }}
               >
-                Add
+                {t.providerSettings.add}
               </button>
             </div>
           )}
@@ -922,11 +922,11 @@ function BuiltinProviderDetail({
 
       {/* Appearance */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4 }}>
-        <div className="meta u-bold">Appearance</div>
+        <div className="meta u-bold">{t.providerSettings.appearance}</div>
         <div className="prov-row">
           <div>
-            <div style={{ fontWeight: 500 }}>Display name</div>
-            <div className="meta">Shown in the model picker and in threads.</div>
+            <div style={{ fontWeight: 500 }}>{t.providerSettings.displayName}</div>
+            <div className="meta">{t.providerSettings.nameHint}</div>
           </div>
           <input
             className="field"
