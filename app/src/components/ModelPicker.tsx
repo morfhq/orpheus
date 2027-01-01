@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/useT";
-import { useApp } from "../store/app";
+import { catalogKey, useApp } from "../store/app";
 import { type Family, findModel, type ModelRow, modelName, modelRows } from "../store/models";
 import { AgentIcon } from "./AgentIcon";
 import { Popover } from "./Popover";
@@ -9,9 +9,11 @@ import { Popover } from "./Popover";
 const CLI = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity CLI" };
 
 /** The CLI's list, asked for the first time something shows it. */
-export function useCatalog(family: Family) {
-  const catalog = useApp((s) => s.catalogs[family]);
-  useEffect(() => useApp.getState().loadModels(family), [family]);
+export function useCatalog(family: Family, account?: string) {
+  const catalog = useApp((s) => s.catalogs[catalogKey(family, account)]);
+  const providers = useApp(s => s.settings.providers);
+  const accounts = useApp(s => s.settings.accounts);
+  useEffect(() => useApp.getState().loadModels(family, false, account), [family, account, providers, accounts]);
   return catalog;
 }
 

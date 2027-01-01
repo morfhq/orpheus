@@ -34,7 +34,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.trust_project(&arg::<String>(p, "project")?, &arg(p, "commands")?)?)
         }
         "list_branches" => reply(hub.branches(&arg::<String>(p, "project")?)),
-        "list_models" => reply(hub.models(arg(p, "agent")?, arg(p, "refresh")?)),
+        "list_models" => reply(hub.models_for(arg(p, "agent")?, arg(p, "refresh")?, arg::<Option<String>>(p, "account")?.as_deref())?),
         "list_agents" => reply(hub.agents()),
         "create_agent" => reply(hub.create_agent(arg(p, "request")?)?),
         "create_race" => reply(hub.create_race(arg(p, "request")?)?),
@@ -51,7 +51,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "open_terminal" => reply(hub.open_terminal(&arg::<String>(p, "project")?)?),
         "auth_login" => {
             let config_dir: Option<String> = arg(p, "config_dir")?;
-            reply(hub.auth_login(&arg::<String>(p, "tool")?, config_dir.as_deref())?)
+            reply(hub.auth_login_for(&arg::<String>(p, "tool")?, config_dir.as_deref(), arg::<Option<String>>(p, "account")?.as_deref())?)
         }
         "close_terminal" => {
             hub.close_terminal(&id()?);

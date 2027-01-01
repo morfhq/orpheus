@@ -735,16 +735,29 @@ impl Hub {
 
     /// The models of an agent's CLI. `refresh` asks it again.
     pub fn models(&self, kind: AgentKind, refresh: bool) -> Catalog {
-        if !self.settings().enabled(kind, None) { return models::built_in(kind); }
+        self.models_for(kind, refresh, None).unwrap_or_else(|_| models::built_in(kind))
+    }
+
+    pub fn models_for(&self, kind: AgentKind, refresh: bool, account: Option<&str>) -> Result<Catalog> {
+        let settings = self.settings();
+        if !settings.enabled(kind, account) { return Ok(models::built_in(kind)); }
+        // Never reuse a catalog from a different profile or command.
+        if account.is_some() || settings.providers.contains_key(kind.key()) {
+            let cfg = settings.provider(kind, account)?;
+            let programs = self.config.programs.configured(kind, cfg.command.as_deref());
+            let mut env: Vec<_> = cfg.env.into_iter().collect();
+            env.extend(launch::account_environment(kind, cfg.config_dir.as_deref().map(Path::new)));
+            return Ok(models::list_with_environment(kind, &programs, &self.config.data_dir, &env));
+        }
         if !refresh && let Some(known) = self.models.lock().unwrap().get(&kind) {
-            return known.clone();
+            return Ok(known.clone());
         }
         let listed = models::list(kind, &self.config.programs, &self.config.data_dir);
         // A failure is asked about again next time.
         if listed.source == models::Source::Cli {
             self.models.lock().unwrap().insert(kind, listed.clone());
         }
-        listed
+        Ok(listed)
     }
 
     pub fn bots(&self) -> Vec<Bot> {
@@ -782,7 +795,16 @@ impl Hub {
                 a.bot.is_some() || a.coordinator || a.parent.is_some(),
             ),
         };
-        let homes = Homes::from_env();
+        let mut homes = Homes::from_env();
+        if let Some(dir) = self.settings().account_dir(a.kind, a.account.as_deref())? {
+            match a.kind {
+                AgentKind::Claude => homes.claude = dir,
+                AgentKind::Codex => homes.codex = dir,
+                AgentKind::OpenCode => homes.opencode = dir.join("opencode"),
+                AgentKind::Antigravity => homes.antigravity = dir,
+                AgentKind::Shell => {}
+            }
+        }
         Ok(ai_info::collect(
             &a,
             &self.config.bots_dir,
@@ -851,10 +873,12 @@ impl Hub {
             });
         }
         if a.kind == AgentKind::Codex {
+            let home = self.settings().account_dir(a.kind, a.account.as_deref())?
+                .unwrap_or_else(|| Homes::from_env().codex);
             let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
                 a.session_id
                     .as_deref()
-                    .and_then(|sid| chat::codex_transcript(&Homes::from_env().codex, sid))
+                    .and_then(|sid| chat::codex_transcript(&home, sid))
             });
             let Some(path) = path else {
                 return Ok(nothing);
@@ -1409,16 +1433,9 @@ impl Hub {
             .flatten();
         let settings = self.settings();
         anyhow::ensure!(settings.enabled(kind, agent.account.as_deref().or(agent.custom_agent.as_deref())), "Provider is disabled");
-        let kind_key = kind.key();
-        let base_cfg = settings.providers.get(kind_key);
-        let profile_cfg = agent
-            .account
-            .as_deref()
-            .or(agent.custom_agent.as_deref())
-            .and_then(|k| settings.providers.get(k));
-        let override_cfg = profile_cfg.or(base_cfg);
-
-        let account_dir = settings.account_dir(kind, agent.account.as_deref())?;
+        let cfg = settings.provider(kind, agent.account.as_deref())?;
+        let account_dir = cfg.config_dir.as_deref().map(Path::new);
+        let programs = self.config.programs.configured(kind, cfg.command.as_deref());
         let launch = Launch {
             kind,
             agent_id: &id,
@@ -1435,34 +1452,25 @@ impl Hub {
             model: agent.model.as_deref(),
             effort: agent.effort.as_deref(),
             permission_mode: agent.permission_mode.as_deref(),
-            account_dir: account_dir.as_deref(),
+            account_dir,
             resume,
             fork,
             cli: &self.cli,
             cwd: Path::new(&agent.cwd),
             data_dir: &self.config.data_dir,
         };
-        let (mut program, mut args, custom_env) = if let Some(cid) = agent.custom_agent.as_deref() {
+        let (program, mut args, custom_env) = if let Some(cid) = agent.custom_agent.as_deref() {
             let def = crate::custom_agents::load_one(&self.custom_agents_dir(), cid)?;
             let (p, a) =
                 crate::custom_agents::command_and_args(&def, prompt, agent.model.as_deref());
             (p, a, Some(def.env))
         } else {
-            let (p, a) = launch::command(&self.config.programs, launch)?;
+            let (p, a) = launch::command(&programs, launch)?;
             (p, a, None)
         };
-        if let Some(cfg) = override_cfg {
-            if let Some(cmd) = cfg.command.as_deref().filter(|s| !s.trim().is_empty()) {
-                program = cmd.to_string();
-            }
-            if !cfg.args.is_empty() {
-                let extra = cfg.args.clone();
-                if let Some(pos) = args.iter().position(|a| a == "--") {
-                    args.splice(pos..pos, extra);
-                } else {
-                    args.extend(extra);
-                }
-            }
+        if !cfg.args.is_empty() {
+            let pos = args.iter().position(|a| a == "--").unwrap_or(args.len());
+            args.splice(pos..pos, cfg.args);
         }
         let provider_env = launch::environment(&launch)?;
         let token = uuid::Uuid::new_v4().to_string();
@@ -1482,16 +1490,7 @@ impl Hub {
                 env.push((k, v));
             }
         }
-        if let Some(cfg) = base_cfg {
-            for (k, v) in &cfg.env {
-                env.push((k.clone(), v.clone()));
-            }
-        }
-        if let Some(cfg) = profile_cfg {
-            for (k, v) in &cfg.env {
-                env.push((k.clone(), v.clone()));
-            }
-        }
+        env.extend(cfg.env);
         // Profile paths must win over generic environment overrides.
         env.extend(provider_env);
         if let Some(command) = setup {

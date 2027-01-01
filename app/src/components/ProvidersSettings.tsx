@@ -660,7 +660,7 @@ function BuiltinProviderDetail({
   const cfg = settings.providers?.[cfgKey] ?? defaultProviderConfig();
   const displayName = cfg.display_name ?? baseName;
   const ver = parseVersionTag(tool?.version);
-  const catalog = useCatalog(family);
+  const catalog = useCatalog(family, entry.kind === "account" ? entry.profile.id : undefined);
   const defaults = settings[family] ?? { model: null, effort: null };
   const levels = effortsFor(catalog, family, defaults.model ?? "");
   const efforts = defaults.effort && !levels.includes(defaults.effort) ? [...levels, defaults.effort] : levels;
@@ -676,7 +676,7 @@ function BuiltinProviderDetail({
   const signIn = () => {
     const dir = entry.kind === "account" ? entry.profile.config_dir : cfg.config_dir ?? undefined;
     api
-      .authLogin(family, dir)
+      .authLogin(family, dir, entry.kind === "account" ? entry.profile.id : undefined)
       .then((term) => {
         useApp.getState().apply({ type: "terminal_opened", terminal: term });
         useApp.getState().open({ name: "terminal", id: term.id });

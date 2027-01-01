@@ -2,7 +2,7 @@ import { Bot, Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search, Star } 
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { type AgentKind, type Bot as BotType, type CustomAgentDef } from "../lib/ipc";
 import { useT } from "../i18n/useT";
-import { useApp } from "../store/app";
+import { catalogKey, useApp } from "../store/app";
 import { KINDS, takesModel } from "../store/board";
 import { effortsFor, type Family, findModel, modelName, modelRows } from "../store/models";
 import { AgentIcon } from "./AgentIcon";
@@ -35,6 +35,7 @@ export function effortLabel(level: string, fallback?: string | null): string {
 }
 
 export interface UnifiedPickerProps {
+  account?: string;
   who: string;
   model: string;
   effort: string;
@@ -72,11 +73,11 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
   const kind: AgentKind = bot?.agent ?? (PROVIDERS.some(p => p === who) ? who as AgentKind : "shell");
   const family: Family = kind === "shell" ? "claude" : kind;
-  const catalog = catalogs[family];
+  const catalog = catalogs[catalogKey(family, props.account)];
 
   useEffect(() => {
-    if (kind !== "shell") useApp.getState().loadModels(family);
-  }, [family, kind]);
+    if (kind !== "shell") useApp.getState().loadModels(family, false, props.account);
+  }, [family, kind, props.account, providers]);
 
   const effectiveModel = model || fallbackModel || "";
   const effectiveEffort = effort || fallbackEffort || "";
@@ -121,6 +122,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
 type RailTab = "favorites" | AgentKind | `bot:${string}` | `custom:${string}`;
 
 function UnifiedPanel({
+  account,
   who,
   model,
   effort,
@@ -153,15 +155,16 @@ function UnifiedPanel({
   const activeBot = rail.startsWith("bot:") ? bots.find((b) => b.name === rail.slice(4)) : undefined;
   const railKind: AgentKind = rail === "favorites" ? "claude" : activeCustom ? "shell" : (activeBot?.agent ?? (rail as AgentKind));
   const family: Family = railKind === "shell" ? "claude" : railKind;
-  const catalog = catalogs[family];
+  const currentAccount = rail === who ? account : undefined;
+  const catalog = catalogs[catalogKey(family, currentAccount)];
 
   useEffect(() => {
     if (rail === "favorites") {
-      for (const p of providers) useApp.getState().loadModels(p);
+      for (const p of providers) useApp.getState().loadModels(p, false, p === who ? account : undefined);
     } else if (railKind !== "shell" && !activeCustom) {
-      useApp.getState().loadModels(family);
+      useApp.getState().loadModels(family, false, currentAccount);
     }
-  }, [rail, railKind, family, activeCustom]);
+  }, [rail, railKind, family, activeCustom, currentAccount, settings.providers, account, who]);
 
   const isCurrentProvider = who === rail;
   const currentModelForRail = isCurrentProvider ? model : "";
@@ -213,7 +216,7 @@ function UnifiedPanel({
   };
 
   const favoriteRows: { who: string; model: string; name: string; hint: string }[] = providers.flatMap((p) => {
-    const cat = catalogs[p];
+    const cat = catalogs[catalogKey(p, p === who ? account : undefined)];
     const items = (cat?.models ?? []).filter((m) => !m.folded).slice(0, 2);
     if (!items.length) {
       return [{ who: p, model: "", name: name(p), hint: p === "opencode" ? "Configured in OpenCode" : "Default" }];
@@ -583,7 +586,7 @@ function UnifiedPanel({
               type="button"
               className="btn sm ghost"
               aria-label={t.models.refresh}
-              onClick={() => useApp.getState().loadModels(family, true)}
+              onClick={() => useApp.getState().loadModels(family, true, currentAccount)}
             >
               <RefreshCw size={13} />
             </button>

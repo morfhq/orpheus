@@ -348,6 +348,7 @@ export function NewTask() {
           {!racing && (
             <>
               <UnifiedPicker
+                account={account || undefined}
                 who={who}
                 model={model}
                 effort={effort}

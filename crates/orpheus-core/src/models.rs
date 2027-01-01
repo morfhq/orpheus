@@ -50,14 +50,18 @@ pub struct Catalog {
 }
 
 pub fn list(kind: AgentKind, programs: &Programs, dir: &Path) -> Catalog {
+    list_with_environment(kind, programs, dir, &[])
+}
+
+pub(crate) fn list_with_environment(kind: AgentKind, programs: &Programs, dir: &Path, env: &[(String, String)]) -> Catalog {
     let (program, name, listed) = match kind {
-        AgentKind::Claude => (&programs.claude, "Claude Code", claude(programs, dir)),
-        AgentKind::Codex => (&programs.codex, "Codex", codex(programs, dir)),
-        AgentKind::OpenCode => (&programs.opencode, "OpenCode", opencode(programs, dir)),
+        AgentKind::Claude => (&programs.claude, "Claude Code", claude(programs, dir, env)),
+        AgentKind::Codex => (&programs.codex, "Codex", codex(programs, dir, env)),
+        AgentKind::OpenCode => (&programs.opencode, "OpenCode", opencode(programs, dir, env)),
         AgentKind::Antigravity => (
             &programs.antigravity,
             "Antigravity CLI",
-            antigravity(programs, dir),
+            antigravity(programs, dir, env),
         ),
         AgentKind::Shell => return catalog(Vec::new(), Vec::new(), Source::Cli),
     };
@@ -145,14 +149,14 @@ pub(crate) fn built_in(kind: AgentKind) -> Catalog {
     catalog(models, agy_efforts.unwrap_or_default(), Source::BuiltIn)
 }
 
-fn claude(programs: &Programs, dir: &Path) -> Result<Catalog> {
+fn claude(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<Catalog> {
     let request = concat!(
         r#"{"type":"control_request","request_id":"models","request":{"subtype":"list_models"}}"#,
         "\n"
     );
     // No user message is sent, so there is no API turn. Hooks and MCP servers
     // have no business running for a list.
-    let out = capture(
+    let out = capture_with_environment(
         &programs.claude,
         &[
             "-p",
@@ -168,34 +172,34 @@ fn claude(programs: &Programs, dir: &Path) -> Result<Catalog> {
         ],
         request,
         dir,
-        LIMIT,
+        LIMIT, env,
     )?;
     parse_claude(&out)
 }
 
-fn codex(programs: &Programs, dir: &Path) -> Result<Catalog> {
-    parse_codex(&capture(
+fn codex(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<Catalog> {
+    parse_codex(&capture_with_environment(
         &programs.codex,
         &["debug", "models"],
         "",
         dir,
-        LIMIT,
+        LIMIT, env,
     )?)
 }
 
-fn opencode(programs: &Programs, dir: &Path) -> Result<Catalog> {
-    parse_opencode(&capture(&programs.opencode, &["models"], "", dir, LIMIT)?)
+fn opencode(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<Catalog> {
+    parse_opencode(&capture_with_environment(&programs.opencode, &["models"], "", dir, LIMIT, env)?)
 }
 
 const ANTIGRAVITY_EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
 
-fn antigravity(programs: &Programs, dir: &Path) -> Result<Catalog> {
-    parse_antigravity(&capture(
+fn antigravity(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<Catalog> {
+    parse_antigravity(&capture_with_environment(
         &programs.antigravity,
         &["models"],
         "",
         dir,
-        LIMIT,
+        LIMIT, env,
     )?)
 }
 
@@ -426,9 +430,21 @@ pub(crate) fn capture(
     dir: &Path,
     limit: Duration,
 ) -> Result<String> {
+    capture_with_environment(program, args, input, dir, limit, &[])
+}
+
+fn capture_with_environment(
+    program: &str,
+    args: &[&str],
+    input: &str,
+    dir: &Path,
+    limit: Duration,
+    env: &[(String, String)],
+) -> Result<String> {
     let (target, leading) = crate::platform::launch_target(program);
     let (mut child, tree) = crate::platform::spawn_tree(
         Command::new(target)
+            .envs(env.iter().cloned())
             .args(leading)
             .args(args)
             .current_dir(dir)

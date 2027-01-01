@@ -408,6 +408,20 @@ impl Settings {
             && profile.and_then(|id| self.providers.get(id)).is_none_or(|cfg| cfg.show_in_usage)
     }
 
+    /// A profile can override individual fields without losing the base command
+    /// and environment. Its account directory always comes from the profile.
+    pub(crate) fn provider(&self, kind: AgentKind, account: Option<&str>) -> Result<ProviderConfig> {
+        ensure!(self.enabled(kind, account), "Provider is disabled");
+        let mut cfg = self.providers.get(kind.key()).cloned().unwrap_or_default();
+        if let Some(overrides) = account.and_then(|id| self.providers.get(id)) {
+            if overrides.command.is_some() { cfg.command.clone_from(&overrides.command); }
+            cfg.env.extend(overrides.env.clone());
+            cfg.args.extend(overrides.args.clone());
+        }
+        cfg.config_dir = self.account_dir(kind, account)?.map(|p| p.to_string_lossy().into_owned());
+        Ok(cfg)
+    }
+
     pub(crate) fn account_dir(&self, kind: AgentKind, account: Option<&str>) -> Result<Option<std::path::PathBuf>> {
         if let Some(id) = account {
             let profile = self.accounts.iter().find(|p| p.id == id && p.provider == kind)

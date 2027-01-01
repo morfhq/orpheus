@@ -655,12 +655,12 @@ export const api = {
   removeProject: (path: string) => rpc<void>("remove_project", { path }),
   checkTools: () => rpc<Tool[]>("check_tools"),
   branches: (project: string) => rpc<Branches>("list_branches", { project }),
-  models: (agent: AgentKind, refresh: boolean) => rpc<Catalog>("list_models", { agent, refresh }),
+  models: (agent: AgentKind, refresh: boolean, account?: string) => rpc<Catalog>("list_models", { agent, refresh, account: account || null }),
   agents: () => rpc<Agent[]>("list_agents"),
   terminals: () => rpc<ProjectTerminal[]>("list_terminals"),
   openTerminal: (project: string) => rpc<ProjectTerminal>("open_terminal", { project }),
-  authLogin: (tool: string, configDir?: string | null) =>
-    rpc<ProjectTerminal>("auth_login", { tool, config_dir: configDir ?? null }),
+  authLogin: (tool: string, configDir?: string | null, account?: string) =>
+    rpc<ProjectTerminal>("auth_login", { tool, config_dir: configDir ?? null, account: account ?? null }),
   closeTerminal: (id: string) => rpc<void>("close_terminal", { id }),
   projectSetup: (project: string) => rpc<ProjectSetup>("project_setup", { project }),
   trustProject: (project: string, commands: Commands) => rpc<void>("trust_project", { project, commands }),

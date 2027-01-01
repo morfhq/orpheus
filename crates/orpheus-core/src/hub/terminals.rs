@@ -89,12 +89,31 @@ impl Hub {
         tool: &str,
         config_dir: Option<&str>,
     ) -> Result<ProjectTerminal> {
+        self.auth_login_for(tool, config_dir, None)
+    }
+
+    pub fn auth_login_for(self: &Arc<Self>, tool: &str, config_dir: Option<&str>, account: Option<&str>) -> Result<ProjectTerminal> {
+        let kind = match tool {
+            "claude" => AgentKind::Claude,
+            "codex" => AgentKind::Codex,
+            "opencode" => AgentKind::OpenCode,
+            "antigravity" => AgentKind::Antigravity,
+            "gh" => AgentKind::Shell,
+            other => bail!("unsupported login tool: {other}"),
+        };
+        let cfg = self.settings().provider(kind, account)?;
+        let dir = if account.is_some() { cfg.config_dir.as_deref() } else { config_dir.or(cfg.config_dir.as_deref()) }
+            .filter(|s| !s.trim().is_empty()).map(crate::settings::config_path).transpose()?;
+        if let Some(path) = &dir { std::fs::create_dir_all(path)?; }
+        let mut env: Vec<_> = cfg.env.into_iter().collect();
+        env.extend(launch::account_environment(kind, dir.as_deref()));
+        let programs = self.config.programs.configured(kind, cfg.command.as_deref());
         let mut open = self.terminals.lock().unwrap();
         anyhow::ensure!(
             !self.closing.load(Ordering::Relaxed),
             "Orpheus is shutting down"
         );
-        let p = &self.config.programs;
+        let p = &programs;
         let (program, args, label): (&str, Vec<&str>, &str) = match tool {
             "gh" => (p.gh.as_str(), vec!["auth", "login"], "Sign in · GitHub CLI"),
             "antigravity" => (p.antigravity.as_str(), vec!["login"], "Sign in · Antigravity"),
@@ -107,19 +126,6 @@ impl Hub {
             .filter(|d| d.is_dir())
             .unwrap_or_else(|| self.config.data_dir.clone());
         let cwd_str = cwd.to_string_lossy().into_owned();
-        let mut env: Vec<(String, String)> = Vec::new();
-        if let Some(dir) = config_dir.filter(|s| !s.trim().is_empty()) {
-            let path = crate::settings::config_path(dir)?;
-            std::fs::create_dir_all(&path)?;
-            let dir = path.to_string_lossy();
-            match tool {
-                "claude" => env.push(("CLAUDE_CONFIG_DIR".into(), dir.to_string())),
-                "codex" => env.push(("CODEX_HOME".into(), dir.to_string())),
-                "opencode" => env.push(("XDG_CONFIG_HOME".into(), dir.to_string())),
-                "antigravity" => env.push(("ANTIGRAVITY_HOME".into(), dir.to_string())),
-                _ => {}
-            }
-        }
         let info = ProjectTerminal {
             id: uuid::Uuid::new_v4().to_string(),
             project: cwd_str.clone(),

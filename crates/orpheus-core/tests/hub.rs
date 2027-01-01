@@ -2421,3 +2421,44 @@ fn remote_terminal_reads_only_new_output_and_can_replay() {
     assert!(read(Some(u64::MAX)).1);
     f.hub.shutdown();
 }
+
+#[test]
+fn discovery_sign_in_and_launch_use_the_same_configured_cli_and_profile() {
+    use orpheus_core::agent::AgentKind;
+    use orpheus_core::settings::AccountProfile;
+    let f = fixture();
+    let root = canonical(f.dir.path()).unwrap();
+    let log = root.join("profiles");
+    let fake = root.join("fake codex");
+    let work = root.join("new folder");
+    script(&fake, &format!(r#"#!/bin/sh
+echo "$CODEX_HOME $PROFILE $1" >> '{}'
+if [ "$1" = debug ]; then
+  echo '{{"models":[{{"slug":"work-model","visibility":"list","priority":1}}]}}'
+fi
+"#, sh_path(&log)));
+    let mut settings = f.hub.settings();
+    settings.accounts.push(AccountProfile {
+        id: "work".into(), provider: AgentKind::Codex, config_dir: work.to_string_lossy().into_owned(), ..Default::default()
+    });
+    let base = settings.providers.entry("codex".into()).or_default();
+    base.command = Some(fake.to_string_lossy().into_owned());
+    base.env.insert("CODEX_HOME".into(), "wrong".into());
+    let profile = settings.providers.entry("work".into()).or_default();
+    profile.config_dir = Some(root.join("stale").to_string_lossy().into_owned());
+    profile.env.insert("PROFILE".into(), "work".into());
+    f.hub.save_settings(settings).unwrap();
+    let catalog = f.hub.models_for(AgentKind::Codex, false, Some("work")).unwrap();
+    assert_eq!(catalog.models[0].value, "work-model");
+    f.hub.auth_login_for("codex", Some("stale"), Some("work")).unwrap();
+    let a = f.hub.create_agent(CreateAgent {
+        project: f.repo.to_string_lossy().into_owned(), account: Some("work".into()),
+        kind: Some(AgentKind::Codex), prompt: "go".into(), ..Default::default()
+    }).unwrap();
+    until(|| std::fs::read_to_string(&log).unwrap().lines().count() == 3);
+    let logged = std::fs::read_to_string(&log).unwrap();
+    assert!(logged.lines().all(|line| line.starts_with(&format!("{} work ", work.display()))), "{logged}");
+    assert!(logged.contains("work login") && logged.contains("work debug"));
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    f.hub.shutdown();
+}

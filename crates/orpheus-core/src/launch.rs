@@ -52,6 +52,7 @@ pub struct Worker<'a> {
     pub own_branch: bool,
 }
 
+#[derive(Clone)]
 pub struct Programs {
     pub claude: String,
     pub codex: String,
@@ -59,6 +60,23 @@ pub struct Programs {
     pub antigravity: String,
     pub shell: String,
     pub gh: String,
+}
+
+impl Programs {
+    pub fn configured(&self, kind: AgentKind, command: Option<&str>) -> Self {
+        let mut programs = self.clone();
+        if let Some(command) = command {
+            let target = match kind {
+                AgentKind::Claude => &mut programs.claude,
+                AgentKind::Codex => &mut programs.codex,
+                AgentKind::OpenCode => &mut programs.opencode,
+                AgentKind::Antigravity => &mut programs.antigravity,
+                AgentKind::Shell => &mut programs.shell,
+            };
+            *target = command.to_owned();
+        }
+        programs
+    }
 }
 
 impl Default for Programs {
@@ -386,7 +404,8 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             };
             let path = l.data_dir.join(name);
             let mut settings = claude_settings(l.cli, team);
-            if let Some(user) = status_line::of_user(&Homes::from_env().claude, l.cwd) {
+            let homes = Homes::from_env();
+            if let Some(user) = status_line::of_user(l.account_dir.unwrap_or(&homes.claude), l.cwd) {
                 keep_status_line_options(&mut settings, &user);
             }
             std::fs::write(&path, serde_json::to_vec_pretty(&settings)?)
@@ -516,17 +535,21 @@ pub fn environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         AgentKind::Antigravity => antigravity_environment(l)?,
         _ => Vec::new(),
     };
-    if let Some(dir) = l.account_dir {
-        let val = dir.to_string_lossy().into_owned();
-        match l.kind {
-            AgentKind::Claude => env.push(("CLAUDE_CONFIG_DIR".into(), val)),
-            AgentKind::Codex => env.push(("CODEX_HOME".into(), val)),
-            AgentKind::OpenCode => env.push(("XDG_CONFIG_HOME".into(), val)),
-            AgentKind::Antigravity => env.push(("ANTIGRAVITY_HOME".into(), val)),
-            AgentKind::Shell => {}
-        }
-    }
+    env.extend(account_environment(l.kind, l.account_dir));
     Ok(env)
+}
+
+pub(crate) fn account_environment(kind: AgentKind, dir: Option<&Path>) -> Vec<(String, String)> {
+    let Some(dir) = dir else { return Vec::new() };
+    let value = dir.to_string_lossy().into_owned();
+    let key = match kind {
+        AgentKind::Claude => "CLAUDE_CONFIG_DIR",
+        AgentKind::Codex => "CODEX_HOME",
+        AgentKind::OpenCode => "XDG_CONFIG_HOME",
+        AgentKind::Antigravity => "ANTIGRAVITY_HOME",
+        AgentKind::Shell => return Vec::new(),
+    };
+    vec![(key.into(), value)]
 }
 
 fn opencode_plugin_dir(data_dir: &Path) -> PathBuf {

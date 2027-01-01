@@ -41,8 +41,8 @@ interface AppState extends Data {
   loadReachSnapshots: () => Promise<void>;
   settings: Settings;
   /** What each CLI listed; absent while it is being asked. */
-  catalogs: Partial<Record<Family, Catalog>>;
-  loadModels: (family: Family, refresh?: boolean) => void;
+  catalogs: Partial<Record<string, Catalog>>;
+  loadModels: (family: Family, refresh?: boolean, account?: string) => void;
   /** Diff comments not sent yet, by agent. */
   reviews: Record<string, Comment[]>;
   /** Writes, replaces or (with blank text) removes the comment of a line. */
@@ -127,7 +127,8 @@ const standing = (view: View, terminals: ProjectTerminal[]): View =>
   view.name === "terminal" && !terminals.some((t) => t.id === view.id) ? { name: "board" } : view;
 
 let nextToast = 1;
-const asking = new Set<Family>();
+const asking = new Map<string, symbol>();
+export const catalogKey = (family: Family, account?: string) => account ? `${family}:${account}` : family;
 
 export const useApp = create<AppState>((set, get) => ({
   agents: {},
@@ -152,17 +153,19 @@ export const useApp = create<AppState>((set, get) => ({
   bots: [],
   settings: DEFAULT_SETTINGS,
   catalogs: {},
-  loadModels: (family, refresh = false) => {
-    // A list the CLI gave is kept; a fallback is asked about again.
-    if (asking.has(family) || (!refresh && get().catalogs[family]?.source === "cli")) return;
-    asking.add(family);
-    const put = (catalog: Catalog | undefined) => set((s) => ({ catalogs: { ...s.catalogs, [family]: catalog } }));
+  loadModels: (family, refresh = false, account) => {
+    const key = catalogKey(family, account);
+    if (!refresh && (asking.has(key) || get().catalogs[key]?.source === "cli")) return;
+    const token = Symbol(key);
+    asking.set(key, token);
+    const put = (catalog: Catalog | undefined) => {
+      if (asking.get(key) === token) set((s) => ({ catalogs: { ...s.catalogs, [key]: catalog } }));
+    };
     if (refresh) put(undefined);
-    api
-      .models(family, refresh)
+    api.models(family, refresh, account)
       .catch((e): Catalog => ({ models: [], default_efforts: [], source: "missing", problem: String(e) }))
       .then(put)
-      .finally(() => asking.delete(family));
+      .finally(() => { if (asking.get(key) === token) asking.delete(key); });
   },
   reviews: {},
   comment: (id, comment) =>
@@ -191,7 +194,12 @@ export const useApp = create<AppState>((set, get) => ({
   toasts: [],
   apply: (event) =>
     set((s) => {
-      if (event.type === "settings") return { settings: event.settings };
+      if (event.type === "settings") {
+        const { providers, accounts } = event.settings;
+        const changed = JSON.stringify([providers, accounts]) !== JSON.stringify([s.settings.providers, s.settings.accounts]);
+        if (changed) asking.clear();
+        return { settings: event.settings, catalogs: changed ? {} : s.catalogs };
+      }
       const data = reduce(s, event);
       return { ...data, view: standing(s.view, data.terminals) };
     }),
