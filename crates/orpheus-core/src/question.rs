@@ -243,8 +243,12 @@ mod tests {
     #[test]
     fn antigravity_and_opencode_plan_tools_build_plan_questions() {
         for tool in ["submit_plan", "request_plan_approval", "plan_approval"] {
-            let q = from_request("p1".into(), tool, &json!({ "markdown": "# Step 1\nDo work" }))
-                .unwrap();
+            let q = from_request(
+                "p1".into(),
+                tool,
+                &json!({ "markdown": "# Step 1\nDo work" }),
+            )
+            .unwrap();
             assert_eq!(q.kind, QuestionKind::Plan);
             assert_eq!(q.detail, "# Step 1\nDo work");
         }

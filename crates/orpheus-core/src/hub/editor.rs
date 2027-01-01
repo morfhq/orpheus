@@ -158,7 +158,8 @@ impl Hub {
                 binary: true,
             });
         }
-        let content = String::from_utf8(bytes).context("Unsupported encoding. Only UTF-8 files can be edited")?;
+        let content = String::from_utf8(bytes)
+            .context("Unsupported encoding. Only UTF-8 files can be edited")?;
         Ok(EditorContent {
             revision: crate::reach::sha256_hex(content.as_bytes()),
             path: rel_path.to_string(),
@@ -168,22 +169,37 @@ impl Hub {
         })
     }
 
-    pub fn editor_write(&self, id: &str, rel_path: &str, content: &str, expected: &str) -> Result<EditorWriteResult> {
+    pub fn editor_write(
+        &self,
+        id: &str,
+        rel_path: &str,
+        content: &str,
+        expected: &str,
+    ) -> Result<EditorWriteResult> {
         use std::io::Write;
         let _guard = self.editor_writes.lock().unwrap();
         let a = self.agent(id)?;
         let full = resolve_in_root(Path::new(&a.cwd), rel_path, false)?;
-        anyhow::ensure!(content.len() as u64 <= MAX_READ_BYTES && !content.contains('\0'), "File cannot be reopened as text");
+        anyhow::ensure!(
+            content.len() as u64 <= MAX_READ_BYTES && !content.contains('\0'),
+            "File cannot be reopened as text"
+        );
         let mut tmp = tempfile::NamedTempFile::new_in(full.parent().context("missing parent")?)?;
         tmp.write_all(content.as_bytes())?;
         let meta = full.metadata()?;
-        anyhow::ensure!(meta.is_file() && !meta.permissions().readonly(), "File is read-only");
+        anyhow::ensure!(
+            meta.is_file() && !meta.permissions().readonly(),
+            "File is read-only"
+        );
         tmp.as_file().set_permissions(meta.permissions())?;
         tmp.as_file().sync_all()?;
         let current = self.editor_read(id, rel_path)?;
-        anyhow::ensure!(!current.binary && current.revision == expected,
-            "File changed on disk. Copy your edits before reloading the file.");
-        tmp.persist(&full).with_context(|| format!("saving {rel_path}"))?;
+        anyhow::ensure!(
+            !current.binary && current.revision == expected,
+            "File changed on disk. Copy your edits before reloading the file."
+        );
+        tmp.persist(&full)
+            .with_context(|| format!("saving {rel_path}"))?;
         Ok(EditorWriteResult {
             revision: crate::reach::sha256_hex(content.as_bytes()),
             path: rel_path.to_string(),
@@ -210,7 +226,8 @@ impl Hub {
         let root = Path::new(&a.cwd);
         let full = resolve_in_root(root, rel_path, true)?;
         if is_dir {
-            std::fs::create_dir_all(&full).with_context(|| format!("creating folder {rel_path}"))?;
+            std::fs::create_dir_all(&full)
+                .with_context(|| format!("creating folder {rel_path}"))?;
         } else {
             if let Some(parent) = full.parent() {
                 std::fs::create_dir_all(parent)?;
@@ -231,7 +248,8 @@ impl Hub {
         }
         anyhow::ensure!(from.is_file(), "Only files can be renamed");
         // Creating a link fails atomically if the destination already exists.
-        std::fs::hard_link(&from, &to).with_context(|| format!("renaming {from_rel} to {to_rel}"))?;
+        std::fs::hard_link(&from, &to)
+            .with_context(|| format!("renaming {from_rel} to {to_rel}"))?;
         std::fs::remove_file(&from).with_context(|| format!("removing original {from_rel}"))?;
         Ok(())
     }
@@ -251,7 +269,11 @@ impl Hub {
         let root = Path::new(&a.cwd);
         let full = resolve_in_root(root, rel_path, true)?;
         if !self.tools_allowed(root)? {
-            return Ok(FormatResult { formatted: false, content: content.into(), tool: None });
+            return Ok(FormatResult {
+                formatted: false,
+                content: content.into(),
+                tool: None,
+            });
         }
         Ok(format_buffer(root, &full, rel_path, content))
     }
@@ -297,15 +319,11 @@ fn format_buffer(root: &Path, file: &Path, rel: &str, content: &str) -> FormatRe
                 };
             }
         }
-        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "css" | "scss" | "html" | "json" | "jsonc"
-        | "yaml" | "yml" | "md" => {
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "css" | "scss" | "html" | "json"
+        | "jsonc" | "yaml" | "yml" | "md" => {
             if let Some(bin) = find_tool(root, "biome")
-                && let Some(out) = run_formatter_stdin(
-                    &bin,
-                    root,
-                    &["format", "--stdin-file-path", rel],
-                    content,
-                )
+                && let Some(out) =
+                    run_formatter_stdin(&bin, root, &["format", "--stdin-file-path", rel], content)
             {
                 return FormatResult {
                     formatted: out != content,
@@ -337,8 +355,12 @@ fn format_buffer(root: &Path, file: &Path, rel: &str, content: &str) -> FormatRe
         }
         "py" | "pyi" => {
             if let Some(bin) = find_tool(root, "ruff")
-                && let Some(out) =
-                    run_formatter_stdin(&bin, root, &["format", "--stdin-filename", rel, "-"], content)
+                && let Some(out) = run_formatter_stdin(
+                    &bin,
+                    root,
+                    &["format", "--stdin-filename", rel, "-"],
+                    content,
+                )
             {
                 return FormatResult {
                     formatted: out != content,
@@ -467,12 +489,14 @@ fn collect_files(
                     continue;
                 }
                 subdirs.push(path);
-            } else if ft.is_file() && let Ok(rel) = path.strip_prefix(root) {
-                    out.push(rel.to_string_lossy().replace('\\', "/"));
-                    if out.len() >= MAX_FILES {
-                        *truncated = true;
-                        return Ok(());
-                    }
+            } else if ft.is_file()
+                && let Ok(rel) = path.strip_prefix(root)
+            {
+                out.push(rel.to_string_lossy().replace('\\', "/"));
+                if out.len() >= MAX_FILES {
+                    *truncated = true;
+                    return Ok(());
+                }
             }
         }
         stack.extend(subdirs);
@@ -621,8 +645,7 @@ fn lint_file(root: &Path, file: &Path, rel: &str) -> LintReport {
                 };
             }
             if let Some(py) = find_tool(root, "python3").or_else(|| find_tool(root, "python"))
-                && let Some((ok, _, stderr)) =
-                    run_tool(&py, root, &["-m", "py_compile", &file_str])
+                && let Some((ok, _, stderr)) = run_tool(&py, root, &["-m", "py_compile", &file_str])
             {
                 return LintReport {
                     tool: Some("python".into()),
@@ -683,8 +706,7 @@ fn lint_file(root: &Path, file: &Path, rel: &str) -> LintReport {
         }
         "yaml" | "yml" => {
             if let Some(bin) = find_tool(root, "yamllint")
-                && let Some((_, stdout, _)) =
-                    run_tool(&bin, root, &["-f", "parsable", &file_str])
+                && let Some((_, stdout, _)) = run_tool(&bin, root, &["-f", "parsable", &file_str])
             {
                 return LintReport {
                     tool: Some("yamllint".into()),
@@ -755,14 +777,8 @@ fn parse_oxlint(stdout: &str) -> Option<Vec<LintDiagnostic>> {
         };
         let label = item["labels"].as_array().and_then(|l| l.first());
         let span = label.and_then(|l| l.get("span"));
-        let line = span
-            .and_then(|s| s["line"].as_u64())
-            .unwrap_or(1)
-            .max(1) as u32;
-        let col = span
-            .and_then(|s| s["column"].as_u64())
-            .unwrap_or(1)
-            .max(1) as u32;
+        let line = span.and_then(|s| s["line"].as_u64()).unwrap_or(1).max(1) as u32;
+        let col = span.and_then(|s| s["column"].as_u64()).unwrap_or(1).max(1) as u32;
         let len = span.and_then(|s| s["length"].as_u64()).unwrap_or(1).max(1) as u32;
         out.push(LintDiagnostic {
             line,
@@ -794,10 +810,7 @@ fn parse_eslint(stdout: &str) -> Option<Vec<LintDiagnostic>> {
             let line = m["line"].as_u64().unwrap_or(1).max(1) as u32;
             let col = m["column"].as_u64().unwrap_or(1).max(1) as u32;
             let end_line = m["endLine"].as_u64().unwrap_or(line as u64).max(1) as u32;
-            let end_col = m["endColumn"]
-                .as_u64()
-                .unwrap_or(col as u64 + 1)
-                .max(1) as u32;
+            let end_col = m["endColumn"].as_u64().unwrap_or(col as u64 + 1).max(1) as u32;
             out.push(LintDiagnostic {
                 line,
                 col,
@@ -857,7 +870,10 @@ fn parse_ruff(stdout: &str) -> Option<Vec<LintDiagnostic>> {
             .unwrap_or(col as u64 + 1)
             .max(1) as u32;
         let code = item["code"].as_str().map(str::to_string);
-        let severity = if code.as_deref().is_some_and(|c| c.starts_with('E') || c.starts_with('F')) {
+        let severity = if code
+            .as_deref()
+            .is_some_and(|c| c.starts_with('E') || c.starts_with('F'))
+        {
             "error"
         } else {
             "warning"
@@ -888,10 +904,7 @@ fn parse_shellcheck(stdout: &str) -> Option<Vec<LintDiagnostic>> {
         let line = item["line"].as_u64().unwrap_or(1).max(1) as u32;
         let col = item["column"].as_u64().unwrap_or(1).max(1) as u32;
         let end_line = item["endLine"].as_u64().unwrap_or(line as u64).max(1) as u32;
-        let end_col = item["endColumn"]
-            .as_u64()
-            .unwrap_or(col as u64 + 1)
-            .max(1) as u32;
+        let end_col = item["endColumn"].as_u64().unwrap_or(col as u64 + 1).max(1) as u32;
         let code = item["code"].as_u64().map(|c| format!("SC{c}"));
         out.push(LintDiagnostic {
             line,
@@ -1025,7 +1038,12 @@ fn parse_shell_syntax(stderr: &str, tool: &str) -> Vec<LintDiagnostic> {
             end_line: 1,
             end_col: 1,
             severity: "error".into(),
-            message: stderr.lines().next().unwrap_or("Syntax error").trim().into(),
+            message: stderr
+                .lines()
+                .next()
+                .unwrap_or("Syntax error")
+                .trim()
+                .into(),
             source: tool.into(),
             code: None,
         });

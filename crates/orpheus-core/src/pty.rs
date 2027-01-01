@@ -196,7 +196,11 @@ impl Pty {
         let start = out.end - out.buffer.len() as u64;
         let after = after.filter(|n| (start..=out.end).contains(n));
         let offset = (after.unwrap_or(start) - start) as usize;
-        (out.end, after.is_none(), out.buffer.range(offset..).copied().collect())
+        (
+            out.end,
+            after.is_none(),
+            out.buffer.range(offset..).copied().collect(),
+        )
     }
 
     /// The last lines written to the terminal, without escape sequences.

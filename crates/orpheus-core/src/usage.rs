@@ -210,7 +210,11 @@ impl Limits {
 
     /// A dated reading, which replaces an older one. Says whether it did.
     pub fn read(&mut self, usage: Usage) -> bool {
-        match self.all.iter_mut().find(|u| u.provider == usage.provider && u.account == usage.account) {
+        match self
+            .all
+            .iter_mut()
+            .find(|u| u.provider == usage.provider && u.account == usage.account)
+        {
             Some(old) if old.updated_at >= usage.updated_at => false,
             Some(old) => {
                 *old = usage;
@@ -229,7 +233,13 @@ impl Limits {
         self.report_account(agent, None, windows, now)
     }
 
-    pub fn report_account(&mut self, agent: &str, account: Option<String>, windows: Vec<Window>, now: u64) -> bool {
+    pub fn report_account(
+        &mut self,
+        agent: &str,
+        account: Option<String>,
+        windows: Vec<Window>,
+        now: u64,
+    ) -> bool {
         let last = self.reported.entry(agent.to_string()).or_default();
         let news: Vec<Window> = windows
             .iter()

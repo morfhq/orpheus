@@ -92,7 +92,12 @@ impl Hub {
         self.auth_login_for(tool, config_dir, None)
     }
 
-    pub fn auth_login_for(self: &Arc<Self>, tool: &str, config_dir: Option<&str>, account: Option<&str>) -> Result<ProjectTerminal> {
+    pub fn auth_login_for(
+        self: &Arc<Self>,
+        tool: &str,
+        config_dir: Option<&str>,
+        account: Option<&str>,
+    ) -> Result<ProjectTerminal> {
         let kind = match tool {
             "claude" => AgentKind::Claude,
             "codex" => AgentKind::Codex,
@@ -102,12 +107,23 @@ impl Hub {
             other => bail!("unsupported login tool: {other}"),
         };
         let cfg = self.settings().provider(kind, account)?;
-        let dir = if account.is_some() { cfg.config_dir.as_deref() } else { config_dir.or(cfg.config_dir.as_deref()) }
-            .filter(|s| !s.trim().is_empty()).map(crate::settings::config_path).transpose()?;
-        if let Some(path) = &dir { std::fs::create_dir_all(path)?; }
+        let dir = if account.is_some() {
+            cfg.config_dir.as_deref()
+        } else {
+            config_dir.or(cfg.config_dir.as_deref())
+        }
+        .filter(|s| !s.trim().is_empty())
+        .map(crate::settings::config_path)
+        .transpose()?;
+        if let Some(path) = &dir {
+            std::fs::create_dir_all(path)?;
+        }
         let mut env: Vec<_> = cfg.env.into_iter().collect();
         env.extend(launch::account_environment(kind, dir.as_deref()));
-        let programs = self.config.programs.configured(kind, cfg.command.as_deref());
+        let programs = self
+            .config
+            .programs
+            .configured(kind, cfg.command.as_deref());
         let mut open = self.terminals.lock().unwrap();
         anyhow::ensure!(
             !self.closing.load(Ordering::Relaxed),
@@ -116,10 +132,18 @@ impl Hub {
         let p = &programs;
         let (program, args, label): (&str, Vec<&str>, &str) = match tool {
             "gh" => (p.gh.as_str(), vec!["auth", "login"], "Sign in · GitHub CLI"),
-            "antigravity" => (p.antigravity.as_str(), vec!["login"], "Sign in · Antigravity"),
+            "antigravity" => (
+                p.antigravity.as_str(),
+                vec!["login"],
+                "Sign in · Antigravity",
+            ),
             "codex" => (p.codex.as_str(), vec!["login"], "Sign in · Codex"),
             "claude" => (p.claude.as_str(), vec![], "Sign in · Claude Code"),
-            "opencode" => (p.opencode.as_str(), vec!["auth", "login"], "Sign in · OpenCode"),
+            "opencode" => (
+                p.opencode.as_str(),
+                vec!["auth", "login"],
+                "Sign in · OpenCode",
+            ),
             other => bail!("unsupported login tool: {other}"),
         };
         let cwd = crate::platform::home_dir()

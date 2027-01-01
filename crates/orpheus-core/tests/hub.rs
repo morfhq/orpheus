@@ -822,7 +822,11 @@ fn spend_is_read_from_the_transcript_when_a_turn_ends() {
     f.hub.save_settings(settings).unwrap();
     assert_eq!(f.hub.agent(&a.id).unwrap().total.usd, 1.0);
     let mut hidden = f.hub.settings();
-    hidden.providers.entry("claude".into()).or_default().show_in_usage = false;
+    hidden
+        .providers
+        .entry("claude".into())
+        .or_default()
+        .show_in_usage = false;
     let visible = f.hub.settings();
     f.hub.save_settings(hidden.clone()).unwrap();
     assert!(f.hub.spend_report(None, None).unwrap().tasks.is_empty());
@@ -2191,30 +2195,57 @@ fn profile_is_used_for_lead_worker_and_resume_and_skips_global_naming() {
     let root = canonical(f.dir.path()).unwrap();
     let log = root.join("launches");
     let profile = root.join("work profile");
-    script(&root.join("fake-claude"), &format!(
-        "#!/bin/sh\necho \"$CLAUDE_CONFIG_DIR\" >> '{}'\n[ \"$1\" = -p ] && exit 0\nexec cat\n", sh_path(&log)
-    ));
+    script(
+        &root.join("fake-claude"),
+        &format!(
+            "#!/bin/sh\necho \"$CLAUDE_CONFIG_DIR\" >> '{}'\n[ \"$1\" = -p ] && exit 0\nexec cat\n",
+            sh_path(&log)
+        ),
+    );
     let mut settings = f.hub.settings();
     settings.accounts.push(AccountProfile {
-        id: "work".into(), config_dir: profile.to_string_lossy().into_owned(), ..Default::default()
+        id: "work".into(),
+        config_dir: profile.to_string_lossy().into_owned(),
+        ..Default::default()
     });
     f.hub.save_settings(settings).unwrap();
-    let create = |account: &str| f.hub.create_agent(CreateAgent {
-        project: f.repo.to_string_lossy().into_owned(), prompt: "private task".into(),
-        coordinator: true, account: Some(account.into()), worktree: true, ..Default::default()
-    });
+    let create = |account: &str| {
+        f.hub.create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "private task".into(),
+            coordinator: true,
+            account: Some(account.into()),
+            worktree: true,
+            ..Default::default()
+        })
+    };
     assert!(create("missing").is_err());
     let lead = create("work").unwrap();
-    f.hub.handle_hook(&lead.id, &HookEvent {session_id: Some("work-session".into()), ..event("SessionStart")});
+    f.hub.handle_hook(
+        &lead.id,
+        &HookEvent {
+            session_id: Some("work-session".into()),
+            ..event("SessionStart")
+        },
+    );
     let worker = start_worker(&f, &lead.id, false).unwrap();
     assert_eq!(worker.account, lead.account);
-    until(|| std::fs::read_to_string(&log).unwrap_or_default().lines().count() >= 2);
+    until(|| {
+        std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .count()
+            >= 2
+    });
     f.hub.kill_agent(&lead.id);
     until(|| f.hub.agent(&lead.id).unwrap().state == AgentState::Exited);
     f.hub.resume_agent(&lead.id).unwrap();
     until(|| std::fs::read_to_string(&log).unwrap().lines().count() >= 3);
     let logged = std::fs::read_to_string(&log).unwrap();
-    assert_eq!(logged.lines().collect::<Vec<_>>(), vec![profile.to_string_lossy(); 3]);
+    assert_eq!(
+        logged.lines().collect::<Vec<_>>(),
+        vec![profile.to_string_lossy(); 3]
+    );
     f.hub.shutdown();
 }
 
@@ -2268,10 +2299,18 @@ fn cleanup_rechecks_ownership_live_users_and_detached_commits() {
     let a = new_dev(&f, true);
     let dir = Path::new(&a.cwd);
     let external = f.dir.path().join("external");
-    worktree::git(&f.repo, &["worktree", "add", "--detach", external.to_str().unwrap()]).unwrap();
+    worktree::git(
+        &f.repo,
+        &["worktree", "add", "--detach", external.to_str().unwrap()],
+    )
+    .unwrap();
     let prune = |force| f.hub.prune_worktree(&a.project, &a.cwd, force);
     assert_eq!(f.hub.list_worktrees().unwrap().len(), 1);
-    assert!(f.hub.prune_worktree(&a.project, external.to_str().unwrap(), true).is_err());
+    assert!(
+        f.hub
+            .prune_worktree(&a.project, external.to_str().unwrap(), true)
+            .is_err()
+    );
     assert!(prune(true).is_err());
     f.hub.kill_agent(&a.id);
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
@@ -2285,7 +2324,11 @@ fn cleanup_rechecks_ownership_live_users_and_detached_commits() {
     worktree::git(dir, &["checkout", "-b", "saved"]).unwrap();
     f.hub.archive_agent(&a.id, false, false).unwrap();
     prune(true).unwrap();
-    assert!(worktree::branches(&f.repo).unwrap().contains(&"saved".to_string()));
+    assert!(
+        worktree::branches(&f.repo)
+            .unwrap()
+            .contains(&"saved".to_string())
+    );
 }
 
 #[test]
@@ -2303,16 +2346,34 @@ fn check_codex_resume(restart: bool) {
     let f = fixture();
     let fake = f.dir.path().join("codex-fake");
     let log = f.dir.path().join("codex.log");
-    script(&fake, &format!("#!/bin/sh\necho \"$*\" >> '{}'\nexec cat\n", sh_path(&log)));
+    script(
+        &fake,
+        &format!("#!/bin/sh\necho \"$*\" >> '{}'\nexec cat\n", sh_path(&log)),
+    );
     let mut settings = f.hub.settings();
-    settings.providers.entry("codex".into()).or_default().command = Some(fake.to_string_lossy().into_owned());
+    settings
+        .providers
+        .entry("codex".into())
+        .or_default()
+        .command = Some(fake.to_string_lossy().into_owned());
     f.hub.save_settings(settings).unwrap();
-    let a = f.hub.create_agent(CreateAgent {
-        project: f.repo.to_string_lossy().into_owned(), kind: Some(AgentKind::Codex),
-        prompt: "first".into(), ..Default::default()
-    }).unwrap();
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            kind: Some(AgentKind::Codex),
+            prompt: "first".into(),
+            ..Default::default()
+        })
+        .unwrap();
     until(|| log.exists());
-    f.hub.handle_hook(&a.id, &HookEvent {session_id: Some("session-42".into()), ..event("SessionStart")});
+    f.hub.handle_hook(
+        &a.id,
+        &HookEvent {
+            session_id: Some("session-42".into()),
+            ..event("SessionStart")
+        },
+    );
     f.hub.kill_agent(&a.id);
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
     let hub = if restart {
@@ -2325,7 +2386,10 @@ fn check_codex_resume(restart: bool) {
     until(|| std::fs::read_to_string(&log).unwrap().lines().count() == 2);
     let logged = std::fs::read_to_string(&log).unwrap();
     let second = logged.lines().nth(1).unwrap();
-    assert!(second.contains("resume") && second.contains("session-42 please continue"), "{second}");
+    assert!(
+        second.contains("resume") && second.contains("session-42 please continue"),
+        "{second}"
+    );
     hub.shutdown();
 }
 
@@ -2333,12 +2397,22 @@ fn check_codex_resume(restart: bool) {
 fn live_launch_settings_cannot_be_changed_by_typing_into_a_terminal() {
     let f = fixture();
     let a = new_dev(&f, false);
-    let change = || f.hub.update_agent_config(&a.id, Some("different".into()), None, Some("default".into()));
+    let change = || {
+        f.hub.update_agent_config(
+            &a.id,
+            Some("different".into()),
+            None,
+            Some("default".into()),
+        )
+    };
     assert!(change().is_err());
     assert_eq!(f.hub.agent(&a.id).unwrap().model, a.model);
     f.hub.kill_agent(&a.id);
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
-    assert_eq!(change().unwrap().permission_mode.as_deref(), Some("default"));
+    assert_eq!(
+        change().unwrap().permission_mode.as_deref(),
+        Some("default")
+    );
 }
 
 #[test]
@@ -2347,21 +2421,40 @@ fn disabled_providers_cannot_launch_even_when_requested_directly() {
     let f = fixture();
     let mut settings = f.hub.settings();
     settings.default_agent = AgentKind::Claude;
-    settings.providers.entry("claude".into()).or_default().enabled = false;
-    assert_ne!(f.hub.save_settings(settings).unwrap().default_agent, AgentKind::Claude);
-    assert!(f.hub.create_agent(CreateAgent {
-        project: f.repo.to_string_lossy().into_owned(), kind: Some(AgentKind::Claude),
-        prompt: "disabled".into(), ..Default::default()
-    }).is_err());
+    settings
+        .providers
+        .entry("claude".into())
+        .or_default()
+        .enabled = false;
+    assert_ne!(
+        f.hub.save_settings(settings).unwrap().default_agent,
+        AgentKind::Claude
+    );
+    assert!(
+        f.hub
+            .create_agent(CreateAgent {
+                project: f.repo.to_string_lossy().into_owned(),
+                kind: Some(AgentKind::Claude),
+                prompt: "disabled".into(),
+                ..Default::default()
+            })
+            .is_err()
+    );
     assert!(f.hub.agents().is_empty());
 }
 
 #[test]
 fn custom_definitions_stay_in_the_configured_home_and_deletion_clears_defaults() {
     let f = fixture();
-    let def = f.hub.save_custom_agent(orpheus_core::custom_agents::CustomAgentDef {
-        id: "local".into(), name: "Local".into(), command: "local".into(), ..Default::default()
-    }).unwrap();
+    let def = f
+        .hub
+        .save_custom_agent(orpheus_core::custom_agents::CustomAgentDef {
+            id: "local".into(),
+            name: "Local".into(),
+            command: "local".into(),
+            ..Default::default()
+        })
+        .unwrap();
     assert!(f.dir.path().join("agents/local.toml").exists());
     let mut settings = f.hub.settings();
     settings.default_custom_agent = Some(def.id.clone());
@@ -2378,21 +2471,49 @@ fn mixed_race_passes_aider_a_single_message_argument() {
     let f = fixture();
     let fake = f.dir.path().join("aider");
     let log = f.dir.path().join("aider.args");
-    script(&fake, &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", sh_path(&log)));
-    f.hub.save_custom_agent(orpheus_core::custom_agents::CustomAgentDef {
-        id: "local".into(), name: "Local".into(), command: fake.to_string_lossy().into_owned(),
-        model_flag: Some("--model".into()), prompt_flag: Some("--message".into()), ..Default::default()
-    }).unwrap();
-    let agents = f.hub.create_race(RaceRequest {
-        project: f.repo.to_string_lossy().into_owned(), prompt: "fix login with spaces".into(),
-        runners: vec![Runner { custom_agent: Some("local".into()), model: Some("example".into()), ..Default::default() },
-            Runner { bot: Some("dev".into()), ..Default::default() }], ..Default::default()
-    }).unwrap();
+    script(
+        &fake,
+        &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", sh_path(&log)),
+    );
+    f.hub
+        .save_custom_agent(orpheus_core::custom_agents::CustomAgentDef {
+            id: "local".into(),
+            name: "Local".into(),
+            command: fake.to_string_lossy().into_owned(),
+            model_flag: Some("--model".into()),
+            prompt_flag: Some("--message".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let agents = f
+        .hub
+        .create_race(RaceRequest {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "fix login with spaces".into(),
+            runners: vec![
+                Runner {
+                    custom_agent: Some("local".into()),
+                    model: Some("example".into()),
+                    ..Default::default()
+                },
+                Runner {
+                    bot: Some("dev".into()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        })
+        .unwrap();
     assert_eq!(agents[0].custom_agent.as_deref(), Some("local"));
     assert_eq!(agents[0].race, agents[1].race);
     until(|| log.exists());
-    assert_eq!(std::fs::read_to_string(log).unwrap().lines().collect::<Vec<_>>(),
-        ["--model", "example", "--message", "fix login with spaces"]);
+    assert_eq!(
+        std::fs::read_to_string(log)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        ["--model", "example", "--message", "fix login with spaces"]
+    );
     f.hub.shutdown();
 }
 
@@ -2401,8 +2522,16 @@ fn late_host_tests_cannot_restore_removed_hosts_or_undo_preferences() {
     use std::io::{BufRead, BufReader, Write};
     let f = fixture();
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let host = f.hub.reach_add_host("remote", &listener.local_addr().unwrap().to_string(),
-        false, Some("synthetic"), None).unwrap();
+    let host = f
+        .hub
+        .reach_add_host(
+            "remote",
+            &listener.local_addr().unwrap().to_string(),
+            false,
+            Some("synthetic"),
+            None,
+        )
+        .unwrap();
     let hub = f.hub.clone();
     let id = host.id.clone();
     let pending = std::thread::spawn(move || hub.reach_test_host(&id).unwrap());
@@ -2426,12 +2555,19 @@ fn remote_terminal_reads_only_new_output_and_can_replay() {
     let f = fixture();
     let a = new_dev(&f, false);
     let read = |after| {
-        let result = orpheus_core::rpc::dispatch(&f.hub, "pty_read", &json!({"id": a.id, "after": after})).unwrap();
+        let result =
+            orpheus_core::rpc::dispatch(&f.hub, "pty_read", &json!({"id": a.id, "after": after}))
+                .unwrap();
         serde_json::from_value::<(u64, bool, Vec<u8>)>(result).unwrap()
     };
     let (offset, reset, _) = read(None::<u64>);
     assert!(reset);
-    orpheus_core::rpc::dispatch(&f.hub, "pty_input", &json!({"id": a.id, "data": "remote message\r"})).unwrap();
+    orpheus_core::rpc::dispatch(
+        &f.hub,
+        "pty_input",
+        &json!({"id": a.id, "data": "remote message\r"}),
+    )
+    .unwrap();
     until(|| String::from_utf8_lossy(&read(Some(offset)).2).contains("remote message"));
     let (next, reset, data) = read(Some(offset));
     assert!(!reset);
@@ -2449,15 +2585,24 @@ fn discovery_sign_in_and_launch_use_the_same_configured_cli_and_profile() {
     let log = root.join("profiles");
     let fake = root.join("fake codex");
     let work = root.join("new folder");
-    script(&fake, &format!(r#"#!/bin/sh
+    script(
+        &fake,
+        &format!(
+            r#"#!/bin/sh
 echo "$CODEX_HOME $PROFILE $1" >> '{}'
 if [ "$1" = debug ]; then
   echo '{{"models":[{{"slug":"work-model","visibility":"list","priority":1}}]}}'
 fi
-"#, sh_path(&log)));
+"#,
+            sh_path(&log)
+        ),
+    );
     let mut settings = f.hub.settings();
     settings.accounts.push(AccountProfile {
-        id: "work".into(), provider: AgentKind::Codex, config_dir: work.to_string_lossy().into_owned(), ..Default::default()
+        id: "work".into(),
+        provider: AgentKind::Codex,
+        config_dir: work.to_string_lossy().into_owned(),
+        ..Default::default()
     });
     let base = settings.providers.entry("codex".into()).or_default();
     base.command = Some(fake.to_string_lossy().into_owned());
@@ -2466,16 +2611,32 @@ fi
     profile.config_dir = Some(root.join("stale").to_string_lossy().into_owned());
     profile.env.insert("PROFILE".into(), "work".into());
     f.hub.save_settings(settings).unwrap();
-    let catalog = f.hub.models_for(AgentKind::Codex, false, Some("work")).unwrap();
+    let catalog = f
+        .hub
+        .models_for(AgentKind::Codex, false, Some("work"))
+        .unwrap();
     assert_eq!(catalog.models[0].value, "work-model");
-    f.hub.auth_login_for("codex", Some("stale"), Some("work")).unwrap();
-    let a = f.hub.create_agent(CreateAgent {
-        project: f.repo.to_string_lossy().into_owned(), account: Some("work".into()),
-        kind: Some(AgentKind::Codex), prompt: "go".into(), ..Default::default()
-    }).unwrap();
+    f.hub
+        .auth_login_for("codex", Some("stale"), Some("work"))
+        .unwrap();
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            account: Some("work".into()),
+            kind: Some(AgentKind::Codex),
+            prompt: "go".into(),
+            ..Default::default()
+        })
+        .unwrap();
     until(|| std::fs::read_to_string(&log).unwrap().lines().count() == 3);
     let logged = std::fs::read_to_string(&log).unwrap();
-    assert!(logged.lines().all(|line| line.starts_with(&format!("{} work ", work.display()))), "{logged}");
+    assert!(
+        logged
+            .lines()
+            .all(|line| line.starts_with(&format!("{} work ", work.display()))),
+        "{logged}"
+    );
     assert!(logged.contains("work login") && logged.contains("work debug"));
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
     f.hub.shutdown();

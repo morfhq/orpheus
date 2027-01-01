@@ -131,28 +131,29 @@ impl Hub {
         custom_path: Option<&str>,
         set_open_command: bool,
     ) -> Result<Settings> {
-        let (name, command, preview) = if let Some(path_str) = custom_path.filter(|s| !s.trim().is_empty()) {
-            let path = Path::new(path_str.trim());
-            let raw = std::fs::read_to_string(path)
-                .with_context(|| format!("reading {}", path.display()))?;
-            let kind = infer_kind(path);
-            let preview = parse_config(&raw, kind)?;
-            let label = path
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("Custom file")
-                .to_string();
-            (label, None, preview)
-        } else if let Some(id) = source_id {
-            let found = self
-                .editor_import_sources()
-                .into_iter()
-                .find(|e| e.id == id)
-                .with_context(|| format!("no config file found for {id}"))?;
-            (found.name, Some(found.command), found.preview)
-        } else {
-            bail!("provide an editor id or config file path");
-        };
+        let (name, command, preview) =
+            if let Some(path_str) = custom_path.filter(|s| !s.trim().is_empty()) {
+                let path = Path::new(path_str.trim());
+                let raw = std::fs::read_to_string(path)
+                    .with_context(|| format!("reading {}", path.display()))?;
+                let kind = infer_kind(path);
+                let preview = parse_config(&raw, kind)?;
+                let label = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Custom file")
+                    .to_string();
+                (label, None, preview)
+            } else if let Some(id) = source_id {
+                let found = self
+                    .editor_import_sources()
+                    .into_iter()
+                    .find(|e| e.id == id)
+                    .with_context(|| format!("no config file found for {id}"))?;
+                (found.name, Some(found.command), found.preview)
+            } else {
+                bail!("provide an editor id or config file path");
+            };
 
         let mut settings = self.settings();
         if let Some(font) = preview.font_family {
@@ -506,7 +507,11 @@ mod tests {
 
     #[test]
     fn preserves_unicode_in_jsonc_strings() {
-        let parsed = parse_config(r#"{ "buffer_font_family": "Código 日本語", }"#, ConfigKind::Zed).unwrap();
+        let parsed = parse_config(
+            r#"{ "buffer_font_family": "Código 日本語", }"#,
+            ConfigKind::Zed,
+        )
+        .unwrap();
         assert_eq!(parsed.font_family.as_deref(), Some("Código 日本語"));
     }
 

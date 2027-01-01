@@ -53,7 +53,12 @@ pub fn list(kind: AgentKind, programs: &Programs, dir: &Path) -> Catalog {
     list_with_environment(kind, programs, dir, &[])
 }
 
-pub(crate) fn list_with_environment(kind: AgentKind, programs: &Programs, dir: &Path, env: &[(String, String)]) -> Catalog {
+pub(crate) fn list_with_environment(
+    kind: AgentKind,
+    programs: &Programs,
+    dir: &Path,
+    env: &[(String, String)],
+) -> Catalog {
     let (program, name, listed) = match kind {
         AgentKind::Claude => (&programs.claude, "Claude Code", claude(programs, dir, env)),
         AgentKind::Codex => (&programs.codex, "Codex", codex(programs, dir, env)),
@@ -172,7 +177,8 @@ fn claude(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<C
         ],
         request,
         dir,
-        LIMIT, env,
+        LIMIT,
+        env,
     )?;
     parse_claude(&out)
 }
@@ -183,12 +189,20 @@ fn codex(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<Ca
         &["debug", "models"],
         "",
         dir,
-        LIMIT, env,
+        LIMIT,
+        env,
     )?)
 }
 
 fn opencode(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Result<Catalog> {
-    parse_opencode(&capture_with_environment(&programs.opencode, &["models"], "", dir, LIMIT, env)?)
+    parse_opencode(&capture_with_environment(
+        &programs.opencode,
+        &["models"],
+        "",
+        dir,
+        LIMIT,
+        env,
+    )?)
 }
 
 const ANTIGRAVITY_EFFORTS: [&str; 6] = ["none", "low", "medium", "high", "xhigh", "max"];
@@ -199,7 +213,8 @@ fn antigravity(programs: &Programs, dir: &Path, env: &[(String, String)]) -> Res
         &["models"],
         "",
         dir,
-        LIMIT, env,
+        LIMIT,
+        env,
     )?)
 }
 
@@ -223,7 +238,10 @@ fn parse_opencode(out: &str) -> Result<Catalog> {
 }
 
 fn parse_antigravity(out: &str) -> Result<Catalog> {
-    let efforts: Vec<String> = ANTIGRAVITY_EFFORTS.iter().map(|e| (*e).to_string()).collect();
+    let efforts: Vec<String> = ANTIGRAVITY_EFFORTS
+        .iter()
+        .map(|e| (*e).to_string())
+        .collect();
     if let Ok(Value::Object(obj)) = serde_json::from_str::<Value>(out.trim())
         && let Some(arr) = obj.get("models").and_then(Value::as_array)
     {
@@ -239,7 +257,10 @@ fn parse_antigravity(out: &str) -> Result<Catalog> {
                 (!value.is_empty()).then(|| Model {
                     value: value.to_string(),
                     name: name.to_string(),
-                    hint: m["description"].as_str().unwrap_or("Antigravity CLI").to_string(),
+                    hint: m["description"]
+                        .as_str()
+                        .unwrap_or("Antigravity CLI")
+                        .to_string(),
                     efforts: Some(efforts.clone()),
                     folded: false,
                 })
@@ -477,7 +498,11 @@ pub(crate) fn capture_with_environment(
     }
     let status = child.wait()?;
     let out = out.context("timed out")??;
-    let err = done_err.recv_timeout(Duration::from_millis(200)).ok().and_then(Result::ok).unwrap_or_default();
+    let err = done_err
+        .recv_timeout(Duration::from_millis(200))
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default();
     if !status.success() {
         let detail = err
             .lines()

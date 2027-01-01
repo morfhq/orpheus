@@ -160,7 +160,12 @@ impl Hub {
             bail!("this session is already a task");
         }
         // Asked now: what a client saw may be old.
-        let open = self.sessions.lock().unwrap().finder.ownership(session.kind, id)
+        let open = self
+            .sessions
+            .lock()
+            .unwrap()
+            .finder
+            .ownership(session.kind, id)
             .context("Read-only session. This provider cannot verify exclusive ownership")?;
         let dir = Path::new(&session.cwd);
         if !dir.is_dir() {

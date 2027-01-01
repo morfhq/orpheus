@@ -460,9 +460,7 @@ fn recent_antigravity(ag_home: &Path, own: &Own, ours: &[PathBuf], now: u64) -> 
                 break;
             }
         }
-        if title.is_empty()
-            || cwd.is_empty()
-            || ours.iter().any(|d| Path::new(&cwd).starts_with(d))
+        if title.is_empty() || cwd.is_empty() || ours.iter().any(|d| Path::new(&cwd).starts_with(d))
         {
             continue;
         }
@@ -561,7 +559,10 @@ mod tests {
         #[cfg(target_os = "linux")]
         home.session("3", "reused", |v| v["procStart"] = "1".into());
         assert!(home.finder().live(&Own::default()).is_empty());
-        assert_eq!(home.finder().ownership(AgentKind::Claude, "dead"), Some(false));
+        assert_eq!(
+            home.finder().ownership(AgentKind::Claude, "dead"),
+            Some(false)
+        );
     }
 
     #[test]

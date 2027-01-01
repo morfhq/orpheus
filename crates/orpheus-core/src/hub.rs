@@ -397,9 +397,12 @@ impl Hub {
         std::thread::spawn(move || {
             loop {
                 if let Some(hub) = weak_usage.upgrade() {
-                    let providers = hub.agents().into_iter()
+                    let providers = hub
+                        .agents()
+                        .into_iter()
                         .filter(|a| matches!(a.kind, AgentKind::OpenCode | AgentKind::Antigravity))
-                        .map(|a| (a.kind, a.account)).collect::<HashSet<_>>();
+                        .map(|a| (a.kind, a.account))
+                        .collect::<HashSet<_>>();
                     for (kind, account) in providers {
                         hub.refresh_provider_usage(kind, account);
                     }
@@ -508,9 +511,14 @@ impl Hub {
         let projects = self.projects()?;
         let agents = self.agents();
         let mut by_tree = HashMap::new();
-        for a in agents.iter().cloned().chain(self.archived()?.into_iter().map(|a| a.agent)) {
+        for a in agents
+            .iter()
+            .cloned()
+            .chain(self.archived()?.into_iter().map(|a| a.agent))
+        {
             if let Some(w) = &a.worktree
-                && let Ok(path) = dunce::canonicalize(w) {
+                && let Ok(path) = dunce::canonicalize(w)
+            {
                 by_tree.entry(path).or_insert(a);
             }
         }
@@ -532,19 +540,29 @@ impl Hub {
                     return;
                 }
                 let dir = Path::new(&p);
-                let Ok(canonical) = dunce::canonicalize(dir) else { return };
-                let Some(owner) = by_tree.get(&canonical) else { return };
-                if owner.project != project || canonical == repo { return; }
+                let Ok(canonical) = dunce::canonicalize(dir) else {
+                    return;
+                };
+                let Some(owner) = by_tree.get(&canonical) else {
+                    return;
+                };
+                if owner.project != project || canonical == repo {
+                    return;
+                }
                 let dirty = worktree::uncommitted(dir).ok().map(|u| !u.is_empty());
-                let unmerged_commits = owner.base_branch.as_deref()
+                let unmerged_commits = owner
+                    .base_branch
+                    .as_deref()
                     .and_then(|base| worktree::unmerged_count(dir, base).ok());
                 let size_bytes = if dir.is_dir() {
                     worktree::dir_size(dir)
                 } else {
                     0
                 };
-                let live = agents.iter().find(|a| a.state != AgentState::Exited &&
-                    dunce::canonicalize(&a.cwd).is_ok_and(|cwd| cwd.starts_with(&canonical)));
+                let live = agents.iter().find(|a| {
+                    a.state != AgentState::Exited
+                        && dunce::canonicalize(&a.cwd).is_ok_and(|cwd| cwd.starts_with(&canonical))
+                });
                 let agent_id = Some(owner.id.clone());
                 let agent_state = Some(live.map_or(AgentState::Exited, |a| a.state));
                 out.push(WorktreeInfo {
@@ -573,14 +591,27 @@ impl Hub {
     }
 
     pub fn prune_worktree(&self, project: &str, path: &str, force: bool) -> Result<()> {
-        let tree = self.list_worktrees()?.into_iter()
+        let tree = self
+            .list_worktrees()?
+            .into_iter()
             .find(|w| w.project == project && w.path == path)
             .context("Only managed task worktrees can be removed")?;
-        anyhow::ensure!(tree.agent_state == Some(AgentState::Exited), "Worktree is in use");
+        anyhow::ensure!(
+            tree.agent_state == Some(AgentState::Exited),
+            "Worktree is in use"
+        );
         let dirty = tree.dirty.context("Could not verify worktree status")?;
-        let unmerged = tree.unmerged_commits.context("Could not verify the base branch")?;
-        anyhow::ensure!(force || (!dirty && unmerged == 0), "Worktree contains changes or unique commits");
-        anyhow::ensure!(tree.branch.is_some() || unmerged == 0, "Keep detached commits on a branch before removal");
+        let unmerged = tree
+            .unmerged_commits
+            .context("Could not verify the base branch")?;
+        anyhow::ensure!(
+            force || (!dirty && unmerged == 0),
+            "Worktree contains changes or unique commits"
+        );
+        anyhow::ensure!(
+            tree.branch.is_some() || unmerged == 0,
+            "Keep detached commits on a branch before removal"
+        );
         worktree::remove(Path::new(project), Path::new(path), force)
     }
 
@@ -592,10 +623,13 @@ impl Hub {
 
     pub fn reach_pair_token(self: &Arc<Self>) -> Result<crate::reach::PairToken> {
         let (token, hash, fingerprint) = crate::reach::generate_token();
-        let port = self.edit_settings(|settings| {
-            settings.reach.enabled = true;
-            settings.reach.token_hash = Some(hash);
-        })?.reach.port;
+        let port = self
+            .edit_settings(|settings| {
+                settings.reach.enabled = true;
+                settings.reach.token_hash = Some(hash);
+            })?
+            .reach
+            .port;
         Ok(crate::reach::PairToken {
             token,
             fingerprint,
@@ -618,11 +652,22 @@ impl Hub {
         } else {
             name.trim().to_string()
         };
-        let clean_token = token.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-        anyhow::ensure!(clean_token.is_some() && port != Some(0), "A pairing token and valid port are required");
+        let clean_token = token
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        anyhow::ensure!(
+            clean_token.is_some() && port != Some(0),
+            "A pairing token and valid port are required"
+        );
         let token_fingerprint = clean_token
             .as_deref()
-            .map(|t| crate::reach::sha256_hex(t.as_bytes()).chars().take(8).collect())
+            .map(|t| {
+                crate::reach::sha256_hex(t.as_bytes())
+                    .chars()
+                    .take(8)
+                    .collect()
+            })
             .unwrap_or_default();
         let host = crate::settings::ReachHost {
             id: uuid::Uuid::new_v4().to_string(),
@@ -669,8 +714,13 @@ impl Hub {
     }
 
     pub fn reach_test_host(self: &Arc<Self>, id: &str) -> Result<crate::reach::ReachHostCheck> {
-        let host = self.settings().reach.hosts.into_iter()
-            .find(|h| h.id == id).context("unknown Reach host")?;
+        let host = self
+            .settings()
+            .reach
+            .hosts
+            .into_iter()
+            .find(|h| h.id == id)
+            .context("unknown Reach host")?;
         let check = crate::reach::test_host(&host);
         if check.ok {
             self.edit_settings(|settings| {
@@ -735,19 +785,38 @@ impl Hub {
 
     /// The models of an agent's CLI. `refresh` asks it again.
     pub fn models(&self, kind: AgentKind, refresh: bool) -> Catalog {
-        self.models_for(kind, refresh, None).unwrap_or_else(|_| models::built_in(kind))
+        self.models_for(kind, refresh, None)
+            .unwrap_or_else(|_| models::built_in(kind))
     }
 
-    pub fn models_for(&self, kind: AgentKind, refresh: bool, account: Option<&str>) -> Result<Catalog> {
+    pub fn models_for(
+        &self,
+        kind: AgentKind,
+        refresh: bool,
+        account: Option<&str>,
+    ) -> Result<Catalog> {
         let settings = self.settings();
-        if !settings.enabled(kind, account) { return Ok(models::built_in(kind)); }
+        if !settings.enabled(kind, account) {
+            return Ok(models::built_in(kind));
+        }
         // Never reuse a catalog from a different profile or command.
         if account.is_some() || settings.providers.contains_key(kind.key()) {
             let cfg = settings.provider(kind, account)?;
-            let programs = self.config.programs.configured(kind, cfg.command.as_deref());
+            let programs = self
+                .config
+                .programs
+                .configured(kind, cfg.command.as_deref());
             let mut env: Vec<_> = cfg.env.into_iter().collect();
-            env.extend(launch::account_environment(kind, cfg.config_dir.as_deref().map(Path::new)));
-            return Ok(models::list_with_environment(kind, &programs, &self.config.data_dir, &env));
+            env.extend(launch::account_environment(
+                kind,
+                cfg.config_dir.as_deref().map(Path::new),
+            ));
+            return Ok(models::list_with_environment(
+                kind,
+                &programs,
+                &self.config.data_dir,
+                &env,
+            ));
         }
         if !refresh && let Some(known) = self.models.lock().unwrap().get(&kind) {
             return Ok(known.clone());
@@ -843,8 +912,11 @@ impl Hub {
             });
         }
         if a.kind == AgentKind::Antigravity {
-            let home = self.settings().account_dir(a.kind, a.account.as_deref())?
-                .or_else(crate::platform::home_dir).unwrap_or_default();
+            let home = self
+                .settings()
+                .account_dir(a.kind, a.account.as_deref())?
+                .or_else(crate::platform::home_dir)
+                .unwrap_or_default();
             let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
                 a.session_id.as_ref().map(|sid| {
                     home.join(".gemini/antigravity-cli/brain")
@@ -875,7 +947,9 @@ impl Hub {
             });
         }
         if a.kind == AgentKind::Codex {
-            let home = self.settings().account_dir(a.kind, a.account.as_deref())?
+            let home = self
+                .settings()
+                .account_dir(a.kind, a.account.as_deref())?
                 .unwrap_or_else(|| Homes::from_env().codex);
             let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
                 a.session_id
@@ -990,12 +1064,16 @@ impl Hub {
             let mut current = self.settings.lock().unwrap();
             let mut next = current.clone();
             edit(&mut next);
-            if next == *current { return Ok(next); }
+            if next == *current {
+                return Ok(next);
+            }
             let saved = next.save(&self.config.data_dir)?;
             *current = saved.clone();
             saved
         };
-        self.emit(HubEvent::Usage { usage: self.usage() });
+        self.emit(HubEvent::Usage {
+            usage: self.usage(),
+        });
         // The new prices apply to what was already spent too.
         for agent in self.agents() {
             let total = spend::sum(&agent.spend, None, &saved.prices);
@@ -1039,7 +1117,12 @@ impl Hub {
             Some(name) => Some(bots::load(&self.config.bots_dir, name)?),
             None => None,
         };
-        let custom_def = match req.custom_agent.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let custom_def = match req
+            .custom_agent
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             Some(cid) => Some(crate::custom_agents::load_one(
                 &self.custom_agents_dir(),
                 cid,
@@ -1057,7 +1140,10 @@ impl Hub {
         };
         launch::validate_mode(kind, req.permission_mode.as_deref())?;
         let account = chosen(req.account);
-        anyhow::ensure!(settings.enabled(kind, account.as_deref().or(req.custom_agent.as_deref())), "Provider is disabled");
+        anyhow::ensure!(
+            settings.enabled(kind, account.as_deref().or(req.custom_agent.as_deref())),
+            "Provider is disabled"
+        );
         settings.account_dir(kind, account.as_deref())?;
         let defaults = if req.parent.is_some() {
             settings.worker_defaults_for(kind)
@@ -1110,7 +1196,9 @@ impl Hub {
             let wanted = match (&req.branch, &req.issue) {
                 (Some(b), _) if !b.is_empty() => b.clone(),
                 (_, Some(issue)) => issue_branch(issue.number, &title),
-                _ if account.is_some() || settings.providers.contains_key(kind.key()) => naming::keywords(&title),
+                _ if account.is_some() || settings.providers.contains_key(kind.key()) => {
+                    naming::keywords(&title)
+                }
                 _ => naming::branch(&self.config.programs, kind, &req.prompt, &title),
             };
             let (dir, name) = worktree::create(Path::new(&project), &worktrees, &wanted, &start)?;
@@ -1126,7 +1214,8 @@ impl Hub {
             branch = Some(name);
         }
         let dir = PathBuf::from(&cwd);
-        let has_prompt = !req.prompt.is_empty() && (kind != AgentKind::Shell || custom_def.is_some());
+        let has_prompt =
+            !req.prompt.is_empty() && (kind != AgentKind::Shell || custom_def.is_some());
         let mut agent = Agent {
             id: id.clone(),
             kind,
@@ -1240,7 +1329,10 @@ impl Hub {
             }
             let settings = self.settings();
             let kind = if let Some(cid) = &runner.custom_agent {
-                anyhow::ensure!(runner.kind.is_none() && runner.bot.is_none(), "Choose one runner");
+                anyhow::ensure!(
+                    runner.kind.is_none() && runner.bot.is_none(),
+                    "Choose one runner"
+                );
                 crate::custom_agents::load_one(&self.custom_agents_dir(), cid)?;
                 AgentKind::Shell
             } else if let Some(name) = &runner.bot {
@@ -1248,7 +1340,10 @@ impl Hub {
             } else {
                 runner.kind.unwrap_or(settings.default_agent)
             };
-            anyhow::ensure!(settings.enabled(kind, runner.custom_agent.as_deref()), "Provider is disabled");
+            anyhow::ensure!(
+                settings.enabled(kind, runner.custom_agent.as_deref()),
+                "Provider is disabled"
+            );
         }
         let project = self.add_project(&req.project)?;
         if worktree::head(Path::new(&project)).is_none() {
@@ -1351,8 +1446,10 @@ impl Hub {
         let next_effort = effort.and_then(|s| (!s.trim().is_empty()).then_some(s));
         let next_mode = permission_mode.and_then(|s| (!s.trim().is_empty()).then_some(s));
 
-        anyhow::ensure!(before.state == AgentState::Exited && before.question.is_none(),
-            "End the current process before changing launch settings");
+        anyhow::ensure!(
+            before.state == AgentState::Exited && before.question.is_none(),
+            "End the current process before changing launch settings"
+        );
         launch::validate_mode(before.kind, next_mode.as_deref())?;
         self.update(id, |a| {
             a.model = next_model.clone();
@@ -1434,10 +1531,19 @@ impl Hub {
             .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
             .flatten();
         let settings = self.settings();
-        anyhow::ensure!(settings.enabled(kind, agent.account.as_deref().or(agent.custom_agent.as_deref())), "Provider is disabled");
+        anyhow::ensure!(
+            settings.enabled(
+                kind,
+                agent.account.as_deref().or(agent.custom_agent.as_deref())
+            ),
+            "Provider is disabled"
+        );
         let cfg = settings.provider(kind, agent.account.as_deref())?;
         let account_dir = cfg.config_dir.as_deref().map(Path::new);
-        let programs = self.config.programs.configured(kind, cfg.command.as_deref());
+        let programs = self
+            .config
+            .programs
+            .configured(kind, cfg.command.as_deref());
         let launch = Launch {
             kind,
             agent_id: &id,
@@ -2040,7 +2146,9 @@ impl Hub {
             let Some(session) = agent.session_id.clone().filter(|s| !s.is_empty()) else {
                 return Ok(());
             };
-            let dir = self.settings().account_dir(agent.kind, agent.account.as_deref())?;
+            let dir = self
+                .settings()
+                .account_dir(agent.kind, agent.account.as_deref())?;
             let db = chat::opencode_db_path(dir.as_deref());
             let used = spend::opencode_spend_at(&db, &session);
             let total = spend::sum(&used, None, &self.settings().prices);
@@ -2090,7 +2198,12 @@ impl Hub {
         let mut teams = HashMap::<String, Sum>::new();
         let mut days = BTreeMap::<String, Sum>::new();
         for (agent, archived) in all {
-            if !settings.visible(agent.kind, agent.account.as_deref().or(agent.custom_agent.as_deref())) { continue; }
+            if !settings.visible(
+                agent.kind,
+                agent.account.as_deref().or(agent.custom_agent.as_deref()),
+            ) {
+                continue;
+            }
             let sum = spend::sum(&agent.spend, since, prices);
             if sum.is_empty() || saving.is_some_and(|s| s != agent.saving) {
                 continue;
@@ -2143,25 +2256,63 @@ impl Hub {
 
     pub fn usage(&self) -> Vec<Usage> {
         let settings = self.settings();
-        self.limits.lock().unwrap().all().into_iter()
-            .filter(|u| settings.visible(u.provider, u.account.as_deref())
-                && u.account.as_ref().is_none_or(|id| settings.accounts.iter().any(|a| a.id == *id && a.provider == u.provider)))
+        self.limits
+            .lock()
+            .unwrap()
+            .all()
+            .into_iter()
+            .filter(|u| {
+                settings.visible(u.provider, u.account.as_deref())
+                    && u.account.as_ref().is_none_or(|id| {
+                        settings
+                            .accounts
+                            .iter()
+                            .any(|a| a.id == *id && a.provider == u.provider)
+                    })
+            })
             .collect()
     }
 
     fn refresh_provider_usage(&self, kind: AgentKind, account: Option<String>) {
         let settings = self.settings();
-        if !settings.visible(kind, account.as_deref()) { return; }
-        let Ok(cfg) = settings.provider(kind, account.as_deref()) else { return };
-        let programs = self.config.programs.configured(kind, cfg.command.as_deref());
+        if !settings.visible(kind, account.as_deref()) {
+            return;
+        }
+        let Ok(cfg) = settings.provider(kind, account.as_deref()) else {
+            return;
+        };
+        let programs = self
+            .config
+            .programs
+            .configured(kind, cfg.command.as_deref());
         let mut env: Vec<_> = cfg.env.into_iter().collect();
-        env.extend(launch::account_environment(kind, cfg.config_dir.as_deref().map(Path::new)));
+        env.extend(launch::account_environment(
+            kind,
+            cfg.config_dir.as_deref().map(Path::new),
+        ));
         let (program, args): (&str, &[&str]) = match kind {
-            AgentKind::OpenCode => (&programs.opencode, &["api", "--standalone", "GET", "/api/experimental/usage/limits"]),
+            AgentKind::OpenCode => (
+                &programs.opencode,
+                &[
+                    "api",
+                    "--standalone",
+                    "GET",
+                    "/api/experimental/usage/limits",
+                ],
+            ),
             AgentKind::Antigravity => (&programs.antigravity, &["usage", "--json"]),
             _ => return,
         };
-        let Ok(text) = models::capture_with_environment(program, args, "", &self.config.data_dir, Duration::from_secs(15), &env) else { return };
+        let Ok(text) = models::capture_with_environment(
+            program,
+            args,
+            "",
+            &self.config.data_dir,
+            Duration::from_secs(15),
+            &env,
+        ) else {
+            return;
+        };
         let reading = match kind {
             AgentKind::OpenCode => usage::opencode(&text, now_ms()),
             _ => usage::antigravity(&text, now_ms()),
@@ -2200,7 +2351,9 @@ impl Hub {
                 eprintln!("orpheus: {e:#}");
             }
         }
-        self.emit(HubEvent::Usage { usage: self.usage() });
+        self.emit(HubEvent::Usage {
+            usage: self.usage(),
+        });
     }
 
     // ----- hooks and messages -----
@@ -2803,7 +2956,11 @@ fn paste(pty: Arc<Pty>, text: String, bracketed: bool) {
 
 /// Report both writes to the sender so a failed submission keeps its draft.
 fn paste_checked(pty: &Pty, text: String, bracketed: bool) -> Result<()> {
-    let data = if bracketed { format!("\x1b[200~{text}\x1b[201~") } else { text };
+    let data = if bracketed {
+        format!("\x1b[200~{text}\x1b[201~")
+    } else {
+        text
+    };
     pty.write(data.as_bytes())?;
     std::thread::sleep(Duration::from_millis(300));
     pty.write(b"\r")

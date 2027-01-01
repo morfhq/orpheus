@@ -68,12 +68,21 @@ pub fn save(dir: &Path, mut def: CustomAgentDef) -> Result<CustomAgentDef> {
         .trim()
         .to_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect::<String>()
         .trim_matches('-')
         .to_string();
     anyhow::ensure!(!clean_id.is_empty(), "custom agent id is required");
-    anyhow::ensure!(!def.command.trim().is_empty(), "custom agent command is required");
+    anyhow::ensure!(
+        !def.command.trim().is_empty(),
+        "custom agent command is required"
+    );
 
     def.id = clean_id.clone();
     def.command = def.command.trim().to_string();
@@ -89,8 +98,18 @@ pub fn save(dir: &Path, mut def: CustomAgentDef) -> Result<CustomAgentDef> {
         .map(|m| m.trim().to_string())
         .filter(|m| !m.is_empty())
         .collect();
-    def.model_flag = def.model_flag.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
-    def.prompt_flag = def.prompt_flag.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    def.model_flag = def
+        .model_flag
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    def.prompt_flag = def
+        .prompt_flag
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     def.env = def
         .env
         .into_iter()
@@ -205,7 +224,10 @@ models = ["sonnet", "gpt-4o"]
                 model_flag: Some("--model".into()),
                 prompt_flag: Some("-p".into()),
                 models: vec!["claude-sonnet-4-6".into(), "".into()],
-                env: BTreeMap::from([("OPENROUTER_API_KEY".into(), "sk-test".into()), ("".into(), "drop".into())]),
+                env: BTreeMap::from([
+                    ("OPENROUTER_API_KEY".into(), "sk-test".into()),
+                    ("".into(), "drop".into()),
+                ]),
             },
         )
         .unwrap();

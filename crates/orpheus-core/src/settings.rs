@@ -391,45 +391,75 @@ fn text(value: &Option<String>) -> Option<String> {
 pub(crate) fn config_path(value: &str) -> Result<std::path::PathBuf> {
     let path = Path::new(value.trim());
     if let Ok(rest) = path.strip_prefix("~") {
-        return Ok(crate::platform::home_dir().context("missing home directory")?.join(rest));
+        return Ok(crate::platform::home_dir()
+            .context("missing home directory")?
+            .join(rest));
     }
-    ensure!(path.is_absolute(), "Choose an absolute provider directory or a path under ~");
+    ensure!(
+        path.is_absolute(),
+        "Choose an absolute provider directory or a path under ~"
+    );
     Ok(path.to_owned())
 }
 
 impl Settings {
     pub(crate) fn enabled(&self, kind: AgentKind, profile: Option<&str>) -> bool {
         self.providers.get(kind.key()).is_none_or(|cfg| cfg.enabled)
-            && profile.and_then(|id| self.providers.get(id)).is_none_or(|cfg| cfg.enabled)
+            && profile
+                .and_then(|id| self.providers.get(id))
+                .is_none_or(|cfg| cfg.enabled)
     }
 
     pub(crate) fn visible(&self, kind: AgentKind, profile: Option<&str>) -> bool {
-        self.providers.get(kind.key()).is_none_or(|cfg| cfg.show_in_usage)
-            && profile.and_then(|id| self.providers.get(id)).is_none_or(|cfg| cfg.show_in_usage)
+        self.providers
+            .get(kind.key())
+            .is_none_or(|cfg| cfg.show_in_usage)
+            && profile
+                .and_then(|id| self.providers.get(id))
+                .is_none_or(|cfg| cfg.show_in_usage)
     }
 
     /// A profile can override individual fields without losing the base command
     /// and environment. Its account directory always comes from the profile.
-    pub(crate) fn provider(&self, kind: AgentKind, account: Option<&str>) -> Result<ProviderConfig> {
+    pub(crate) fn provider(
+        &self,
+        kind: AgentKind,
+        account: Option<&str>,
+    ) -> Result<ProviderConfig> {
         ensure!(self.enabled(kind, account), "Provider is disabled");
         let mut cfg = self.providers.get(kind.key()).cloned().unwrap_or_default();
         if let Some(overrides) = account.and_then(|id| self.providers.get(id)) {
-            if overrides.command.is_some() { cfg.command.clone_from(&overrides.command); }
+            if overrides.command.is_some() {
+                cfg.command.clone_from(&overrides.command);
+            }
             cfg.env.extend(overrides.env.clone());
             cfg.args.extend(overrides.args.clone());
         }
-        cfg.config_dir = self.account_dir(kind, account)?.map(|p| p.to_string_lossy().into_owned());
+        cfg.config_dir = self
+            .account_dir(kind, account)?
+            .map(|p| p.to_string_lossy().into_owned());
         Ok(cfg)
     }
 
-    pub(crate) fn account_dir(&self, kind: AgentKind, account: Option<&str>) -> Result<Option<std::path::PathBuf>> {
+    pub(crate) fn account_dir(
+        &self,
+        kind: AgentKind,
+        account: Option<&str>,
+    ) -> Result<Option<std::path::PathBuf>> {
         if let Some(id) = account {
-            let profile = self.accounts.iter().find(|p| p.id == id && p.provider == kind)
+            let profile = self
+                .accounts
+                .iter()
+                .find(|p| p.id == id && p.provider == kind)
                 .context("The selected account is missing or belongs to another provider")?;
             return config_path(&profile.config_dir).map(Some);
         }
-        self.providers.get(kind.key()).and_then(|cfg| cfg.config_dir.as_deref())
-            .filter(|s| !s.trim().is_empty()).map(config_path).transpose()
+        self.providers
+            .get(kind.key())
+            .and_then(|cfg| cfg.config_dir.as_deref())
+            .filter(|s| !s.trim().is_empty())
+            .map(config_path)
+            .transpose()
     }
 
     /// What a worker of `kind` starts with: its own choice, else the one for any task.
@@ -470,8 +500,15 @@ impl Settings {
     /// Trims blank values and checks the worktrees folder before writing.
     pub fn save(mut self, data_dir: &Path) -> Result<Settings> {
         if !self.enabled(self.default_agent, None) {
-            self.default_agent = [AgentKind::Claude, AgentKind::Codex, AgentKind::OpenCode, AgentKind::Antigravity]
-                .into_iter().find(|kind| self.enabled(*kind, None)).unwrap_or(AgentKind::Shell);
+            self.default_agent = [
+                AgentKind::Claude,
+                AgentKind::Codex,
+                AgentKind::OpenCode,
+                AgentKind::Antigravity,
+            ]
+            .into_iter()
+            .find(|kind| self.enabled(*kind, None))
+            .unwrap_or(AgentKind::Shell);
         }
         for agent in [
             &mut self.claude,
@@ -564,10 +601,21 @@ mod tests {
         std::fs::write(&path, "{}").unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
         let mut settings = Settings::default();
-        settings.providers.entry("codex".into()).or_default().env.insert("TEST".into(), "fake".into());
+        settings
+            .providers
+            .entry("codex".into())
+            .or_default()
+            .env
+            .insert("TEST".into(), "fake".into());
         settings.save(dir.path()).unwrap();
-        assert_eq!(std::fs::metadata(path).unwrap().permissions().mode() & 0o077, 0);
-        assert_eq!(Settings::load(dir.path()).providers["codex"].env["TEST"], "fake");
+        assert_eq!(
+            std::fs::metadata(path).unwrap().permissions().mode() & 0o077,
+            0
+        );
+        assert_eq!(
+            Settings::load(dir.path()).providers["codex"].env["TEST"],
+            "fake"
+        );
     }
 
     use super::*;
@@ -690,7 +738,10 @@ mod tests {
                 command: Some("  /usr/local/bin/codex  ".into()),
                 config_dir: Some("   ".into()),
                 args: vec!["--yolo".into(), "  ".into()],
-                env: BTreeMap::from([("OPENAI_BASE_URL".into(), "https://api.example.com".into()), (" ".into(), "x".into())]),
+                env: BTreeMap::from([
+                    ("OPENAI_BASE_URL".into(), "https://api.example.com".into()),
+                    (" ".into(), "x".into()),
+                ]),
             },
         );
         let saved = settings.save(dir.path()).unwrap();

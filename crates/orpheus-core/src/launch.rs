@@ -405,7 +405,8 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
             let path = l.data_dir.join(name);
             let mut settings = claude_settings(l.cli, team);
             let homes = Homes::from_env();
-            if let Some(user) = status_line::of_user(l.account_dir.unwrap_or(&homes.claude), l.cwd) {
+            if let Some(user) = status_line::of_user(l.account_dir.unwrap_or(&homes.claude), l.cwd)
+            {
                 keep_status_line_options(&mut settings, &user);
             }
             std::fs::write(&path, serde_json::to_vec_pretty(&settings)?)
@@ -461,7 +462,9 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                     "accept-edits" => ("workspace-write", "on-request"),
                     _ => ("read-only", "on-request"),
                 };
-                args.extend(["--sandbox", sandbox, "--ask-for-approval", approval].map(String::from));
+                args.extend(
+                    ["--sandbox", sandbox, "--ask-for-approval", approval].map(String::from),
+                );
             }
             if let Some(s) = system {
                 args.push("-c".into());
@@ -551,20 +554,47 @@ pub(crate) fn account_environment(kind: AgentKind, dir: Option<&Path>) -> Vec<(S
     let key = match kind {
         AgentKind::Claude => "CLAUDE_CONFIG_DIR",
         AgentKind::Codex => "CODEX_HOME",
-        AgentKind::OpenCode => return vec![
-            ("XDG_CONFIG_HOME".into(), value),
-            ("XDG_DATA_HOME".into(), dir.join("data").to_string_lossy().into_owned()),
-            ("XDG_STATE_HOME".into(), dir.join("state").to_string_lossy().into_owned()),
-            ("XDG_CACHE_HOME".into(), dir.join("cache").to_string_lossy().into_owned()),
-            ("OPENCODE_DB".into(), crate::chat::opencode_db_path(Some(dir)).to_string_lossy().into_owned()),
-        ],
-        AgentKind::Antigravity => return vec![
-            ("ANTIGRAVITY_HOME".into(), value.clone()),
-            ("HOME".into(), value),
-            ("XDG_CONFIG_HOME".into(), dir.join(".config").to_string_lossy().into_owned()),
-            ("XDG_CACHE_HOME".into(), dir.join(".cache").to_string_lossy().into_owned()),
-            ("XDG_DATA_HOME".into(), dir.join(".local/share").to_string_lossy().into_owned()),
-        ],
+        AgentKind::OpenCode => {
+            return vec![
+                ("XDG_CONFIG_HOME".into(), value),
+                (
+                    "XDG_DATA_HOME".into(),
+                    dir.join("data").to_string_lossy().into_owned(),
+                ),
+                (
+                    "XDG_STATE_HOME".into(),
+                    dir.join("state").to_string_lossy().into_owned(),
+                ),
+                (
+                    "XDG_CACHE_HOME".into(),
+                    dir.join("cache").to_string_lossy().into_owned(),
+                ),
+                (
+                    "OPENCODE_DB".into(),
+                    crate::chat::opencode_db_path(Some(dir))
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
+            ];
+        }
+        AgentKind::Antigravity => {
+            return vec![
+                ("ANTIGRAVITY_HOME".into(), value.clone()),
+                ("HOME".into(), value),
+                (
+                    "XDG_CONFIG_HOME".into(),
+                    dir.join(".config").to_string_lossy().into_owned(),
+                ),
+                (
+                    "XDG_CACHE_HOME".into(),
+                    dir.join(".cache").to_string_lossy().into_owned(),
+                ),
+                (
+                    "XDG_DATA_HOME".into(),
+                    dir.join(".local/share").to_string_lossy().into_owned(),
+                ),
+            ];
+        }
         AgentKind::Shell => return Vec::new(),
     };
     vec![(key.into(), value)]
@@ -668,13 +698,22 @@ fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         // Link targets are fixed on first use. Never reuse another account's
         // hook directory, including after a profile's directory is edited.
         let key: String = Sha256::digest(profile.as_os_str().as_encoded_bytes())
-            .iter().map(|b| format!("{b:02x}")).collect();
-        for path in [".gemini/antigravity-cli", ".config/antigravity", ".cache/antigravity"] {
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        for path in [
+            ".gemini/antigravity-cli",
+            ".config/antigravity",
+            ".cache/antigravity",
+        ] {
             fs::create_dir_all(profile.join(path))?;
         }
         (base.join("profiles").join(key), profile.to_owned())
     } else {
-        (base.join("home"), crate::platform::home_dir().unwrap_or_default())
+        (
+            base.join("home"),
+            crate::platform::home_dir().unwrap_or_default(),
+        )
     };
     let gemini = home.join(".gemini");
     let config = gemini.join("config");
@@ -991,10 +1030,35 @@ mod new_provider_tests {
             cwd: dir.path(),
             data_dir: dir.path(),
         };
-        assert!(command(&Programs::default(), Launch { permission_mode: Some("plan"), ..launch }).is_err());
-        for (mode, sandbox, approval) in [("default", "read-only", "on-request"), ("accept-edits", "workspace-write", "on-request"), ("auto", "workspace-write", "never")] {
-            let (_, flags) = command(&Programs::default(), Launch { kind: AgentKind::Codex, permission_mode: Some(mode), ..launch }).unwrap();
-            assert!(flags.windows(4).any(|w| w == ["--sandbox", sandbox, "--ask-for-approval", approval]));
+        assert!(
+            command(
+                &Programs::default(),
+                Launch {
+                    permission_mode: Some("plan"),
+                    ..launch
+                }
+            )
+            .is_err()
+        );
+        for (mode, sandbox, approval) in [
+            ("default", "read-only", "on-request"),
+            ("accept-edits", "workspace-write", "on-request"),
+            ("auto", "workspace-write", "never"),
+        ] {
+            let (_, flags) = command(
+                &Programs::default(),
+                Launch {
+                    kind: AgentKind::Codex,
+                    permission_mode: Some(mode),
+                    ..launch
+                },
+            )
+            .unwrap();
+            assert!(
+                flags
+                    .windows(4)
+                    .any(|w| w == ["--sandbox", sandbox, "--ask-for-approval", approval])
+            );
         }
         let (program, args) = command(&Programs::default(), launch).unwrap();
         assert_eq!(program, "opencode");
@@ -1087,19 +1151,35 @@ mod new_provider_tests {
             let profile = dir.path().join(name);
             let config = profile.join(".gemini/config");
             fs::create_dir_all(&config).unwrap();
-            fs::write(config.join("hooks.json"), json!({"owner": name}).to_string()).unwrap();
+            fs::write(
+                config.join("hooks.json"),
+                json!({"owner": name}).to_string(),
+            )
+            .unwrap();
             let login = account_environment(launch.kind, Some(&profile));
-            let env = environment(&Launch { account_dir: Some(&profile), ..launch }).unwrap();
-            let path = |env: &[(String,String)], key: &str| PathBuf::from(&env.iter().find(|(k,_)| k == key).unwrap().1);
+            let env = environment(&Launch {
+                account_dir: Some(&profile),
+                ..launch
+            })
+            .unwrap();
+            let path = |env: &[(String, String)], key: &str| {
+                PathBuf::from(&env.iter().find(|(k, _)| k == key).unwrap().1)
+            };
             assert_eq!(path(&login, "HOME"), profile);
             assert_eq!(path(&env, "ANTIGRAVITY_HOME"), profile);
             let wrapper = path(&env, "HOME");
             assert!(!homes.contains(&wrapper));
-            let hooks: Value = serde_json::from_slice(&fs::read(wrapper.join(".gemini/config/hooks.json")).unwrap()).unwrap();
+            let hooks: Value = serde_json::from_slice(
+                &fs::read(wrapper.join(".gemini/config/hooks.json")).unwrap(),
+            )
+            .unwrap();
             assert_eq!(hooks["owner"], name);
             assert!(hooks["orpheus"]["SessionStart"].is_array());
             #[cfg(unix)]
-            assert_eq!(fs::read_link(wrapper.join(".gemini/antigravity-cli")).unwrap(), profile.join(".gemini/antigravity-cli"));
+            assert_eq!(
+                fs::read_link(wrapper.join(".gemini/antigravity-cli")).unwrap(),
+                profile.join(".gemini/antigravity-cli")
+            );
             homes.push(wrapper);
         }
     }

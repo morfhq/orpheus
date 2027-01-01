@@ -101,7 +101,10 @@ pub struct ReachSnapshot {
 
 /// Calls a method on a remote Orpheus Reach daemon over direct TCP or SSH.
 pub fn call_host(host: &ReachHost, method: &str, params: &Value) -> Result<Value> {
-    anyhow::ensure!(host.token.as_deref().is_some_and(|t| !t.trim().is_empty()), "Pairing token required");
+    anyhow::ensure!(
+        host.token.as_deref().is_some_and(|t| !t.trim().is_empty()),
+        "Pairing token required"
+    );
     anyhow::ensure!(host.port != Some(0), "Invalid Reach port");
     let payload = json!({
         "token": host.token.as_deref().unwrap_or(""),
@@ -164,7 +167,8 @@ pub fn call_host(host: &ReachHost, method: &str, params: &Value) -> Result<Value
     if trimmed.is_empty() {
         bail!("empty response from {}", host.name);
     }
-    let v: Value = serde_json::from_str(trimmed).context("invalid JSON response from Reach host")?;
+    let v: Value =
+        serde_json::from_str(trimmed).context("invalid JSON response from Reach host")?;
     if let Some(err) = v["error"].as_str() {
         bail!("{err}");
     }
@@ -208,7 +212,10 @@ pub fn snapshot_host(host: &ReachHost) -> ReachSnapshot {
 
 pub fn sha256_hex(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -217,7 +224,10 @@ mod tests {
 
     #[test]
     fn sha256_matches_standard_test_vector() {
-        assert_eq!(sha256_hex(b""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
         assert_eq!(
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -238,7 +248,9 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let host = ReachHost {
             target: listener.local_addr().unwrap().to_string(),
-            token: Some("example".into()), port: Some(7777), ..Default::default()
+            token: Some("example".into()),
+            port: Some(7777),
+            ..Default::default()
         };
         assert_eq!(ssh_forward(&host), "nc -w 8 127.0.0.1 7777");
         let srv = std::thread::spawn(move || {

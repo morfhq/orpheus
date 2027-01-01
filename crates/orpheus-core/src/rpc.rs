@@ -34,7 +34,11 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.trust_project(&arg::<String>(p, "project")?, &arg(p, "commands")?)?)
         }
         "list_branches" => reply(hub.branches(&arg::<String>(p, "project")?)),
-        "list_models" => reply(hub.models_for(arg(p, "agent")?, arg(p, "refresh")?, arg::<Option<String>>(p, "account")?.as_deref())?),
+        "list_models" => reply(hub.models_for(
+            arg(p, "agent")?,
+            arg(p, "refresh")?,
+            arg::<Option<String>>(p, "account")?.as_deref(),
+        )?),
         "list_agents" => reply(hub.agents()),
         "create_agent" => reply(hub.create_agent(arg(p, "request")?)?),
         "create_race" => reply(hub.create_race(arg(p, "request")?)?),
@@ -51,7 +55,11 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "open_terminal" => reply(hub.open_terminal(&arg::<String>(p, "project")?)?),
         "auth_login" => {
             let config_dir: Option<String> = arg(p, "config_dir")?;
-            reply(hub.auth_login_for(&arg::<String>(p, "tool")?, config_dir.as_deref(), arg::<Option<String>>(p, "account")?.as_deref())?)
+            reply(hub.auth_login_for(
+                &arg::<String>(p, "tool")?,
+                config_dir.as_deref(),
+                arg::<Option<String>>(p, "account")?.as_deref(),
+            )?)
         }
         "close_terminal" => {
             hub.close_terminal(&id()?);
@@ -123,9 +131,12 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "editor_allow_tools" => reply(hub.editor_allow_tools(&id()?, arg(p, "allow")?)?),
         "editor_tree" => reply(hub.editor_tree(&id()?)?),
         "editor_read" => reply(hub.editor_read(&id()?, &arg::<String>(p, "path")?)?),
-        "editor_write" => {
-            reply(hub.editor_write(&id()?, &arg::<String>(p, "path")?, &arg::<String>(p, "content")?, &arg::<String>(p, "revision")?)?)
-        }
+        "editor_write" => reply(hub.editor_write(
+            &id()?,
+            &arg::<String>(p, "path")?,
+            &arg::<String>(p, "content")?,
+            &arg::<String>(p, "revision")?,
+        )?),
         "editor_lint" => reply(hub.editor_lint(&id()?, &arg::<String>(p, "path")?)?),
         "editor_create" => {
             reply(hub.editor_create(&id()?, &arg::<String>(p, "path")?, arg(p, "is_dir")?)?)
@@ -136,9 +147,11 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             &arg::<String>(p, "to")?,
         )?),
         "editor_delete" => reply(hub.editor_delete(&id()?, &arg::<String>(p, "path")?)?),
-        "editor_format" => {
-            reply(hub.editor_format(&id()?, &arg::<String>(p, "path")?, &arg::<String>(p, "content")?)?)
-        }
+        "editor_format" => reply(hub.editor_format(
+            &id()?,
+            &arg::<String>(p, "path")?,
+            &arg::<String>(p, "content")?,
+        )?),
         "editor_import_sources" => reply(hub.editor_import_sources()),
         "editor_import_apply" => {
             let source_id: Option<String> = arg(p, "source_id")?;
