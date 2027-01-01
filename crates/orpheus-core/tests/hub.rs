@@ -66,22 +66,25 @@ fn fixture_with(seed: impl FnOnce(&std::path::Path)) -> Fixture {
         std::fs::write(bot.join("SOUL.md"), format!("# {name}")).unwrap();
     }
 
-    let hub = Hub::start(Config {
+    let hub = Hub::start(test_config(&root)).unwrap();
+    Fixture { dir, hub, repo }
+}
+
+fn test_config(root: &Path) -> Config {
+    Config {
         claude_home: root.join("claude"),
         data_dir: root.join("data"),
         bots_dir: root.join("bots"),
         worktrees_dir: root.join("worktrees"),
         cli_command: vec!["true".into()],
         programs: Programs {
-            claude: fake.to_string_lossy().into_owned(),
+            claude: root.join("fake-claude").to_string_lossy().into_owned(),
             codex: true_program(),
             shell: shell(),
             gh: root.join("gh").to_string_lossy().into_owned(),
             ..Programs::default()
         },
-    })
-    .unwrap();
-    Fixture { dir, hub, repo }
+    }
 }
 
 fn event(name: &str) -> HookEvent {
@@ -2287,6 +2290,15 @@ fn cleanup_rechecks_ownership_live_users_and_detached_commits() {
 
 #[test]
 fn sending_to_exited_codex_relaunches_the_original_conversation() {
+    check_codex_resume(false);
+}
+
+#[test]
+fn sending_to_exited_codex_after_hub_restart_resumes_the_recorded_session() {
+    check_codex_resume(true);
+}
+
+fn check_codex_resume(restart: bool) {
     use orpheus_core::agent::AgentKind;
     let f = fixture();
     let fake = f.dir.path().join("codex-fake");
@@ -2303,12 +2315,18 @@ fn sending_to_exited_codex_relaunches_the_original_conversation() {
     f.hub.handle_hook(&a.id, &HookEvent {session_id: Some("session-42".into()), ..event("SessionStart")});
     f.hub.kill_agent(&a.id);
     until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
-    f.hub.instruct(&a.id, "please continue").unwrap();
+    let hub = if restart {
+        f.hub.shutdown();
+        Hub::start(test_config(&canonical(f.dir.path()).unwrap())).unwrap()
+    } else {
+        f.hub.clone()
+    };
+    hub.instruct(&a.id, "please continue").unwrap();
     until(|| std::fs::read_to_string(&log).unwrap().lines().count() == 2);
     let logged = std::fs::read_to_string(&log).unwrap();
     let second = logged.lines().nth(1).unwrap();
     assert!(second.contains("resume") && second.contains("session-42 please continue"), "{second}");
-    f.hub.shutdown();
+    hub.shutdown();
 }
 
 #[test]
