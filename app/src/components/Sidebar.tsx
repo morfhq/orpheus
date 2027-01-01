@@ -307,6 +307,7 @@ export function Sidebar() {
                     <span className="ell">{h.name}</span>
                     <span className="n">{remoteAgents.length || ""}</span>
                   </button>
+                  {snap?.ok && <button className="fold" aria-label={t.remoteNew.title(h.name)} title={t.remoteNew.title(h.name)} onClick={() => useApp.setState({ remoteNew: { host: h.id } })}><Plus size={13} /></button>}
                 </div>
                 {snap?.error && <span className="err u-sm" role="status">{snap.error}</span>}
                 {remoteAgents.map((ra) => {

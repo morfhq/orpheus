@@ -1055,6 +1055,8 @@ export const api = {
   reachTestHost: (id: string) => rpc<{ id: string; ok: boolean; latency_ms: number; detail: string }>("reach_test_host", { id }),
   reachRemoteCall: <T = unknown>(hostId: string, method: string, params: unknown = null) =>
     rpc<T>("reach_remote_call", { host_id: hostId, method, params }),
+  /** Between this machine (`null`) and another, or between two others. */
+  moveTask: (from: string | null, id: string, to: string | null, project: string) => rpc<Agent>("move_task", { from, id, to, project }),
   reachSnapshots: () => rpc<ReachSnapshot[]>("reach_snapshots"),
   listWorktrees: () => rpc<WorktreeInfo[]>("list_worktrees"),
   pruneWorktree: (project: string, path: string, force?: boolean) => rpc<void>("prune_worktree", { project, path, force: !!force }),

@@ -26,7 +26,7 @@ fn indexed(cwd: &Path, index: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
 
-fn snapshot(cwd: &Path, index: &Path) -> Result<String> {
+pub(super) fn snapshot(cwd: &Path, index: &Path) -> Result<String> {
     indexed(cwd, index, &["read-tree", "HEAD"])?;
     indexed(cwd, index, &["add", "-A", "--", "."])?;
     let tree = indexed(cwd, index, &["write-tree"])?;

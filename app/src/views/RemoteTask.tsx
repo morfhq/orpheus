@@ -1,5 +1,6 @@
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AgentQuestion } from "../components/QuestionActions";
 import { Terminal } from "../components/Terminal";
 import { ZedEditor } from "../components/ZedEditor";
 import { useT } from "../i18n/useT";
@@ -35,6 +36,11 @@ export function RemoteTask({ host, id }: { host: string; id: string }) {
       useApp.getState().fail(error, t.chat.notSent);
     } finally { setSending(false); }
   };
+  // Nothing tells this machine what changes there, so it asks while it is looked at.
+  useEffect(() => {
+    const timer = setInterval(() => !document.hidden && void useApp.getState().loadReachSnapshots(true), 4000);
+    return () => clearInterval(timer);
+  }, [host]);
   if (!agent) return <main className="shell">
     <div className="empty">
       <span>{snapshot?.error || t.common.remoteMissing}</span>
@@ -48,8 +54,10 @@ export function RemoteTask({ host, id }: { host: string; id: string }) {
         <h1 className="ell">{agent.title || t.common.untitled}</h1>
         <span className="meta ell">{snapshot?.host_name} · {agent.cwd}</span>
         <span className="u-push" />
+        {agent.state === "working" && <button className="btn sm" onClick={() => void client.pause().catch((e) => useApp.getState().fail(e))}>{t.browser.stop}</button>}
+        {hasChat(agent.kind) && <button className="btn sm" onClick={() => useApp.setState({ moving: { id, title: agent.title, from: host } })}>{t.move.action}</button>}
         {hasChat(agent.kind) && <button className="btn sm" aria-pressed={tab === "chat"} onClick={() => setTab("chat")}>{t.agent.chat}</button>}
-        <button className="btn sm" aria-pressed={tab === "terminal"} onClick={() => setTab("terminal")}>Terminal</button>
+        {!agent.native && <button className="btn sm" aria-pressed={tab === "terminal"} onClick={() => setTab("terminal")}>Terminal</button>}
         <button className="btn sm" aria-pressed={tab === "editor"} onClick={() => setTab("editor")}>{t.agent.editor}</button>
       </header>
       <div style={{ position: "relative", display: "flex", flex: 1, minHeight: 0 }}>
@@ -63,10 +71,14 @@ export function RemoteTask({ host, id }: { host: string; id: string }) {
             read={after => client.chat(after, child.sub.agent)} who={agent.kind} cwd={agent.cwd}
             sub={child.sub} description={child.description} covered={false} onBack={() => setChild(undefined)} />
           : <>
-            <Scroll follow={[chat.items]}>
+            <Scroll follow={[chat.items, agent.question?.id]}>
               {chat.error && <span className="err">{chat.error}</span>}
               <Items items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={agent.state !== "exited"}
                 onDiff={() => {}} noDiff onOpen={(sub, description) => setChild({ sub, description })} />
+              {agent.question && <AgentQuestion key={agent.question.id} agent={agent} keys reply={async (answer) => {
+                await client.answer(answer);
+                await useApp.getState().loadReachSnapshots(true);
+              }} />}
             </Scroll>
             <div className="chat-foot">
               <div className="row">

@@ -23,7 +23,8 @@ use crate::rpc;
 
 /// A client that stops reading is dropped after this long.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-const MAX_REQUEST: u64 = 8 * 1024 * 1024;
+/// Room for a task moved here with its changes.
+const MAX_REQUEST: u64 = 80 * 1024 * 1024;
 
 pub fn socket_path(data_dir: &Path) -> PathBuf {
     data_dir.join("orpheus.sock")

@@ -38,6 +38,7 @@ mod continuity;
 mod editor;
 mod editor_import;
 mod extensions;
+mod moving;
 mod native;
 mod outbox;
 mod preview;

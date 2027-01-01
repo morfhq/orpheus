@@ -45,7 +45,8 @@ interface AppState extends Data {
   editorTarget: { agentId: string; path: string; line?: number; col?: number; stamp: number } | null;
   openInBuiltInEditor: (agentId: string, path: string, line?: number, col?: number) => void;
   clearEditorTarget: () => void;
-  loadReachSnapshots: () => Promise<void>;
+  /** `quiet`: asked again and again, so a failure isn't announced each time. */
+  loadReachSnapshots: (quiet?: boolean) => Promise<void>;
   settings: Settings;
   /** What each CLI listed; absent while it is being asked. */
   catalogs: Partial<Record<string, Catalog>>;
@@ -75,6 +76,10 @@ interface AppState extends Data {
   menu: { x: number; y: number; items: MenuItem[] } | null;
   /** A question to confirm before something that can't be undone. */
   ask: { title: string; hint?: string; action: string; run: () => void } | null;
+  /** A task about to change machines; `from` is absent when it is here. */
+  moving: { id: string; title: string; from: string | null } | null;
+  /** The machine New task on another machine opens with. */
+  remoteNew: { host: string; prompt?: string; project?: string } | null;
   /** The project being renamed. */
   renaming: string | null;
   filter: string | null;
@@ -156,8 +161,8 @@ export const useApp = create<AppState>((set, get) => ({
       editorTarget: { agentId, path, line, col, stamp: Date.now() },
     }),
   clearEditorTarget: () => set({ editorTarget: null }),
-  loadReachSnapshots: async () => {
-    try { set({ reachSnapshots: await api.reachSnapshots() }); } catch (e) { get().fail(e); }
+  loadReachSnapshots: async (quiet) => {
+    try { set({ reachSnapshots: await api.reachSnapshots() }); } catch (e) { if (!quiet) get().fail(e); }
   },
   loaded: false,
   projects: [],
@@ -203,6 +208,8 @@ export const useApp = create<AppState>((set, get) => ({
   newTaskPull: null,
   menu: null,
   ask: null,
+  moving: null,
+  remoteNew: null,
   renaming: null,
   filter: null,
   toasts: [],

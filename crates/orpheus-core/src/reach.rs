@@ -12,6 +12,9 @@ use serde_json::{Value, json};
 use crate::agent::Agent;
 use crate::settings::{ReachConfig, ReachHost};
 
+/// Starting a task there can take a worktree and a fetch.
+const REPLY_WAIT: Duration = Duration::from_secs(90);
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReachStatus {
     pub enabled: bool,
@@ -166,8 +169,8 @@ pub fn call_host(host: &ReachHost, method: &str, params: &Value) -> Result<Value
             .with_context(|| format!("invalid host:port target: {}", host.target))?;
         let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
             .with_context(|| format!("connecting to {}", host.target))?;
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(8)));
-        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+        let _ = stream.set_read_timeout(Some(REPLY_WAIT));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(20)));
         stream.write_all(line.as_bytes())?;
         stream.flush()?;
         let mut reader = BufReader::new(stream);

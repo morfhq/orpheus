@@ -35,6 +35,9 @@ export function agentMenu(agent: Agent): MenuItem[] {
               .catch((e) => fail(e)),
         }]
       : []),
+    ...(useApp.getState().settings.reach?.hosts.length && agent.branch && !agent.parent && !agent.coordinator && !agent.race && agent.kind !== "shell"
+      ? [{ label: t.move.menu, run: () => useApp.setState({ moving: { id: agent.id, title: agent.title, from: null } }) }]
+      : []),
     ...(canResume(agent) ? [{ label: t.common.resume, run: () => void resume(agent.id) }] : []),
     { separator: true },
     ...(exited ? [] : [{ label: t.agent.end, run: () => ask(t.agent.endTitle, t.agent.end, () => api.kill(agent.id).catch((e) => fail(e)), t.agent.endHint) }]),

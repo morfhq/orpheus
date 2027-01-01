@@ -1,5 +1,5 @@
 import type { TerminalClient } from "../components/Terminal";
-import { api, type Chat, type ChatCursor, editorClient } from "./ipc";
+import { type Answer, api, type Chat, type ChatCursor, editorClient } from "./ipc";
 
 export function remoteTask(host: string, id: string, onError: (error: unknown) => void) {
   const call = <T>(method: string, params: Record<string, unknown> = {}) =>
@@ -49,6 +49,8 @@ export function remoteTask(host: string, id: string, onError: (error: unknown) =
     terminal,
     chat: (after: ChatCursor | null, subagent: string | null = null) =>
       call<Chat>("chat", { after, subagent }),
+    answer: (answer: Answer) => call<void>("answer", { answer }),
+    pause: () => call<void>("pause"),
     send: (message: string) => call<void>("instruct", { message }),
   };
 }

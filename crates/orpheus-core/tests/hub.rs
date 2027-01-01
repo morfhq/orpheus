@@ -3592,3 +3592,73 @@ esac
     );
     f.hub.shutdown();
 }
+
+#[test]
+fn a_task_moves_to_another_machine_with_its_commits_changes_and_conversation() {
+    let (here, there) = (fixture(), fixture());
+    // The other machine has an older copy of the repository.
+    let copy = there.repo.parent().unwrap().join("copy");
+    worktree::git(&here.repo, &["clone", "-q", ".", &copy.to_string_lossy()]).unwrap();
+    let project = there.hub.add_project(&copy.to_string_lossy()).unwrap();
+    let a = stream(
+        &here,
+        "claude",
+        "#!/bin/sh\nread -r m\necho '{\"type\":\"assistant\",\"session_id\":\"s\",\"message\":{\"id\":\"m\",\"content\":[{\"type\":\"text\",\"text\":\"half done\"}]}}'\necho '{\"type\":\"result\"}'\nread -r end\n",
+        "Rename the field",
+    );
+    until(|| here.hub.agent(&a.id).unwrap().state == AgentState::Done);
+    let git = |args: &[&str]| worktree::git(&here.repo, args).unwrap();
+    std::fs::write(here.repo.join("b.txt"), "new\n").unwrap();
+    git(&["add", "b.txt"]);
+    git(&["commit", "-q", "-m", "Add b"]);
+    std::fs::remove_file(here.repo.join("a.txt")).unwrap();
+    std::fs::write(here.repo.join("c.txt"), "draft\n").unwrap();
+
+    let commits = here.hub.move_commits(&a.id).unwrap();
+    assert!(there.hub.known_commit("/elsewhere", &commits).is_err());
+    let known = there.hub.known_commit(&project, &commits).unwrap().unwrap();
+    assert_eq!(known, commits[1]);
+    let package = here.hub.export_task(&a.id, &known).unwrap();
+    let moved = there.hub.import_task(&project, package).unwrap();
+    let dir = Path::new(&moved.cwd);
+    assert_eq!(moved.state, AgentState::Exited);
+    assert_eq!(worktree::head(dir).unwrap(), commits[0]);
+    assert!(!dir.join("a.txt").exists() && dir.join("c.txt").is_file());
+    assert!(
+        worktree::git(dir, &["diff", "--cached", "--name-only"])
+            .unwrap()
+            .is_empty()
+    );
+    let mut paths: Vec<_> = there
+        .hub
+        .diff_stats(&moved.id)
+        .unwrap()
+        .into_iter()
+        .map(|f| f.path)
+        .collect();
+    paths.sort();
+    assert_eq!(paths, ["a.txt", "b.txt", "c.txt"]);
+    assert_eq!(
+        said(&there, &moved.id),
+        ["user: Rename the field", "agent: half done"]
+    );
+    for repo in [&here.repo, &copy] {
+        let left = worktree::git(repo, &["for-each-ref", "refs/orpheus/moves"]).unwrap();
+        assert!(left.is_empty(), "{left}");
+    }
+    // Here nothing was touched.
+    assert!(here.repo.join("c.txt").is_file());
+    let unrelated = there
+        .hub
+        .add_project(&there.repo.to_string_lossy())
+        .unwrap();
+    std::fs::write(there.repo.join("z"), "z").unwrap();
+    worktree::git(&there.repo, &["add", "."]).unwrap();
+    let args = ["commit", "-q", "--amend", "-m", "other root"];
+    worktree::git(&there.repo, &args).unwrap();
+    worktree::git(&there.repo, &["reflog", "expire", "--expire=now", "--all"]).unwrap();
+    worktree::git(&there.repo, &["gc", "-q", "--prune=now"]).unwrap();
+    assert_eq!(there.hub.known_commit(&unrelated, &commits).unwrap(), None);
+    here.hub.shutdown();
+    there.hub.shutdown();
+}

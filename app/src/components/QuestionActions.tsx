@@ -8,7 +8,10 @@ import { acted } from "../store/queueState";
 import { actionFor, bindings } from "../store/shortcuts";
 import { Markdown } from "./Markdown";
 
-export function useAnswer(agent: Agent) {
+/** How an answer reaches the agent; the local daemon unless said otherwise. */
+type Reply = (answer: Answer) => Promise<unknown>;
+
+export function useAnswer(agent: Agent, reply: Reply = (answer) => api.answer(agent.id, answer)) {
   const toast = useApp((s) => s.toast);
   const fail = useApp((s) => s.fail);
   // The question being answered: a second key or click before the first one lands would answer twice.
@@ -17,8 +20,7 @@ export function useAnswer(agent: Agent) {
     const id = agent.question?.id;
     if (!id || sending.current === id) return;
     sending.current = id;
-    api
-      .answer(agent.id, { ...answer, question_id: id })
+    reply({ ...answer, question_id: id })
       .then(() => {
         if (answer.release) return;
         toast({ text: texts().question.sent(agent.bot ?? agent.kind) });
@@ -83,10 +85,10 @@ export function CardQuestion({ agent, onOpen }: { agent: Agent; onOpen: () => vo
 }
 
 /** Question on the agent screen: whole command and keys 1 to 9. */
-export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) {
+export function AgentQuestion({ agent, keys, reply }: { agent: Agent; keys: boolean; reply?: Reply }) {
   const t = useT();
   const q = agent.question!;
-  const answer = useAnswer(agent);
+  const answer = useAnswer(agent, reply);
   /** The free text being written; null while the field is closed. */
   const [note, setNote] = useState<string | null>(null);
   const plan = q.kind === "plan";
