@@ -3060,6 +3060,7 @@ dependencies = [
  "tiny_http",
  "toml",
  "uds_windows",
+ "ureq",
  "uuid",
  "windows-sys 0.61.2",
 ]

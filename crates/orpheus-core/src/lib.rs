@@ -38,6 +38,7 @@ pub mod store;
 #[doc(hidden)]
 pub mod test_support;
 pub mod tools;
+pub mod trackers;
 pub mod usage;
 pub mod web;
 pub mod worktree;

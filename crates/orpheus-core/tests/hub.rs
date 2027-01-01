@@ -1302,6 +1302,7 @@ fn a_task_from_an_issue_names_the_branch_and_closes_it() {
             prompt: "#12 Fix the login\n\nIt fails.".into(),
             worktree: true,
             issue: Some(IssueRef {
+                key: None,
                 number: 12,
                 url: "https://x/issues/12".into(),
             }),
@@ -1311,6 +1312,23 @@ fn a_task_from_an_issue_names_the_branch_and_closes_it() {
     assert_eq!(agent.branch.as_deref(), Some("issue-12-fix-the-login"));
     let draft = f.hub.pr_draft(&agent.id, None).unwrap();
     assert!(draft.body.ends_with("Closes #12"));
+    let linear = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into_owned(),
+            prompt: "ENG-7 Fix the login".into(),
+            worktree: true,
+            issue: Some(IssueRef {
+                number: 7,
+                key: Some("ENG-7".into()),
+                url: "https://linear.app/x/issue/ENG-7".into(),
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(linear.branch.as_deref(), Some("eng-7-fix-the-login"));
+    let draft = f.hub.pr_draft(&linear.id, None).unwrap();
+    assert!(draft.body.ends_with("Fixes ENG-7"));
 }
 
 #[test]

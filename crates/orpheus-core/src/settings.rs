@@ -276,6 +276,7 @@ pub struct Settings {
     #[serde(default)]
     pub reach: ReachConfig,
     pub web: WebConfig,
+    pub trackers: BTreeMap<crate::trackers::Tracker, crate::trackers::Connection>,
     /// Per-project setting overrides, keyed by project path.
     #[serde(default)]
     pub project_overrides: BTreeMap<String, ProjectSettings>,
@@ -372,6 +373,7 @@ impl Default for Settings {
             providers: BTreeMap::new(),
             reach: ReachConfig::default(),
             web: WebConfig::default(),
+            trackers: BTreeMap::new(),
             project_overrides: BTreeMap::new(),
         }
     }

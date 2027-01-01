@@ -119,11 +119,11 @@ pub fn pr_draft(
     branch: &str,
     base: &str,
     summary: &str,
-    closes: Option<u64>,
+    closes: Option<String>,
 ) -> Result<PrDraft> {
     let range = format!("refs/heads/{base}..refs/heads/{branch}");
     let commits = git(repo, &["log", "--reverse", "--format=- %s", &range])?;
-    let closes = closes.map(|n| format!("Closes #{n}")).unwrap_or_default();
+    let closes = closes.unwrap_or_default();
     let body = [summary.trim(), commits.trim(), closes.as_str()]
         .into_iter()
         .filter(|s| !s.is_empty())

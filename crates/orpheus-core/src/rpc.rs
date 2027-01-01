@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::hub::Hub;
 use crate::settings::Settings;
+use crate::trackers::Tracker;
 
 fn arg<T: DeserializeOwned>(params: &Value, name: &str) -> Result<T> {
     serde_json::from_value(params.get(name).cloned().unwrap_or(Value::Null))
@@ -106,8 +107,19 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "delete_automation" => reply(hub.delete_automation(&id()?)?),
         "run_automation" => reply(hub.run_automation(&id()?)?),
         "list_issues" => {
-            reply(hub.issues(&arg::<String>(p, "project")?, &arg::<String>(p, "search")?)?)
+            let search = arg::<String>(p, "search")?;
+            reply(match arg::<Option<Tracker>>(p, "tracker")? {
+                Some(tracker) => hub.tracker_issues(tracker, &search)?,
+                None => hub.issues(&arg::<String>(p, "project")?, &search)?,
+            })
         }
+        "connect_tracker" => reply(hub.connect_tracker(
+            arg(p, "tracker")?,
+            &arg::<String>(p, "site")?,
+            &arg::<String>(p, "email")?,
+            &arg::<String>(p, "token")?,
+        )?),
+        "disconnect_tracker" => reply(hub.disconnect_tracker(arg(p, "tracker")?)?),
         "set_auto_fix" => reply(hub.set_auto_fix(&id()?, arg(p, "on")?)?),
         "pulls" => reply(hub.pulls(
             &arg::<String>(p, "dir")?,

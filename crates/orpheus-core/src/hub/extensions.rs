@@ -12,7 +12,10 @@ use crate::settings::write_private;
 
 impl Hub {
     pub fn list_secrets(&self) -> Result<Vec<SecretMeta>> {
-        secrets::list_secrets(&self.config.data_dir)
+        // The tokens of the issue trackers are managed where those are connected.
+        let mut list = secrets::list_secrets(&self.config.data_dir)?;
+        list.retain(|s| !s.scopes.iter().any(|scope| scope.starts_with("tracker:")));
+        Ok(list)
     }
 
     pub fn set_secret(

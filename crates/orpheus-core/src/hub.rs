@@ -47,6 +47,7 @@ mod repos;
 mod sessions;
 mod source;
 mod terminals;
+mod trackers;
 mod turns;
 mod web;
 mod workers;
@@ -1173,6 +1174,7 @@ impl Hub {
         self.edit_settings(|current| {
             prefs.reach.hosts = std::mem::take(&mut current.reach.hosts);
             prefs.reach.token_hash = current.reach.token_hash.take();
+            prefs.trackers = std::mem::take(&mut current.trackers);
             *current = prefs;
         })
     }
@@ -1359,7 +1361,7 @@ impl Hub {
             };
             let wanted = match (&req.branch, &req.issue) {
                 (Some(b), _) if !b.is_empty() => b.clone(),
-                (_, Some(issue)) => issue_branch(issue.number, &title),
+                (_, Some(issue)) => issue_branch(issue, &title),
                 _ if pull.is_some() => String::new(),
                 _ if account.is_some() || settings.providers.contains_key(kind.key()) => {
                     naming::keywords(&title)
@@ -2937,7 +2939,11 @@ impl Hub {
             .base_branch
             .context("the base branch of this agent is unknown")?;
         // An issue belongs to the project's own repository.
-        let closes = a.issue.filter(|_| repo.is_none()).map(|i| i.number);
+        let closes = a.issue.and_then(|i| match i.key {
+            // The trackers link a pull request that names the issue.
+            Some(key) => Some(format!("Fixes {key}")),
+            None => repo.is_none().then(|| format!("Closes #{}", i.number)),
+        });
         merge::pr_draft(&place.project, &branch, &base, &a.last_message, closes)
     }
 
@@ -3345,14 +3351,21 @@ fn paste_checked(pty: &Pty, text: String, bracketed: bool) -> Result<()> {
     pty.write(b"\r")
 }
 
-/// A request field left blank means "no choice".
-/// `issue-<n>-<title>`, without repeating the number the title starts with.
-fn issue_branch(number: u64, title: &str) -> String {
-    let prefix = format!("#{number} ");
-    let title = title.strip_prefix(&prefix).unwrap_or(title);
-    format!("issue-{number}-{}", worktree::slug(title))
+/// `issue-<n>-<title>` or `<key>-<title>`, without repeating what the title
+/// starts with.
+fn issue_branch(issue: &IssueRef, title: &str) -> String {
+    let (shown, name) = match &issue.key {
+        Some(key) => (key.clone(), worktree::slug(key)),
+        None => (
+            format!("#{}", issue.number),
+            format!("issue-{}", issue.number),
+        ),
+    };
+    let title = title.strip_prefix(&format!("{shown} ")).unwrap_or(title);
+    format!("{name}-{}", worktree::slug(title))
 }
 
+/// A request field left blank means "no choice".
 fn chosen(value: Option<String>) -> Option<String> {
     value
         .map(|v| v.trim().to_string())

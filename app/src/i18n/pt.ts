@@ -549,6 +549,16 @@ export const pt: Copy = {
     howTo: "No Orpheus do computador, abra Configurações → Celular e convidados e escaneie um novo código.",
     waitingOwner: "Esperando o dono.",
   },
+  trackers: {
+    title: "Gerenciadores de issues",
+    connect: "Conectar",
+    disconnect: "Desconectar",
+    site: "Endereço do Jira",
+    email: "E-mail (só no Jira Cloud)",
+    token: "Token de API",
+    create: "Criar um token",
+    kept: "Fica no cofre de credenciais do sistema. Os agentes nunca o recebem.",
+  },
   pulls: {
     title: "Pull requests",
     search: "Buscar pull requests",

@@ -112,6 +112,9 @@ pub struct Check {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IssueRef {
     pub number: u64,
+    /// Such as `ENG-12`, when it isn't from GitHub.
+    #[serde(default)]
+    pub key: Option<String>,
     pub url: String,
 }
 

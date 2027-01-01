@@ -93,6 +93,9 @@ pub struct PrStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Issue {
     pub number: u64,
+    /// Such as `ENG-12`, when it isn't from GitHub.
+    #[serde(default)]
+    pub key: Option<String>,
     pub title: String,
     pub body: String,
     pub url: String,
@@ -124,6 +127,7 @@ fn parse_issues(json: &str) -> Result<Vec<Issue>> {
         .filter_map(|i| {
             Some(Issue {
                 number: i["number"].as_u64()?,
+                key: None,
                 title: text(&i["title"]),
                 body: text(&i["body"]),
                 url: text(&i["url"]),

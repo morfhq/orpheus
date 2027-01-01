@@ -548,6 +548,16 @@ export const en = {
     howTo: "In Orpheus on your computer, open Settings → Phone & guests and scan a new code.",
     waitingOwner: "Waiting for its owner.",
   },
+  trackers: {
+    title: "Issue trackers",
+    connect: "Connect",
+    disconnect: "Disconnect",
+    site: "Jira address",
+    email: "Email (Jira Cloud only)",
+    token: "API token",
+    create: "Create a token",
+    kept: "Kept in your system's credential store. Agents never get it.",
+  },
   pulls: {
     title: "Pull requests",
     search: "Search pull requests",

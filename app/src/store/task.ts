@@ -174,11 +174,16 @@ export function insertText(text: string, at: number, insert: string): { text: st
   return { text: head + (after && !after.startsWith("\n") ? "\n" : "") + after, cursor: head.length };
 }
 
+/** How an issue is called: `#12`, or `ENG-12`. */
+export const issueName = (issue: IssueRef) => issue.key || `#${issue.number}`;
+
 /** The branch a new task gets unless another name is typed; empty when the core names it from the task. */
 export function proposedBranch(prompt: string, issue: IssueRef | undefined, shell: boolean): string {
   const title = prompt.trim().split("\n")[0];
   if (shell) return "terminal";
-  return issue ? `issue-${issue.number}-${slugify(title.replace(`#${issue.number} `, ""))}` : "";
+  if (!issue) return "";
+  const shown = issueName(issue);
+  return `${issue.key ? slugify(issue.key) : `issue-${issue.number}`}-${slugify(title.replace(`${shown} `, ""))}`;
 }
 
 export interface BaseRow {

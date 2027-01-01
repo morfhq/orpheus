@@ -164,7 +164,10 @@ fn normalize(mut scopes: Vec<String>) -> Vec<String> {
         return Vec::new();
     }
     for scope in &mut scopes {
-        if !scope.starts_with("project:") && !scope.starts_with("mcp:") {
+        if !["project:", "mcp:", "tracker:"]
+            .iter()
+            .any(|kind| scope.starts_with(kind))
+        {
             *scope = format!("project:{scope}");
         }
     }
@@ -275,6 +278,23 @@ fn scope_matches(scopes: &[String], project: Option<&str>, server: Option<&str>)
             || project.is_some_and(|p| scope == p || scope == &format!("project:{p}"))
             || server.is_some_and(|s| scope == &format!("mcp:{s}"))
     })
+}
+
+/// The value of a secret saved for exactly one scope, which agents don't get.
+pub(crate) fn scoped(data_dir: &Path, name: &str, scope: &str) -> Result<Option<String>> {
+    let _guard = WRITE.lock().unwrap();
+    let vault = load_vault(data_dir)?;
+    let found = vault
+        .entries
+        .iter()
+        .find(|(id, s)| s.name(id) == name && s.scopes == [scope]);
+    found
+        .map(|(id, _)| {
+            credential(id)?
+                .get_password()
+                .context("Unlock the OS credential store to read the token")
+        })
+        .transpose()
 }
 
 /// Returns all secret key/value pairs visible in `project` and/or `server` scope.

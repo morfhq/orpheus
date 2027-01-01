@@ -14,15 +14,16 @@ import { Avatar } from "../components/Sprite";
 import { ModeSelector, type PermissionMode } from "../components/ModeSelector";
 import { UnifiedPicker } from "../components/UnifiedPicker";
 import { CloseButton, Dialog, Switch } from "../components/ui";
-import { type AgentKind, api, type Branches, type Issue, type IssueRef, type ProjectRepo, type ProjectSetup, type Runner } from "../lib/ipc";
+import { type AgentKind, api, type Branches, type Issue, type IssueRef, type ProjectRepo, type ProjectSetup, type Runner, type Tracker } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useFileDrop } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { clock, KINDS, nearlyOut, PROVIDERS, scratch } from "../store/board";
 import { type Family } from "../store/models";
-import { baseRows, type Choices, insertText, loadChoices, type Mode, projectPermissionMode, proposedBranch, saveChoices, settingsForProject, taskDefault, teamChoice, templatesFor, withTemplate } from "../store/task";
+import { baseRows, type Choices, insertText, issueName, loadChoices, type Mode, projectPermissionMode, proposedBranch, saveChoices, settingsForProject, taskDefault, teamChoice, templatesFor, withTemplate } from "../store/task";
 import { useProjectName } from "../lib/useProjectName";
+import { TRACKER_NAMES, TRACKERS } from "../components/TrackersSettings";
 
 type Entry = { who: string; model: string; effort: string };
 
@@ -209,10 +210,10 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     const picked = await pickFiles({ multiple: true });
     if (picked?.length) drop.insert(picked);
   };
-  const fromIssue = ({ number, title, body, url }: Issue) => {
-    write(text => appendPrompt(text, [`#${number} ${title}`, body.trim(), url].filter(Boolean).join("\n\n")));
+  const fromIssue = ({ number, key, title, body, url }: Issue) => {
+    write(text => appendPrompt(text, [`${issueName({ number, key, url })} ${title}`, body.trim(), url].filter(Boolean).join("\n\n")));
     setWorktree(true);
-    link({ project, ref: { number, url } });
+    link({ project, ref: { number, key, url } });
     field.current?.focus();
   };
 
@@ -910,9 +911,15 @@ function IssueChip({ project, onPick }: { project: string; onPick: (issue: Issue
   );
 }
 
+/** Where issues were last taken from. */
+let lastSource: Tracker | null = null;
+
 function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issue) => void }) {
   const t = useT();
   const [search, setSearch] = useState("");
+  const connected = useApp((s) => s.settings.trackers) ?? {};
+  const sources = TRACKERS.filter((k) => connected[k]);
+  const [source, setSource] = useState<Tracker | null>(() => lastSource && connected[lastSource] ? lastSource : null);
   const [issues, setIssues] = useState<Issue[]>();
   const [error, setError] = useState("");
 
@@ -921,17 +928,26 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
     setIssues(undefined);
     setError("");
     const timer = setTimeout(
-      () => api.issues(project, search).then((list) => !stale && setIssues(list)).catch((e) => !stale && setError(String(e))),
+      () => api.issues(project, search, source).then((list) => !stale && setIssues(list)).catch((e) => !stale && setError(String(e))),
       search ? 300 : 0,
     );
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [project, search]);
+  }, [project, search, source]);
+  const pick = (next: Tracker | null) => {
+    lastSource = next;
+    setSource(next);
+  };
 
   return (
     <>
+      {sources.length > 0 && (
+        <div className="switch" role="group" aria-label={t.trackers.title} style={{ margin: "8px 8px 0" }}>
+          {[null, ...sources].map((k) => <button key={k ?? "github"} type="button" aria-pressed={source === k} onClick={() => pick(k)}>{k ? TRACKER_NAMES[k] : "GitHub"}</button>)}
+        </div>
+      )}
       <div className="popsearch">
         <Search size={14} />
         <input
@@ -950,13 +966,13 @@ function IssuePanel({ project, onPick }: { project: string; onPick: (issue: Issu
         {error ? (
           <p className="popnote err" style={{ whiteSpace: "pre-wrap" }}>{error}</p>
         ) : !issues ? (
-          <p className="popnote">{t.newTask.askingGitHub}</p>
+          <p className="popnote">{source ? t.common.loading : t.newTask.askingGitHub}</p>
         ) : issues.length === 0 ? (
           <p className="popnote">{t.newTask.noIssues}</p>
         ) : (
           issues.map((i) => (
-            <Item key={i.number} onClick={() => onPick(i)}>
-              <span className="meta">#{i.number}</span>
+            <Item key={i.url} onClick={() => onPick(i)}>
+              <span className="meta">{issueName(i)}</span>
               <span className="ell">{i.title}</span>
               {i.labels.length > 0 && <span className="meta ell">{i.labels.join(", ")}</span>}
             </Item>

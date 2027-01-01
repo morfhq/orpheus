@@ -11,6 +11,7 @@ import { ProvidersSettings } from "../components/ProvidersSettings";
 import { ToolsAndSecretsSettings } from "../components/ToolsAndSecretsSettings";
 import { modesFor } from "../components/ModeSelector";
 import { Card, Group, Item, Option, Toggle } from "../components/settingsParts";
+import { TrackersSettings } from "../components/TrackersSettings";
 import { WebSettings } from "../components/WebSettings";
 import { UnifiedPicker } from "../components/UnifiedPicker";
 import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ProjectRepo, type ProjectSettings, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
@@ -741,7 +742,7 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
     case "templates":
       return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":
-      return <ProvidersSettings settings={settings} save={save} hit="accounts" />;
+      return <><ProvidersSettings settings={settings} save={save} hit="accounts" /><TrackersSettings settings={settings} /></>;
     case "tools":
       return <ToolsAndSecretsSettings scope={scope} hit={hit} />;
     case "web":

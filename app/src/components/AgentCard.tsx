@@ -15,6 +15,7 @@ import { agentMenu } from "./menus";
 import { LimitNote } from "./LimitNote";
 import { CardQuestion } from "./QuestionActions";
 import { useProjectName } from "../lib/useProjectName";
+import { issueName } from "../store/task";
 
 interface Props {
   agent: Agent;
@@ -162,7 +163,7 @@ function Card({ agent, now, workers = [], compact }: Props) {
           </span>
         ))}
         {models.length > 2 && <span className="u-nowrap">+{models.length - 2}</span>}
-        {agent.issue && <span className="u-nowrap">#{agent.issue.number}</span>}
+        {agent.issue && <span className="u-nowrap">{issueName(agent.issue)}</span>}
         <span className="u-push"/>
         {agent.automation && <Clock size={12} role="img" aria-label={t.card.startedBy(agent.automation)} />}
         {agent.saving && <Leaf size={12} role="img" aria-label={t.card.saving} />}

@@ -10,6 +10,7 @@ import { AgentIcon } from "./AgentIcon";
 import { AgentRow } from "./AgentRow";
 import { modeLabel } from "./ModeSelector";
 import { Thread } from "./ui";
+import { issueName } from "../store/task";
 
 /** The task at a glance, its workers and conversation, and what shapes the agent. */
 export function InfoView({ agent }: { agent: Agent }) {
@@ -64,7 +65,7 @@ export function InfoView({ agent }: { agent: Agent }) {
         {agent.issue && (
           <>
             <span className="muted">Issue</span>
-            <button className="btn sm ghost" style={{ justifySelf: "start" }} onClick={() => api.openUrl(agent.issue!.url).catch((e) => fail(e))}>#{agent.issue.number}</button>
+            <button className="btn sm ghost" style={{ justifySelf: "start" }} onClick={() => api.openUrl(agent.issue!.url).catch((e) => fail(e))}>{issueName(agent.issue)}</button>
           </>
         )}
         {!shell && (

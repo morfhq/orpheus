@@ -77,8 +77,18 @@ export interface Catalog {
   problem: string | null;
 }
 
+export type Tracker = "linear" | "jira";
+
+export interface TrackerConnection {
+  site: string;
+  email: string;
+  name: string;
+}
+
 export interface IssueRef {
   number: number;
+  /** Such as `ENG-12`, when it isn't from GitHub. */
+  key?: string | null;
   url: string;
 }
 
@@ -522,6 +532,7 @@ export interface Settings {
   providers?: Record<string, ProviderConfig>;
   reach?: ReachConfig;
   web?: WebConfig;
+  trackers?: Partial<Record<Tracker, TrackerConnection>>;
   project_overrides?: Record<string, ProjectSettings>;
 }
 
@@ -965,7 +976,9 @@ export const api = {
   saveAutomation: (automation: Automation) => rpc<Automation>("save_automation", { automation }),
   deleteAutomation: (id: string) => rpc<void>("delete_automation", { id }),
   runAutomation: (id: string) => rpc<AutomationRun>("run_automation", { id }),
-  issues: (project: string, search: string) => rpc<Issue[]>("list_issues", { project, search }),
+  issues: (project: string, search: string, tracker: Tracker | null = null) => rpc<Issue[]>("list_issues", { project, search, tracker }),
+  connectTracker: (tracker: Tracker, site: string, email: string, token: string) => rpc<TrackerConnection>("connect_tracker", { tracker, site, email, token }),
+  disconnectTracker: (tracker: Tracker) => rpc<void>("disconnect_tracker", { tracker }),
   setAutoFix: (id: string, on: boolean) => rpc<void>("set_auto_fix", { id, on }),
   searchThreads:(query:string)=>rpc<{id:string;message:string;snippet:string}[]>("search_threads",{query}),
   pullRequests: (id:string) => rpc<{number:number;title:string;url:string}[]>("pull_requests",{id}),
