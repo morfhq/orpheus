@@ -59,10 +59,10 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 
 ### 4c: More agents and more room
 
-- [ ] 9. More CLI agents through a generic agent definition (L). `~/.orpheus/agents/<id>.toml` gives the command, arguments, how to resume, choose a model and pass the prompt, and which hooks it has. Claude and Codex become built-in definitions, OpenCode and Gemini come next. Agents without hooks get their state from terminal activity. Saved tasks have to be migrated.
-- [ ] 10. Split panes: terminal, diff, info and another agent side by side (L).
-- [ ] 11. Worktree cleanup (S/M). List the worktrees of archived and merged tasks with size and git state, preview, then remove. Branches with unmerged commits are never deleted.
-- [ ] 12. Several accounts per provider (M, needs 8). Choose one per task and optionally move to the next when a limit is reached.
+- [x] 9. More CLI agents through a generic agent definition (L). `~/.orpheus/agents/<id>.toml` gives the command, arguments, how to resume, choose a model and pass the prompt, and which hooks it has. Claude and Codex become built-in definitions, OpenCode and Gemini come next. Agents without hooks get their state from terminal activity. Saved tasks have to be migrated.
+- [x] 10. Split panes: terminal, diff, info and another agent side by side (L).
+- [x] 11. Worktree cleanup (S/M). List the worktrees of archived and merged tasks with size and git state, preview, then remove. Branches with unmerged commits are never deleted.
+- [x] 12. Several accounts per provider (M, needs 8). Choose one per task and optionally move to the next when a limit is reached.
 
 ## Phase 5: Orpheus Reach — Accounts and remote
 
@@ -80,7 +80,7 @@ Sign-in and sync need a server, with hosting costs and responsibility for user d
 
 - [x] 1. Claude Code sessions opened outside Orpheus: listed, read and continued here (M).
 - [ ] 2. A "Your turn" queue to answer what is waiting, one after another.
-- [ ] 3. Leaner navigation and board.
-- [ ] 4. Chat for OpenCode and Antigravity, with plan approval.
+- [x] 3. Leaner navigation and board.
+- [x] 4. Chat for OpenCode and Antigravity, with plan approval.
 - [ ] 5. Faster new tasks, and coordination with the user's own bots.
 - [ ] 6. A project `check` command after each turn, and context compaction.

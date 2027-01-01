@@ -70,8 +70,16 @@ pub fn from_request(id: String, tool: &str, input: &Value) -> Option<Question> {
             complete: true,
         });
     }
-    if tool == "ExitPlanMode" {
-        let plan = input["plan"].as_str().filter(|p| !p.trim().is_empty())?;
+    if matches!(
+        tool,
+        "ExitPlanMode" | "submit_plan" | "request_plan_approval" | "plan_approval"
+    ) {
+        let plan = input["plan"]
+            .as_str()
+            .or_else(|| input["markdown"].as_str())
+            .or_else(|| input["summary"].as_str())
+            .or_else(|| input["content"].as_str())
+            .filter(|p| !p.trim().is_empty())?;
         let (detail, complete) = capped(plan);
         return Some(Question {
             id,
@@ -230,6 +238,16 @@ mod tests {
     #[test]
     fn a_plan_without_text_stays_in_the_terminal() {
         assert!(from_request("q".into(), "ExitPlanMode", &json!({})).is_none());
+    }
+
+    #[test]
+    fn antigravity_and_opencode_plan_tools_build_plan_questions() {
+        for tool in ["submit_plan", "request_plan_approval", "plan_approval"] {
+            let q = from_request("p1".into(), tool, &json!({ "markdown": "# Step 1\nDo work" }))
+                .unwrap();
+            assert_eq!(q.kind, QuestionKind::Plan);
+            assert_eq!(q.detail, "# Step 1\nDo work");
+        }
     }
 
     #[test]

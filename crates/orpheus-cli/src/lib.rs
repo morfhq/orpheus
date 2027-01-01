@@ -453,6 +453,33 @@ fn hook(source: &str, payload: Option<String>) -> Result<()> {
         }
         return Ok(());
     }
+    if source == "opencode"
+        && matches!(
+            event["hook_event_name"].as_str(),
+            Some("PlanApproval" | "PlanRequest")
+        )
+    {
+        let plan_text = event["tool_input"]["plan"]
+            .as_str()
+            .or_else(|| event["tool_input"]["markdown"].as_str())
+            .or_else(|| event["tool_input"]["content"].as_str())
+            .unwrap_or_default();
+        if !plan_text.trim().is_empty() {
+            let request = json!({
+                "hook_event_name": "PermissionRequest",
+                "session_id": event["session_id"],
+                "transcript_path": event["transcript_path"],
+                "tool_name": "ExitPlanMode",
+                "tool_input": { "plan": plan_text },
+            });
+            let wait = Duration::from_secs(PERMISSION_TIMEOUT_SECS - 10);
+            let decision = call_within("/ask", Some(request), wait)?;
+            if let Some(reply) = opencode_decision(&decision) {
+                println!("{reply}");
+            }
+        }
+        return Ok(());
+    }
     if source == "opencode" && event["hook_event_name"] == "PermissionRequest" {
         let tool = event["tool_name"].as_str().unwrap_or_default().to_string();
         let resources = event["tool_input"]["resources"]
@@ -516,6 +543,14 @@ fn antigravity_needs_approval(tool: &str) -> bool {
         || tool.contains("edit")
         || tool.contains("delete")
         || tool.contains("patch")
+        || antigravity_is_plan_tool(tool)
+}
+
+fn antigravity_is_plan_tool(tool: &str) -> bool {
+    matches!(
+        tool,
+        "submit_plan" | "request_plan_approval" | "plan_approval" | "ExitPlanMode"
+    )
 }
 
 fn antigravity_input(tool: &str, input: &Value) -> Value {
@@ -814,10 +849,12 @@ mod provider_tests {
     use super::*;
 
     #[test]
-    fn antigravity_permission_gate_covers_command_and_edit_tools() {
+    fn antigravity_permission_gate_covers_command_edit_and_plan_tools() {
         assert!(antigravity_needs_approval("run_command"));
         assert!(antigravity_needs_approval("write_file"));
         assert!(antigravity_needs_approval("edit_file"));
+        assert!(antigravity_needs_approval("submit_plan"));
+        assert!(antigravity_needs_approval("request_plan_approval"));
         assert!(!antigravity_needs_approval("read_file"));
         assert!(!antigravity_needs_approval("search_web"));
     }
