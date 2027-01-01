@@ -1016,7 +1016,7 @@ export const en = {
   panel: {
     tabs: { info: "Info", diff: "Diff", pr: "PR", preview: "Preview", split: "Split" },
     resize: "Resize sidebar",
-    resizeHint: "Drag to resize · double-click to reset",
+    resizeHint: "Drag or use arrow keys to resize · double-click to reset",
     details: "Details",
     restore: "Restore",
     expand: "Expand",

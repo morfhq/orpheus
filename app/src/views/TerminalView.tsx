@@ -1,6 +1,7 @@
 import type { Terminal as XTerm } from "@xterm/xterm";
 import { ArrowLeft, Columns2, Plus, Rows2, Square, SquareTerminal, X } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { resizeHandle } from "../components/resizeHandle";
 import { Terminal } from "../components/Terminal";
 import { useT } from "../i18n/useT";
 import { useProjectName } from "../lib/useProjectName";
@@ -174,8 +175,7 @@ export function TerminalView({ id }: { id: string }) {
         {layout !== "single" && secondary && (
           <>
             <div
-              role="separator"
-              aria-orientation={layout === "columns" ? "vertical" : "horizontal"}
+              {...resizeHandle(layout === "columns" ? "vertical" : "horizontal", ratio, 20, 80, 5, setRatio, "%")}
               aria-label="Resize split terminal"
               onPointerDown={startDrag}
               onDoubleClick={() => setRatio(50)}

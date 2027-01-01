@@ -11,6 +11,13 @@ vi.mock("../components/Terminal", () => ({
   Terminal: ({ id }: { id: string }) => <div data-term={id}>term:{id}</div>,
 }));
 
+async function resize(el: HTMLElement, key: string, value: number) {
+  const divider = el.querySelector<HTMLElement>('[role="separator"]')!;
+  expect(divider.tabIndex).toBe(0);
+  await act(() => { divider.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+  expect(divider.getAttribute("aria-valuenow")).toBe(String(value));
+}
+
 it("renders multi-tab terminals, opens new tabs, and switches split layouts", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const t1: ProjectTerminal = { id: "t1", project: "/repo", name: "Terminal 1" };
@@ -41,12 +48,17 @@ it("renders multi-tab terminals, opens new tabs, and switches split layouts", as
   expect(el.querySelector('[data-term="t2"]')).not.toBeNull();
   expect(el.querySelector('[role="separator"][aria-orientation="vertical"]')).not.toBeNull();
 
+  await resize(el, "ArrowRight", 55);
+  await resize(el, "End", 80);
+  await resize(el, "ArrowRight", 80);
   const splitRowsBtn = el.querySelector<HTMLButtonElement>('button[title="Split top/bottom"]')!;
   await act(async () => {
     splitRowsBtn.click();
   });
   expect(el.querySelector('[role="separator"][aria-orientation="horizontal"]')).not.toBeNull();
 
+  await resize(el, "ArrowUp", 75);
+  await resize(el, "Home", 20);
   const closeTabBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Close Terminal 2"]')!;
   await act(async () => {
     closeTabBtn.click();
@@ -72,6 +84,9 @@ it("never implicitly reuses a shell from another checkout", async () => {
   await act(async () => root.render(<TerminalDrawer agent={{ project: "/repo", cwd: "/tree" }} onClose={() => {}} />));
   expect(spy).toHaveBeenCalledWith("/tree");
   expect(el.querySelector("[data-term]")?.getAttribute("data-term")).toBe("work");
+  await resize(el, "ArrowUp", 260);
+  await resize(el, "Home", 140);
+  await resize(el, "ArrowDown", 140);
   await act(() => root.render(<TerminalView id="work" />));
   await act(async () => el.querySelector<HTMLButtonElement>('[title="Split left/right"]')!.click());
   expect(spy).toHaveBeenCalledTimes(2);

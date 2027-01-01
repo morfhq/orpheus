@@ -3,6 +3,7 @@ import { Plus, SquareTerminal, X } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import type { Agent } from "../lib/ipc";
 import { useApp } from "../store/app";
+import { resizeHandle, usePaneRoom } from "./resizeHandle";
 import { Terminal } from "./Terminal";
 
 /** Multi-tab shell drawer docked at the bottom of an AgentView. */
@@ -21,6 +22,11 @@ export function TerminalDrawer({
   const matching = allTerminals.filter((t) => t.project === directory);
   const [activeId, setActiveId] = useState<string>("");
   const [height, setHeight] = useState(240);
+  const drawer = useRef<HTMLElement>(null);
+  const room = usePaneRoom(drawer, "height");
+  const max = room ? Math.min(520, Math.floor(room * 0.55)) : 520;
+  const min = Math.min(140, max);
+  const visibleHeight = Math.min(height, max);
   const termRef = useRef<XTerm>(null);
   const spawnedOnce = useRef(false);
 
@@ -45,9 +51,9 @@ export function TerminalDrawer({
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const startY = e.clientY;
-    const startH = height;
+    const startH = visibleHeight;
     const move = (ev: PointerEvent) => {
-      setHeight(Math.round(Math.min(520, Math.max(140, startH + startY - ev.clientY))));
+      setHeight(Math.round(Math.min(max, Math.max(min, startH + startY - ev.clientY))));
     };
     const up = () => {
       window.removeEventListener("pointermove", move);
@@ -58,7 +64,7 @@ export function TerminalDrawer({
   };
 
   return (
-    <section
+    <section ref={drawer}
       aria-label="Shell drawer"
       style={{
         height,
@@ -71,8 +77,7 @@ export function TerminalDrawer({
       }}
     >
       <div
-        role="separator"
-        aria-orientation="horizontal"
+        {...resizeHandle("horizontal", visibleHeight, min, max, -20, setHeight)}
         aria-label="Resize shell drawer"
         onPointerDown={startResize}
         onDoubleClick={() => setHeight(240)}

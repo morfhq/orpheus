@@ -192,7 +192,7 @@ textarea.docedit{width:100%;height:100%;resize:none;background:var(--sunken);bor
 .divider{width:0;flex:none;position:relative;z-index:4;touch-action:none}
 .divider::before{content:"";position:absolute;top:0;bottom:0;left:-4px;width:8px;cursor:col-resize}
 .divider::after{content:"";position:absolute;left:-3px;top:calc(50% - 20px);width:6px;height:40px;border-radius:3px;background:var(--line2);pointer-events:none}
-.divider:hover::after,.divider:active::after{background:var(--text)}
+.divider:focus-visible::after,.divider:hover::after,.divider:active::after{background:var(--text)}
 .btn.pressed{background:var(--s3);border-color:var(--line2)}
 /* The file list above the patch: the diff has to fit in the sidebar. */
 .filelist{flex:none;max-height:40%;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:6px 6px 8px;border-bottom:1px solid var(--line)}

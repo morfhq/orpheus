@@ -57,7 +57,7 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
   return (
     <>
       {!floating && (
-        <Divider box={box} onResize={setWidth} onSave={saveWidth} onReset={() => (setWidth(DEFAULT_WIDTH), saveWidth(DEFAULT_WIDTH))} />
+        <Divider box={box} width={width} onResize={setWidth} onSave={saveWidth} onReset={() => (setWidth(DEFAULT_WIDTH), saveWidth(DEFAULT_WIDTH))} />
       )}
       <aside ref={box} aria-label={agent.title || t.common.untitled} className={`agent-panel ${floating ? "floating" : ""}`} style={{ width }}>
         <div className="row" style={{ flex: "none", gap: 10, padding: "10px 12px 0" }}>

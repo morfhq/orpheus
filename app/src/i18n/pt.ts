@@ -1009,7 +1009,7 @@ export const pt: Copy = {
   panel: {
     tabs: { info: "Info", diff: "Diff", pr: "PR", preview: "Preview", split: "Dividir" },
     resize: "Redimensionar a barra lateral",
-    resizeHint: "Arraste para redimensionar · clique duplo para restaurar",
+    resizeHint: "Arraste ou use as setas para redimensionar · clique duplo para restaurar",
     details: "Detalhes",
     restore: "Restaurar",
     expand: "Expandir",

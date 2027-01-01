@@ -56,7 +56,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
   return (
     <>
       {!floating && !expanded && (
-        <Divider box={box} onResize={resize} onSave={(width) => savePrefs({ [key]: width })} onReset={reset} />
+        <Divider box={box} width={widths[key]} onResize={resize} onSave={(width) => savePrefs({ [key]: width })} onReset={reset} />
       )}
       {/* Keeps the terminal's size behind the expanded diff, so the agent does not redraw. */}
       {!floating && expanded && <div className="agent-panel" aria-hidden style={{ width: widths[key], visibility: "hidden" }} />}
