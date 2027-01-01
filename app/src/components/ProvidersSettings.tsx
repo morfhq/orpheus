@@ -256,7 +256,7 @@ export function ProvidersSettings({
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                <span className="meta">Quick presets:</span>
+                <span className="meta">Aider presets · one reply per task</span>
                 {([
                   {
                     label: "OpenRouter",
@@ -297,7 +297,7 @@ export function ProvidersSettings({
                         command: preset.cmd,
                         args: [],
                         model_flag: preset.model_flag,
-                        prompt_flag: "",
+                        prompt_flag: "--message",
                         models: [],
                         env: preset.env,
                       });

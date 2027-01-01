@@ -25,7 +25,8 @@ type Entry = { who: string; model: string; effort: string };
 const NEW_ENTRY: Entry = { who: "claude", model: "", effort: "" };
 
 const toRunner = ({ who, model, effort }: Entry): Runner => ({
-  ...(who.startsWith("bot:") ? { bot: who.slice(4) } : { kind: who as AgentKind }),
+  ...(who.startsWith("bot:") ? { bot: who.slice(4) }
+    : who.startsWith("custom:") ? { custom_agent: who.slice(7) } : { kind: who as AgentKind }),
   model: model || undefined,
   effort: effort || undefined,
 });

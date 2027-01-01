@@ -376,6 +376,7 @@ export interface CreateAgent {
 }
 
 export interface Runner {
+  custom_agent?: string;
   kind?: AgentKind;
   bot?: string;
   model?: string;

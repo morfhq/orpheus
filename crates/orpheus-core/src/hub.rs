@@ -1198,9 +1198,17 @@ impl Hub {
             if runner.kind == Some(AgentKind::Shell) {
                 bail!("a terminal can't race");
             }
-            if let Some(name) = &runner.bot {
-                bots::load(&self.config.bots_dir, name)?;
-            }
+            let settings = self.settings();
+            let kind = if let Some(cid) = &runner.custom_agent {
+                anyhow::ensure!(runner.kind.is_none() && runner.bot.is_none(), "Choose one runner");
+                crate::custom_agents::load_one(&self.custom_agents_dir(), cid)?;
+                AgentKind::Shell
+            } else if let Some(name) = &runner.bot {
+                bots::load(&self.config.bots_dir, name)?.agent
+            } else {
+                runner.kind.unwrap_or(settings.default_agent)
+            };
+            anyhow::ensure!(settings.enabled(kind, runner.custom_agent.as_deref()), "Provider is disabled");
         }
         let project = self.add_project(&req.project)?;
         if worktree::head(Path::new(&project)).is_none() {
@@ -1216,6 +1224,7 @@ impl Hub {
             let created = self.create_agent(CreateAgent {
                 project: project.clone(),
                 kind: runner.kind,
+                custom_agent: runner.custom_agent,
                 bot: runner.bot,
                 model: runner.model,
                 effort: runner.effort,

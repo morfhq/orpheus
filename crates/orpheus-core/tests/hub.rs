@@ -2354,3 +2354,26 @@ fn custom_definitions_stay_in_the_configured_home_and_deletion_clears_defaults()
     assert!(f.hub.settings().default_custom_agent.is_none());
     assert!(f.hub.settings().custom_default_model.is_none());
 }
+
+#[test]
+fn mixed_race_passes_aider_a_single_message_argument() {
+    let f = fixture();
+    let fake = f.dir.path().join("aider");
+    let log = f.dir.path().join("aider.args");
+    script(&fake, &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", sh_path(&log)));
+    f.hub.save_custom_agent(orpheus_core::custom_agents::CustomAgentDef {
+        id: "local".into(), name: "Local".into(), command: fake.to_string_lossy().into_owned(),
+        model_flag: Some("--model".into()), prompt_flag: Some("--message".into()), ..Default::default()
+    }).unwrap();
+    let agents = f.hub.create_race(RaceRequest {
+        project: f.repo.to_string_lossy().into_owned(), prompt: "fix login with spaces".into(),
+        runners: vec![Runner { custom_agent: Some("local".into()), model: Some("example".into()), ..Default::default() },
+            Runner { bot: Some("dev".into()), ..Default::default() }], ..Default::default()
+    }).unwrap();
+    assert_eq!(agents[0].custom_agent.as_deref(), Some("local"));
+    assert_eq!(agents[0].race, agents[1].race);
+    until(|| log.exists());
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().collect::<Vec<_>>(),
+        ["--model", "example", "--message", "fix login with spaces"]);
+    f.hub.shutdown();
+}
