@@ -439,6 +439,7 @@ export const pt: Copy = {
     resultCount: (n) => `${n} ${plural(n, "resultado", "resultados")} · ↑ ↓ Enter · Esc limpa`,
     noMatch: (query) => `Nenhuma configuração corresponde a “${query}”.`,
     comingTag: "em breve",
+    savingChange: "Salvando…", savedChange: "Salvo", retryChange: "Tentar de novo",
     autosaved: "salvas conforme você muda",
     notSaved: "As configurações não foram salvas",
     contextAndSpend: "Contexto e gasto",

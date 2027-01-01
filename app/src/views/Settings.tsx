@@ -20,7 +20,10 @@ import { effortsFor } from "../store/models";
 import { type Action, ACTIONS, bindings, comboOf } from "../store/shortcuts";
 import { Switch } from "../components/ui";
 
-type Save = (change: Partial<Settings>) => Promise<unknown>;
+type Change = Partial<Settings> | ((latest: Settings) => Partial<Settings>);
+type Save = (change: Change) => Promise<unknown>;
+// The daemon replaces the full snapshot. Rebase queued edits on the last acknowledgement.
+let writes = Promise.resolve<unknown>(undefined);
 type PageId = keyof Copy["settings"]["pages"];
 
 type Page = { id: PageId; icon: LucideIcon; soon?: boolean };
@@ -153,14 +156,19 @@ export function SettingsView() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const save: Save = (change) =>
-    api
-      .saveSettings({ ...useApp.getState().settings, ...change })
-      .then((saved) => apply({ type: "settings", settings: saved }))
-      .catch((e) => {
-        fail(e, texts().settings.notSaved);
-        return false;
-      });
+  const save: Save = (change) => {
+    writes = writes.then(async () => {
+      const current = useApp.getState().settings;
+      const patch = typeof change === "function" ? change(current) : change;
+      const saved = await api.saveSettings({ ...current, ...patch });
+      apply({ type: "settings", settings: saved });
+      return true;
+    }).catch((e) => {
+      fail(e, texts().settings.notSaved);
+      return false;
+    });
+    return writes;
+  };
 
   const results = useMemo(() => matches(query, t), [query, t]);
   const searching = query.trim() !== "";
@@ -332,6 +340,53 @@ type Ctx = {
   projectName?: (path: string) => string;
 };
 
+export function OverrideField({ label, value, placeholder, onSave }: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onSave: (value: string) => Promise<unknown>;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [status, setStatus] = useState<"idle" | "saving" | "failed" | "saved">("idle");
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revision = useRef(0);
+  const flush = useRef(() => {});
+  useEffect(() => () => flush.current(), []);
+  const edit = (next: string) => {
+    const version = ++revision.current;
+    setDraft(next);
+    setStatus("saving");
+    if (pending.current) clearTimeout(pending.current);
+    flush.current = () => {
+      if (!pending.current) return;
+      clearTimeout(pending.current);
+      pending.current = null;
+      void onSave(next).then((ok) => {
+        if (version !== revision.current) return;
+        if (ok === false) setStatus("failed");
+        else {
+          setDraft(null);
+          setStatus("saved");
+        }
+      });
+    };
+    pending.current = setTimeout(flush.current, 350);
+  };
+  return <div style={{ flex: 1, minWidth: 160 }}>
+    <input className="field mono" style={{ width: "100%" }} aria-label={label}
+      value={draft ?? value} placeholder={placeholder} onChange={(e) => edit(e.target.value)}
+      onBlur={() => flush.current()} onKeyDown={(e) => { if (e.key === "Enter") flush.current(); }} />
+    <span role="status" className="meta">
+      {status === "saving" && t.settings.savingChange}
+      {status === "saved" && t.settings.savedChange}
+      {status === "failed" && <button className="btn sm" onClick={() => { edit(draft ?? ""); flush.current(); }}>
+        {t.settings.notSaved} · {t.settings.retryChange}
+      </button>}
+    </span>
+  </div>;
+}
+
 function ProjectOverridesView({
   page,
   settings,
@@ -353,16 +408,18 @@ function ProjectOverridesView({
   const effective = settingsForProject(settings, scope);
   const override = settings.project_overrides?.[scope] ?? {};
   const hasOverrides = Object.keys(override).length > 0;
-  const patchOverride = (patch: Partial<ProjectSettings>) => {
-    const next = { ...(settings.project_overrides ?? {}) };
-    next[scope] = { ...override, ...patch };
-    return save({ project_overrides: next });
-  };
-  const resetOverrides = () => {
-    const next = { ...(settings.project_overrides ?? {}) };
+  const patchOverride = (patch: Partial<ProjectSettings> | ((latest: ProjectSettings) => Partial<ProjectSettings>)) =>
+    save((current) => {
+      const next = { ...current.project_overrides };
+      const prev = next[scope] ?? {};
+      next[scope] = { ...prev, ...(typeof patch === "function" ? patch(prev) : patch) };
+      return { project_overrides: next };
+    });
+  const resetOverrides = () => save((current) => {
+    const next = { ...current.project_overrides };
     delete next[scope];
-    return save({ project_overrides: next });
-  };
+    return { project_overrides: next };
+  });
 
   const banner = (
     <Card>
@@ -458,9 +515,9 @@ function ProjectOverridesView({
               const inherited = settings.providers?.[kind]?.enabled !== false;
               const state = pov.enabled === undefined || pov.enabled === null ? "inherit" : pov.enabled ? "on" : "off";
               const updateProv = (patch: Partial<NonNullable<ProjectSettings["providers"]>[string]>) => {
-                const nextProviders = { ...(override.providers ?? {}) };
-                nextProviders[kind] = { ...pov, ...patch };
-                return patchOverride({ providers: nextProviders });
+                return patchOverride((latest) => ({
+                  providers: { ...latest.providers, [kind]: { ...latest.providers?.[kind], ...patch } },
+                }));
               };
               return (
                 <div key={kind} className="setitem" style={{ display: "grid", gap: 10 }}>
@@ -485,22 +542,12 @@ function ProjectOverridesView({
                     ))}
                   </div>
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                    <input
-                      aria-label={`${kind} project command`}
-                      className="field mono"
-                      style={{ flex: 1, minWidth: 160 }}
+                    <OverrideField label={`${kind} project command`} value={pov.command ?? ""}
                       placeholder={settings.providers?.[kind]?.command || `Inherit command (${kind})`}
-                      value={pov.command ?? ""}
-                      onChange={(e) => void updateProv({ command: e.target.value || null })}
-                    />
-                    <input
-                      aria-label={`${kind} project config dir`}
-                      className="field mono"
-                      style={{ flex: 1, minWidth: 160 }}
+                      onSave={(command) => updateProv({ command: command || null })} />
+                    <OverrideField label={`${kind} project config dir`} value={pov.config_dir ?? ""}
                       placeholder={settings.providers?.[kind]?.config_dir || "Inherit config folder"}
-                      value={pov.config_dir ?? ""}
-                      onChange={(e) => void updateProv({ config_dir: e.target.value || null })}
-                    />
+                      onSave={(dir) => updateProv({ config_dir: dir || null })} />
                   </div>
                 </div>
               );
@@ -596,7 +643,7 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
   const ctx = { settings, save, hit };
   const savingSave = (change: Partial<Settings["saving"]>) => save({ saving: { ...settings.saving, ...change } });
   if (scope && setScope && projectName && ["agents", "saving", "autofix", "worktrees"].includes(page)) {
-    return <ProjectOverridesView page={page} settings={settings} save={save} scope={scope} setScope={setScope} projectName={projectName} />;
+    return <ProjectOverridesView key={scope} page={page} settings={settings} save={save} scope={scope} setScope={setScope} projectName={projectName} />;
   }
   switch (page) {
     case "agents": {
@@ -1248,7 +1295,7 @@ function Item({ id, hit, title, desc, stack, children }: { id?: string; hit?: st
   );
 }
 
-function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex" | "opencode" | "antigravity"; settings: Partial<Pick<Settings, "claude" | "codex" | "opencode" | "antigravity">>; save: Save; hit: string | null; prefix: string; note?: string }) {
+function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex" | "opencode" | "antigravity"; settings: Partial<Pick<Settings, "claude" | "codex" | "opencode" | "antigravity">>; save: (change: Partial<Settings>) => Promise<unknown>; hit: string | null; prefix: string; note?: string }) {
   const t = useT();
   const current = settings[kind] ?? { model: null, effort: null };
   const name = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" }[kind];

@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { api, type Settings } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { SettingsView } from "./Settings";
+import { OverrideField, SettingsView } from "./Settings";
 
 it("switches between global and project scope and saves project overrides", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -69,5 +69,57 @@ it("switches between global and project scope and saves project overrides", asyn
   saveSpy.mockRestore();
   toolsSpy.mockRestore();
   catalogSpy.mockRestore();
+  vi.unstubAllGlobals();
+});
+
+it("keeps local edits through slow saves and serializes changes to different fields", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  useApp.setState({ projects: ["/a", "/b"], filter: "/a", view: { name: "settings", page: "agents" } });
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const save = vi.spyOn(api, "saveSettings").mockImplementation(async next => { await waiting; return next; });
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<SettingsView />));
+  const field = (name: string) => el.querySelector<HTMLInputElement>(`[aria-label="codex project ${name}"]`)!;
+  const type = (input: HTMLInputElement, text: string) => {
+    input.focus();
+    for (const char of text) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,input.value + char);
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+    }
+    input.blur();
+  };
+  await act(async () => type(field("command"), "codex-work"));
+  await act(async () => type(field("config dir"), "/tmp/a"));
+  expect(field("command").value).toBe("codex-work");
+  expect(save).toHaveBeenCalledTimes(1);
+  await act(async () => release());
+  expect(save.mock.calls[1][0].project_overrides?.["/a"].providers?.codex)
+    .toMatchObject({ command: "codex-work", config_dir: "/tmp/a" });
+  expect(field("config dir").value).toBe("/tmp/a");
+  await act(() => root.unmount());
+  el.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("retains a failed draft and retries the same value", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  await act(() => root.render(<OverrideField value="" placeholder="default" label="command" onSave={save} />));
+  const input = el.querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input,"custom");
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+    input.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"Enter"}));
+  });
+  expect(input.value).toBe("custom");
+  await act(async () => el.querySelector("button")!.click());
+  expect(save.mock.calls).toEqual([["custom"], ["custom"]]);
+  await act(() => root.unmount());
   vi.unstubAllGlobals();
 });

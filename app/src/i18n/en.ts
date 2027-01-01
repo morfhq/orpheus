@@ -438,6 +438,7 @@ export const en = {
     resultCount: (n: number) => `${n} ${plural(n, "result", "results")} · ↑ ↓ Enter · Esc clears`,
     noMatch: (query: string) => `No settings match “${query}”.`,
     comingTag: "coming",
+    savingChange: "Saving…", savedChange: "Saved", retryChange: "Retry",
     autosaved: "saved as you change them",
     notSaved: "The settings were not saved",
     contextAndSpend: "Context and spend",
