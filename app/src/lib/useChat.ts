@@ -26,7 +26,7 @@ export function useChat(id: string, subagent: string | null, active: boolean, on
 }
 
 /** The same for any reader of a transcript; `key` says which conversation it is. */
-export function useConversation(read: Fetch, key: string, active: boolean, onReset?: () => void): Conversation {
+export function useConversation(read: Fetch, key: string, active: boolean, onReset?: () => void, interval = EVERY): Conversation {
   const [state, setState] = useState({ items: [] as Item[], subagents: [] as ChatSubagent[], loaded: false, error: "" });
   const [attempt, setAttempt] = useState(0);
   const cursor = useRef<ChatCursor | null>(null);
@@ -42,7 +42,7 @@ export function useConversation(read: Fetch, key: string, active: boolean, onRes
     const poll = async () => {
       // A minimised window is not on screen either.
       if (document.hidden) {
-        timer = setTimeout(poll, EVERY);
+        timer = setTimeout(poll, interval);
         return;
       }
       try {
@@ -59,14 +59,14 @@ export function useConversation(read: Fetch, key: string, active: boolean, onRes
       } catch (e) {
         if (!stale) setState((s) => ({ ...s, error: String(e) }));
       }
-      if (!stale) timer = setTimeout(poll, EVERY);
+      if (!stale) timer = setTimeout(poll, interval);
     };
     void poll();
     return () => {
       stale = true;
       clearTimeout(timer);
     };
-  }, [key, active, attempt]);
+  }, [key, active, attempt, interval]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   return { ...state, retry };

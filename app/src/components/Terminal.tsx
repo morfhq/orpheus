@@ -8,8 +8,11 @@ import { takePastedImages, useDroppedPaths } from "../lib/useFileDrop";
 import { useApp } from "../store/app";
 import { insertPaths } from "../store/board";
 
-export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = true, onGone }: {
+export type TerminalClient = Pick<typeof api, "attach" | "detach" | "input" | "resize">;
+
+export function Terminal({ id, client = api, handle, drops, agentKeys, hidden, autoFocus = true, onGone }: {
   id: string;
+  client?: TerminalClient;
   /** Filled with the terminal while it is on screen. */
   handle: RefObject<XTerm | null>;
   /** Takes dropped files. */
@@ -39,7 +42,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = tru
   const over = useDroppedPaths(insert, drops);
   // Captured, because xterm stops the event on its own text area.
   const onPaste = (e: ClipboardEvent) => {
-    if (takePastedImages(e, insert)) e.stopPropagation();
+    if (client === api && takePastedImages(e, insert)) e.stopPropagation();
   };
 
   useEffect(() => {
@@ -83,10 +86,10 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = tru
     let first = true;
     let closed = false;
     term.onData((data) => {
-      if (!replaying) api.input(id, data).catch(fail);
+      if (!replaying) client.input(id, data).catch(fail);
     });
 
-    const attached = api.attach(id, (data) => {
+    const attached = client.attach(id, (data) => {
         if (closed) return;
         if (first) {
           first = false;
@@ -99,8 +102,8 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = tru
       });
     attached
       // Resize and back again so the TUI redraws the whole screen.
-      .then(() => api.resize(id, term.cols, term.rows - 1))
-      .then(() => api.resize(id, term.cols, term.rows))
+      .then(() => client.resize(id, term.cols, term.rows - 1))
+      .then(() => client.resize(id, term.cols, term.rows))
       .then(() => !covered.current && term.focus())
       .catch(() => {
         if (closed) return;
@@ -114,7 +117,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = tru
       // Dragging the divider changes pixels far more often than cells.
       if (size === `${term.cols}x${term.rows}`) return;
       size = `${term.cols}x${term.rows}`;
-      api.resize(id, term.cols, term.rows).catch(() => {});
+      client.resize(id, term.cols, term.rows).catch(() => {});
     });
     observer.observe(box.current!);
 
@@ -122,7 +125,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = tru
       closed = true;
       handle.current = null;
       observer.disconnect();
-      attached.then(api.detach).catch(() => {});
+      attached.then(client.detach).catch(() => {});
       term.dispose();
     };
     };
@@ -131,7 +134,7 @@ export function Terminal({ id, handle, drops, agentKeys, hidden, autoFocus = tru
       cancelled = true;
       dispose();
     };
-  }, [id, fail, handle, agentKeys]);
+  }, [id, fail, handle, agentKeys, client]);
 
   return (
     <div className="xterm-box" onPasteCapture={onPaste}>

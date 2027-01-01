@@ -8,6 +8,7 @@ import { Toasts } from "./components/ui";
 import { api } from "./lib/ipc";
 import { useApp } from "./store/app";
 import { actionFor, ownsEditorKeys } from "./store/shortcuts";
+import { RemoteTask } from "./views/RemoteTask";
 import { AgentView } from "./views/AgentView";
 import { ArchiveView } from "./views/Archive";
 import { AutomationsView } from "./views/Automations";
@@ -79,7 +80,7 @@ export default function App() {
       // Swallowed here so the terminal never gets them; what is on screen acts on them.
       else if (((action === "allow" || action === "deny") && (view.name === "agent" || view.name === "queue" || view.name === "orchestration")) || (action === "skip" && view.name === "queue")) {
         // Nothing else to do.
-      } else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "queue" || view.name === "agent" || view.name === "race" || view.name === "terminal" || view.name === "sessions" || view.name === "session")) {
+      } else if (e.key === "Escape" && !e.defaultPrevented && !modal && (view.name === "queue" || view.name === "agent" || view.name === "remote" || view.name === "race" || view.name === "terminal" || view.name === "sessions" || view.name === "session")) {
         // In the terminal and in fields, Esc is theirs.
         if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
         // A dialog, or the agent's sidebar while it covers the terminal, takes it.
@@ -100,6 +101,7 @@ export default function App() {
       {(view.name === "home" || (fresh && view.name === "board")) && <Welcome />}
       {view.name === "board" && !fresh && <Board />}
       {view.name === "queue" && <QueueView id={view.id} tab={view.tab} />}
+      {view.name === "remote" && <RemoteTask key={JSON.stringify([view.host, view.id])} host={view.host} id={view.id} />}
       {view.name === "agent" && <AgentView key={view.id} id={view.id} initialTab={view.tab} />}
       {view.name === "race" && <RaceView key={view.id} race={view.id} />}
       {view.name === "terminal" && <TerminalView key={view.id} id={view.id} />}

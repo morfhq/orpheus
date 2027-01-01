@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Agent, api, type EditorFile, type LintDiagnostic } from "../lib/ipc";
+import { type Agent, api, type editorClient, type EditorFile, type LintDiagnostic } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName } from "../store/board";
 import { buildTree, fileBadge, fuzzyFilter, type TreeNode } from "../editor/lint";
@@ -60,13 +60,15 @@ function taskBuffers(id: string) {
 }
 
 interface Props {
+  client?: ReturnType<typeof editorClient>;
+  taskKey?: string;
   agent: Agent;
   active: boolean;
   onSwitchToCodeServer?: () => void;
   hasCodeServer?: boolean;
 }
 
-export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }: Props) {
+export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onSwitchToCodeServer, hasCodeServer }: Props) {
   const { fail } = useApp.getState();
   const editorPrefs = useApp((s) => s.settings.editor);
   const editorTarget = useApp((s) => s.editorTarget);
@@ -90,15 +92,15 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
 
-  const store = taskBuffers(agent.id);
+  const store = taskBuffers(taskKey);
   const { tabs, activePath } = store();
   useEffect(() => {
-    buffers.set(agent.id, store);
+    buffers.set(taskKey, store);
     return () => {
       const tabs = store.getState().tabs;
-      if (!tabs.some((tab) => tab.saving || tab.content !== tab.savedContent)) buffers.delete(agent.id);
+      if (!tabs.some((tab) => tab.saving || tab.content !== tab.savedContent)) buffers.delete(taskKey);
     };
-  }, [store, agent.id]);
+  }, [store, taskKey]);
   const setTabs = useCallback((update: (tabs: TabBuffer[]) => TabBuffer[]) =>
     store.setState((state) => ({ tabs: update(state.tabs) })), [store]);
   const setActivePath = useCallback((activePath: string | null) => store.setState({ activePath }), [store]);
@@ -135,7 +137,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     async (filePath: string) => {
       setLintBusy(true);
       try {
-        const report = await api.editorLint(agent.id, filePath);
+        const report = await client.editorLint(agent.id, filePath);
         setTabs((prev) =>
           prev.map((t) =>
             t.path === filePath ? { ...t, serverDiagnostics: report.diagnostics, lintTool: report.tool } : t,
@@ -147,14 +149,14 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
         setLintBusy(false);
       }
     },
-    [agent.id],
+    [client, agent.id],
   );
 
   const loadTree = useCallback(async () => {
     setTreeLoading(true);
     setTreeError(null);
     try {
-      const res = await api.editorTree(agent.id);
+      const res = await client.editorTree(agent.id);
       setAllowed(res.tools_allowed);
       setFiles(res.files);
       setBranch(res.branch ?? agent.branch);
@@ -175,7 +177,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     } finally {
       setTreeLoading(false);
     }
-  }, [agent.id, agent.branch]);
+  }, [client, agent.id, agent.branch]);
 
   const openFile = useCallback(
     async (filePath: string, reload = false) => {
@@ -220,7 +222,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
       });
 
       try {
-        const data = await api.editorRead(agent.id, filePath);
+        const data = await client.editorRead(agent.id, filePath);
         setTabs((prev) =>
           prev.map((t) =>
             t.id === id
@@ -244,14 +246,14 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
         );
       }
     },
-    [agent.id, runLint, store, setTabs, setActivePath],
+    [client, agent.id, runLint, store, setTabs, setActivePath],
   );
 
   // Initial workspace tree load + auto-open first modified file if any.
   useEffect(() => {
     let cancelled = false;
     void loadTree().then((loaded) => {
-      if (cancelled || useApp.getState().editorTarget?.agentId === agent.id || store.getState().activePath || loaded.length === 0) return;
+      if (cancelled || useApp.getState().editorTarget?.agentId === taskKey || store.getState().activePath || loaded.length === 0) return;
       const changed = loaded.find((f) => f.status === "M" || f.status === "A" || f.status === "?");
       const readme = loaded.find((f) => /^readme\.md$/i.test(f.path));
       const initial = changed ?? readme;
@@ -260,12 +262,12 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     return () => {
       cancelled = true;
     };
-  }, [agent.id]);
+  }, [taskKey]);
 
   const formatActive = useCallback(async () => {
     if (!activeTab || activeTab.binary || activeTab.loading || activeTab.error || !activeTab.revision) return;
     try {
-      const res = await api.editorFormat(agent.id, activeTab.path, activeTab.content);
+      const res = await client.editorFormat(agent.id, activeTab.path, activeTab.content);
       if (res.formatted) {
         setTabs((prev) =>
           prev.map((t) => (t.id === activeTab.id && t.version === activeTab.version && !t.saving ? { ...t, content: res.content, version: t.version + 1 } : t)),
@@ -275,7 +277,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     } catch {
       return activeTab.content;
     }
-  }, [activeTab, agent.id]);
+  }, [activeTab, agent.id, client]);
 
   const saveActive = async () => {
     const id = activeTab?.id;
@@ -293,10 +295,10 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
         update((t) => ({ ...t, saving: true, queued: false }));
         let text = tab.content;
         if (allowed && editorPrefs.format_on_save) {
-          const res = await api.editorFormat(agent.id, tab.path, text).catch(() => null);
+          const res = await client.editorFormat(agent.id, tab.path, text).catch(() => null);
           if (res?.formatted) text = res.content;
         }
-        const { revision } = await api.editorWrite(agent.id, tab.path, text, tab.revision);
+        const { revision } = await client.editorWrite(agent.id, tab.path, text, tab.revision);
         update((t) => ({ ...t, revision, savedContent: text,
           content: t.version === tab.version ? text : t.content, version: t.version + 1 }));
         void loadTree();
@@ -323,7 +325,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
 
   // Jump to file:line requested from Diff/Chat links.
   useEffect(() => {
-    if (!editorTarget || editorTarget.agentId !== agent.id) return;
+    if (!editorTarget || editorTarget.agentId !== taskKey) return;
     if (!active) return;
     const { path, line, col } = editorTarget;
     if (activePath !== path) {
@@ -333,13 +335,13 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     if (activeTab?.loading || !activeTab) return;
     if (line && !activeTab.error && !activeTab.binary) editorRef.current?.goTo(line, col ?? 1);
     clearEditorTarget();
-  }, [editorTarget, active, activePath, activeTab, agent.id, clearEditorTarget, openFile]);
+  }, [editorTarget, active, activePath, activeTab, taskKey, clearEditorTarget, openFile]);
 
   const submitNewFile = async () => {
     const clean = newFileName.trim().replace(/^\/+/, "");
     if (!clean) return setCreatingFile(false);
     try {
-      await api.editorCreate(agent.id, clean, false);
+      await client.editorCreate(agent.id, clean, false);
       setCreatingFile(false);
       setNewFileName("");
       await loadTree();
@@ -357,7 +359,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
       if (tabs.some((tab) => tab.path === clean || (tab.path === fromPath && tab.saving))) {
         throw new Error(t.common.fileBusy);
       }
-      await api.editorRename(agent.id, fromPath, clean);
+      await client.editorRename(agent.id, fromPath, clean);
       setTabs((prev) => prev.map((t) => (t.path === fromPath ? { ...t, path: clean } : t)));
       if (activePath === fromPath) setActivePath(clean);
       await loadTree();
@@ -373,7 +375,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
       const warning = tab && tab.content !== tab.savedContent ? t.common.discardEdits : "";
       if (!await ask([t.common.deleteFile, targetPath, warning].join("\n"), { kind: "warning" })) return;
       if (store.getState().tabs.find((item) => item.path === targetPath) !== tab) return;
-      await api.editorDelete(agent.id, targetPath);
+      await client.editorDelete(agent.id, targetPath);
       await closeTab(targetPath, true);
       await loadTree();
     } catch (e) {
@@ -451,7 +453,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
             <button type="button" className="btn sm ghost" onClick={async () => {
               try {
                 if (!allowed && !await ask(t.common.toolWarning + "\n\n" + agent.cwd, { kind: "warning" })) return;
-                await api.editorAllowTools(agent.id, !allowed);
+                await client.editorAllowTools(agent.id, !allowed);
                 setAllowed(!allowed);
                 if (!allowed && activeTab) void runLint(activeTab.path);
               } catch (e) { fail(e); }

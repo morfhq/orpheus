@@ -1,6 +1,6 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Laptop, MessageSquare, Plus, Radio, RefreshCw, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { loadLayout, saveLayout } from "../store/layout";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/ipc";
@@ -45,10 +45,16 @@ export function Sidebar() {
   const projects = useApp((s) => s.projects);
   const external = useApp((s) => s.sessions);
   const deviceName = useApp((s) => s.settings.reach?.device_name);
-  const reachHosts = useApp((s) => s.settings.reach?.hosts ?? []);
+  const reachHosts = useApp((s) => s.settings.reach?.hosts) ?? [];
   const reachSnapshots = useApp((s) => s.reachSnapshots);
   const loadReachSnapshots = useApp((s) => s.loadReachSnapshots);
   const [reachBusy, setReachBusy] = useState(false);
+  const hostsKey = JSON.stringify(reachHosts.map(h => h.id));
+  useEffect(() => {
+    if (hostsKey === "[]") return;
+    setReachBusy(true);
+    void loadReachSnapshots().finally(() => setReachBusy(false));
+  }, [hostsKey, loadReachSnapshots]);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
@@ -255,11 +261,14 @@ export function Sidebar() {
                     <span className="n">{remoteAgents.length || ""}</span>
                   </button>
                 </div>
-                {remoteAgents.slice(0, 4).map((ra) => {
+                {snap?.error && <span className="err u-sm" role="status">{snap.error}</span>}
+                {remoteAgents.map((ra) => {
                   const col = columnOf(ra.state);
                   const rModels = modelsUsed(ra);
                   return (
-                    <div key={ra.id} className="thread-card" title={`${ra.title || "Untitled"} · ${h.name}`}>
+                    <button key={ra.id} type="button" className="thread-card"
+                      aria-current={view.name === "remote" && view.host === h.id && view.id === ra.id ? "page" : undefined}
+                      onClick={() => open({ name: "remote", host: h.id, id: ra.id })} title={`${ra.title || "Untitled"} · ${h.name}`}>
                       <div className="thread-top">
                         <AgentIcon kind={ra.kind} size={14} />
                         <span className="thread-name ell">{ra.title || t.common.untitled}</span>
@@ -274,7 +283,7 @@ export function Sidebar() {
                           {rModels[0] && <span className="ell">{rModels[0]}</span>}
                         </span>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

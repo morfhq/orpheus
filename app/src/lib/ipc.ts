@@ -635,6 +635,20 @@ export type HubEvent =
 /** Calls a method of the daemon. */
 const rpc = <T>(method: string, params: Record<string, unknown> = {}) => invoke<T>("rpc", { method, params });
 
+export function editorClient(call: typeof rpc) {
+  return {
+    editorAllowTools: (id: string, allow: boolean) => call<void>("editor_allow_tools", { id, allow }),
+    editorTree: (id: string) => call<EditorTree>("editor_tree", { id }),
+    editorRead: (id: string, path: string) => call<EditorContent>("editor_read", { id, path }),
+    editorWrite: (id: string, path: string, content: string, revision: string) => call<EditorWriteResult>("editor_write", { id, path, content, revision }),
+    editorLint: (id: string, path: string) => call<LintReport>("editor_lint", { id, path }),
+    editorCreate: (id: string, path: string, isDir = false) => call<void>("editor_create", { id, path, is_dir: isDir }),
+    editorRename: (id: string, from: string, to: string) => call<void>("editor_rename", { id, from, to }),
+    editorDelete: (id: string, path: string) => call<void>("editor_delete", { id, path }),
+    editorFormat: (id: string, path: string, content: string) => call<FormatResult>("editor_format", { id, path, content }),
+  };
+}
+
 export const api = {
   projects: () => rpc<string[]>("list_projects"),
   addProject: (path: string) => rpc<string>("add_project", { path }),
@@ -721,15 +735,7 @@ export const api = {
   resize: (id: string, cols: number, rows: number) => rpc<void>("pty_resize", { id, cols, rows }),
   diffStats: (id: string) => rpc<FileStat[]>("diff_stats", { id }),
   diffPatch: (id: string) => rpc<string>("diff_patch", { id }),
-  editorAllowTools: (id: string, allow: boolean) => rpc<void>("editor_allow_tools", { id, allow }),
-  editorTree: (id: string) => rpc<EditorTree>("editor_tree", { id }),
-  editorRead: (id: string, path: string) => rpc<EditorContent>("editor_read", { id, path }),
-  editorWrite: (id: string, path: string, content: string, revision: string) => rpc<EditorWriteResult>("editor_write", { id, path, content, revision }),
-  editorLint: (id: string, path: string) => rpc<LintReport>("editor_lint", { id, path }),
-  editorCreate: (id: string, path: string, isDir = false) => rpc<void>("editor_create", { id, path, is_dir: isDir }),
-  editorRename: (id: string, from: string, to: string) => rpc<void>("editor_rename", { id, from, to }),
-  editorDelete: (id: string, path: string) => rpc<void>("editor_delete", { id, path }),
-  editorFormat: (id: string, path: string, content: string) => rpc<FormatResult>("editor_format", { id, path, content }),
+  ...editorClient(rpc),
   editorImportSources: () => rpc<ImportableEditor[]>("editor_import_sources"),
   editorImportApply: (args: { source_id?: string | null; path?: string | null; set_open_command?: boolean }) =>
     rpc<Settings>("editor_import_apply", {

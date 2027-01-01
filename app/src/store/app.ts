@@ -24,7 +24,7 @@ export type SettingsPage =
   | "shortcuts"
   | "prices";
 
-export type View = { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings"; page?: SettingsPage } | { name: "sessions" } | { name: "session"; session: ExternalSession };
+export type View = { name: "remote"; host: string; id: string } | { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings"; page?: SettingsPage } | { name: "sessions" } | { name: "session"; session: ExternalSession };
 type Tab = "diff" | "pr";
 export type Modal = "new" | "palette" | null;
 
@@ -145,8 +145,7 @@ export const useApp = create<AppState>((set, get) => ({
     }),
   clearEditorTarget: () => set({ editorTarget: null }),
   loadReachSnapshots: async () => {
-    const reachSnapshots = await api.reachSnapshots().catch(() => []);
-    set({ reachSnapshots });
+    try { set({ reachSnapshots: await api.reachSnapshots() }); } catch (e) { get().fail(e); }
   },
   loaded: false,
   projects: [],
