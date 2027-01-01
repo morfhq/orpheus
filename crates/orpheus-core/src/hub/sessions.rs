@@ -13,8 +13,14 @@ pub(super) struct Sessions {
 
 impl Sessions {
     pub(super) fn new(claude_home: PathBuf) -> Self {
+        let homes = Homes::from_env();
+        let finder = if claude_home == homes.claude {
+            Finder::from_homes(claude_home, &homes)
+        } else {
+            Finder::new(claude_home)
+        };
         Sessions {
-            finder: Finder::new(claude_home),
+            finder,
             open: Vec::new(),
             seen: HashMap::new(),
         }
@@ -101,12 +107,47 @@ impl Hub {
         after: Option<Cursor>,
         subagent: Option<&str>,
     ) -> Result<Chat> {
-        match self.session(id)?.1 {
-            Some(main) => self.transcript_chat(&main, after, subagent),
-            None => Ok(Chat {
+        let (session, transcript) = self.session(id)?;
+        let Some(main) = transcript else {
+            return Ok(Chat {
                 reset: after.is_some(),
                 ..Chat::default()
-            }),
+            });
+        };
+        match session.kind {
+            AgentKind::Codex => {
+                let length = std::fs::metadata(&main).map(|m| m.len()).unwrap_or(0);
+                let file = main.to_string_lossy().into_owned();
+                let (offset, reset) = match after {
+                    Some(c) if c.file == file && c.offset <= length => (c.offset, false),
+                    Some(_) => (0, true),
+                    None => (0, false),
+                };
+                let (entries, offset) = chat::read_codex(&main, offset)?;
+                Ok(Chat {
+                    cursor: Some(Cursor { file, offset }),
+                    reset,
+                    entries,
+                    subagents: Vec::new(),
+                })
+            }
+            AgentKind::Antigravity => {
+                let length = std::fs::metadata(&main).map(|m| m.len()).unwrap_or(0);
+                let file = main.to_string_lossy().into_owned();
+                let (offset, reset) = match after {
+                    Some(c) if c.file == file && c.offset <= length => (c.offset, false),
+                    Some(_) => (0, true),
+                    None => (0, false),
+                };
+                let (entries, offset) = chat::read_antigravity(&main, offset)?;
+                Ok(Chat {
+                    cursor: Some(Cursor { file, offset }),
+                    reset,
+                    entries,
+                    subagents: Vec::new(),
+                })
+            }
+            _ => self.transcript_chat(&main, after, subagent),
         }
     }
 
@@ -133,7 +174,7 @@ impl Hub {
         }
         let agent = Agent {
             id: uuid::Uuid::new_v4().to_string(),
-            kind: AgentKind::Claude,
+            kind: session.kind,
             bot: None,
             project: self.add_project(&session.cwd)?,
             branch: worktree::current_branch(dir),
@@ -141,7 +182,11 @@ impl Hub {
             worktree: None,
             base: worktree::head(dir),
             cwd: session.cwd.clone(),
-            state: AgentState::Starting,
+            state: if session.kind == AgentKind::Claude {
+                AgentState::Starting
+            } else {
+                AgentState::Idle
+            },
             title: session.title,
             last_message: String::new(),
             state_since: now_ms(),
@@ -157,6 +202,9 @@ impl Hub {
             question: None,
             model: None,
             effort: None,
+            permission_mode: None,
+            account: None,
+            machine: Some(self.settings().reach.device_name),
             transcript_path: transcript
                 .filter(|_| !open)
                 .map(|p| p.to_string_lossy().into_owned()),

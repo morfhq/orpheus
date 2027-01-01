@@ -1,10 +1,11 @@
-import { Clock, GitBranch, Leaf } from "lucide-react";
+import { Clock, GitBranch, Laptop, Leaf } from "lucide-react";
 import { memo } from "react";
 import type { Agent } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { canCompact, canResume, checkFailed, columnOf, contextIsFull, elapsed, estimate, totalTokens } from "../store/board";
+import { canCompact, canResume, checkFailed, columnOf, contextIsFull, elapsed, estimate, machineName, modelsUsed, providerOfModel, totalTokens } from "../store/board";
 import { api } from "../lib/ipc";
+import { AgentIcon } from "./AgentIcon";
 import { CheckNote } from "./CheckNote";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentRow } from "./AgentRow";
@@ -48,6 +49,9 @@ function Card({ agent, now, workers = [], compact }: Props) {
 
   const asking = column === "turn" || workers.some((w) => columnOf(w.state) === "turn");
   const reported = workers.filter((w) => w.report).length;
+  const deviceName = useApp((s) => s.settings.reach?.device_name);
+  const machine = machineName(agent, deviceName);
+  const models = modelsUsed(agent);
 
   const who = agent.bot ?? agent.kind;
   const notes = (
@@ -90,7 +94,7 @@ function Card({ agent, now, workers = [], compact }: Props) {
         {flagged.map((w) => <FlaggedRow key={w.id} agent={w} label={w.title || t.common.untitled} now={now} />)}
         {/* What doesn't fit wraps out of sight, whole. */}
         <div className="oneline meta">
-          <span className="ell">{who} · {pname(agent.project)} · <span className={column === "turn" ? "tm-turn" : ""}>{time}</span></span>
+          <span className="ell">{who} · {pname(agent.project)} · {machine}{models[0] ? ` · ${models[0]}` : ""} · <span className={column === "turn" ? "tm-turn" : ""}>{time}</span></span>
           {workers.length > 0 && <span className="u-nowrap">{t.card.workers(workers.length, reported)}</span>}
           {agent.branch && <span className="u-nowrap">{agent.branch}</span>}
           {spent}
@@ -144,9 +148,20 @@ function Card({ agent, now, workers = [], compact }: Props) {
           {workers.map((w) => <AgentRow key={w.id} agent={w} label={w.title || t.common.untitled} now={now} />)}
         </div>
       )}
-      <div className="row meta" style={{ paddingTop: 8, borderTop: "1px solid var(--line)" }}>
+      <div className="row meta" style={{ paddingTop: 8, borderTop: "1px solid var(--line)", flexWrap: "wrap", rowGap: 4 }}>
         <GitBranch size={12} aria-hidden />
         <span className="ell">{agent.branch ?? t.card.noGit}</span>
+        <span className="row u-nowrap" style={{ gap: 3 }}>
+          <Laptop size={11} aria-hidden />
+          <span>{machine}</span>
+        </span>
+        {models.slice(0, 2).map((m) => (
+          <span key={m} className="row u-nowrap" style={{ gap: 3 }}>
+            <AgentIcon kind={providerOfModel(m, agent.kind)} size={11} />
+            <span>{m}</span>
+          </span>
+        ))}
+        {models.length > 2 && <span className="u-nowrap">+{models.length - 2}</span>}
         {agent.issue && <span className="u-nowrap">#{agent.issue.number}</span>}
         <span className="u-push"/>
         {agent.automation && <Clock size={12} role="img" aria-label={t.card.startedBy(agent.automation)} />}

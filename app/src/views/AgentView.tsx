@@ -1,7 +1,9 @@
 import type { Terminal as XTerm } from "@xterm/xterm";
-import { ArrowLeft, Code, MessageSquare, PanelRight, Pause, SquareTerminal } from "lucide-react";
+import { ArrowLeft, Code, Laptop, MessageSquare, PanelRight, Pause, SquareTerminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { AgentAvatar } from "../components/AgentAvatar";
+import { AgentIcon } from "../components/AgentIcon";
 import { AgentPanel, Changes } from "../components/AgentPanel";
 import { CheckBar } from "../components/CheckBar";
 import { EditorView } from "../components/EditorView";
@@ -9,7 +11,6 @@ import { OpenInEditor } from "../components/OpenInEditor";
 import { MergeDialog } from "../components/MergeDialog";
 import { PullRequestDialog } from "../components/PullRequestDialog";
 import { AgentQuestion } from "../components/QuestionActions";
-import { Avatar } from "../components/Sprite";
 import { Terminal } from "../components/Terminal";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { type Agent, api } from "../lib/ipc";
@@ -19,7 +20,7 @@ import { useMedia } from "../lib/useMedia";
 import { useApp } from "../store/app";
 import { acted } from "../store/queueState";
 import { hasChat, isStranded, loadMode, type Mode, saveMode } from "../store/chat";
-import { canResume, columnOf, elapsed } from "../store/board";
+import { canResume, columnOf, elapsed, machineName, modelsUsed, providerOfModel } from "../store/board";
 import { loadPrefs, NARROW, type PanelTab, QUEUE_TIGHT, savePrefs, tabsOf } from "../store/panel";
 import { actionFor, bindings } from "../store/shortcuts";
 import { ChatView } from "./ChatView";
@@ -43,6 +44,7 @@ export function AgentView({ id, initialTab, quiet }: {
   const pname = useProjectName();
   const agent = useApp((s) => s.agents[id]);
   const rivals = useApp((s) => Object.values(s.agents).filter((a) => a.id !== id && a.race && a.race === s.agents[id]?.race).length);
+  const deviceName = useApp((s) => s.settings.reach?.device_name);
   const combo = useApp(useShallow((s) => bindings(s.settings.shortcuts))).toggle_panel;
   const { open, fail } = useApp.getState();
 
@@ -181,6 +183,8 @@ export function AgentView({ id, initialTab, quiet }: {
   const shell = agent.kind === "shell";
   const time = elapsed(agent.state_since, now);
   const who = agent.bot ?? agent.kind;
+  const machine = machineName(agent, deviceName);
+  const models = modelsUsed(agent);
 
   const requestChanges = () => {
     setEditing(false);
@@ -202,10 +206,22 @@ export function AgentView({ id, initialTab, quiet }: {
         <button className="btn" aria-label={t.agent.backToBoard} style={{ width: 32, padding: 0, justifyContent: "center" }} onClick={() => open({ name: "board" })}>
           <ArrowLeft size={16} />
         </button>
-        <Avatar bot={agent.bot} />
-        <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <AgentAvatar agent={agent} />
+        <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
           <h1 className="ell" style={{ fontSize: 16, lineHeight: 1.3 }}>{agent.title || t.common.untitled}</h1>
-          <span className="meta ell">{who} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
+          <div className="row meta" style={{ gap: 8, flexWrap: "nowrap" }}>
+            <span className="ell">{who} · {pname(agent.project)}{agent.branch && ` · ${agent.branch}`}{agent.saving && ` · ${t.card.saving.toLowerCase()}`}</span>
+            <span className="row u-nowrap" style={{ gap: 4 }}>
+              <Laptop size={11} />
+              <span>{machine}</span>
+            </span>
+            {models.map((m) => (
+              <span key={m} className="row u-nowrap" style={{ gap: 4, color: "var(--muted)" }} title={m}>
+                <AgentIcon kind={providerOfModel(m, agent.kind)} size={12} />
+                <span>{m}</span>
+              </span>
+            ))}
+          </div>
         </div>
         <span className="u-push"/>
         <div className="switch" role="group" aria-label={t.agent.view}>

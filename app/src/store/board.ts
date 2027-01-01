@@ -184,8 +184,39 @@ export const EFFORTS = {
   antigravity: ["none", "low", "medium", "high", "xhigh", "max"],
 } satisfies Record<Exclude<AgentKind, "shell">, string[]>;
 
-/** OpenCode picks its model from its own config, and a terminal has none. */
-export const takesModel = (kind: AgentKind) => kind !== "opencode" && kind !== "shell";
+/** Every agent kind except plain terminal takes a model. */
+export const takesModel = (kind: AgentKind) => kind !== "shell";
+
+/** Distinct model identifiers used across an agent's turns (falling back to its configured model). */
+export function modelsUsed(agent: Pick<Agent, "model" | "spend">): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  if (agent.spend) {
+    for (const hour of Object.keys(agent.spend).sort()) {
+      for (const model of Object.keys(agent.spend[hour] ?? {})) {
+        const clean = model.replace(/\+long$/i, "");
+        if (!clean || clean === "unknown" || seen.has(clean)) continue;
+        seen.add(clean);
+        out.push(clean);
+      }
+    }
+  }
+  if (agent.model && !seen.has(agent.model)) out.unshift(agent.model);
+  return out;
+}
+
+/** Infers the provider family of a recorded model id for icon display. */
+export function providerOfModel(model: string, fallback: AgentKind): AgentKind {
+  const lower = model.toLowerCase();
+  if (lower.includes("claude") || lower.startsWith("sonnet") || lower.startsWith("opus") || lower.startsWith("haiku") || lower.startsWith("fable")) return "claude";
+  if (lower.includes("gpt") || lower.includes("codex") || /^o[134](-|$)/.test(lower)) return "codex";
+  if (lower.includes("gemini")) return "antigravity";
+  return fallback;
+}
+
+export function machineName(agent: Pick<Agent, "machine">, deviceName?: string | null): string {
+  return agent.machine || deviceName || "local";
+}
 
 export function search(agents: Agent[], query: string): Agent[] {
   const q = query.trim().toLowerCase();

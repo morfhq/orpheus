@@ -1,11 +1,12 @@
-import { ChevronDown, ChevronRight, RotateCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Laptop, RotateCw } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { type Agent, type AgentInfo, api, type Doc } from "../lib/ipc";
 import { locale } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
-import { breakdown, compact, estimate, totalTokens } from "../store/board";
+import { breakdown, compact, estimate, machineName, modelsUsed, providerOfModel, totalTokens } from "../store/board";
+import { AgentIcon } from "./AgentIcon";
 import { AgentRow } from "./AgentRow";
 import { Thread } from "./ui";
 
@@ -17,11 +18,43 @@ export function InfoView({ agent }: { agent: Agent }) {
   const workers = useApp(useShallow((s) => Object.values(s.agents).filter((a) => a.parent === id).sort((a, b) => a.created_at - b.created_at)));
   const messages = useApp(useShallow((s) => s.messages.filter((m) => m.from_agent === id || m.to_agent === id)));
   const { open, fail } = useApp.getState();
+  const deviceName = useApp((s) => s.settings.reach?.device_name);
   const shell = agent.kind === "shell";
+  const models = modelsUsed(agent);
+  const machine = machineName(agent, deviceName);
 
   return (
     <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
       <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--line)", display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "6px 14px", fontSize: 13 }}>
+        <span className="muted">Agent</span>
+        <span className="row" style={{ gap: 6 }}>
+          <AgentIcon kind={agent.kind} size={14} />
+          <span className="mono" style={{ fontSize: 12 }}>{agent.bot ?? agent.kind}</span>
+        </span>
+        <span className="muted">Machine</span>
+        <span className="row mono" style={{ gap: 5, fontSize: 12 }}>
+          <Laptop size={12} />
+          <span>{machine}</span>
+        </span>
+        {!shell && (
+          <>
+            <span className="muted">Models used</span>
+            <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+              {models.length > 0 ? models.map((m) => (
+                <span key={m} className="row mono" style={{ gap: 4, fontSize: 11, padding: "2px 7px", borderRadius: 6, background: "var(--s2)", border: "1px solid var(--line)" }}>
+                  <AgentIcon kind={providerOfModel(m, agent.kind)} size={12} />
+                  <span>{m}</span>
+                </span>
+              )) : <span className="meta">default</span>}
+            </div>
+          </>
+        )}
+        {agent.permission_mode && (
+          <>
+            <span className="muted">Mode</span>
+            <span className="mono" style={{ fontSize: 12 }}>{agent.permission_mode}</span>
+          </>
+        )}
         <span className="muted">{agent.worktree ? "Worktree" : t.settings.folder}</span>
         <span className="mono ell" style={{ fontSize: 12 }} title={agent.cwd}>{agent.cwd}</span>
         <span className="muted">{t.info.branch}</span>

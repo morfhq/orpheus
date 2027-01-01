@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Plus, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
+import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Laptop, MessageSquare, Plus, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { loadLayout, saveLayout } from "../store/layout";
 import { useShallow } from "zustand/react/shallow";
@@ -8,11 +8,12 @@ import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { bindings } from "../store/shortcuts";
-import { columnOf, sessionsOf, nested, pickSessions, terminalsOf } from "../store/board";
+import { columnOf, machineName, modelsUsed, nested, pickSessions, providerOfModel, sessionsOf, terminalsOf } from "../store/board";
 import { folderOf, SIDEBAR_SESSIONS } from "../store/external";
 import { orchestrations } from "../store/orchestration";
+import { AgentIcon } from "./AgentIcon";
 import { LimitChip } from "./LimitChip";
-import { Logo } from "./Sprite";
+import { Avatar, Logo } from "./Sprite";
 import { UpdateButton } from "./UpdateButton";
 
 /** Picks a folder and registers it as a project. */
@@ -23,8 +24,10 @@ export async function addProject(): Promise<string | null> {
   const path = await pickFolder({ directory: true });
   if (!path) return null;
   try {
+    const state = useApp.getState();
+    const wasFresh = state.projects.length === 0 && Object.keys(state.agents).length === 0 && state.view.name === "board";
     const root = await api.addProject(path);
-    useApp.setState({ projects: await api.projects() });
+    useApp.setState({ projects: await api.projects(), ...(wasFresh ? { view: { name: "home" } } : {}) });
     return root;
   } catch (e) {
     useApp.getState().fail(e, texts().sidebar.addProjectFailed);
@@ -41,6 +44,7 @@ export function Sidebar() {
   const terminals = useApp((s) => s.terminals);
   const projects = useApp((s) => s.projects);
   const external = useApp((s) => s.sessions);
+  const deviceName = useApp((s) => s.settings.reach?.device_name);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
@@ -51,6 +55,7 @@ export function Sidebar() {
   /** Projects showing all their tasks. */
   const [all, setAll] = useState<Record<string, boolean>>({});
   const openAgent = view.name === "agent" || view.name === "queue" ? view.id : undefined;
+  const fresh = useApp((s) => s.loaded && s.projects.length === 0 && agents.length === 0);
   const { open, jumpOldest, openTerminal, closeTerminal } = useApp.getState();
   const count = (column: string) => agents.filter((a) => columnOf(a.state) === column).length;
   const turns = count("turn");
@@ -74,7 +79,10 @@ export function Sidebar() {
         </button>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-        <button className={`nav ${view.name === "board" && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
+        <button className={`nav ${view.name === "home" || (fresh && view.name === "board") ? "on" : ""}`} onClick={() => open({ name: "home" })}>
+          <MessageSquare size={16} />{t.sidebar.home}
+        </button>
+        <button className={`nav ${view.name === "board" && !fresh && !filter ? "on" : ""}`} onClick={() => (useApp.setState({ filter: null }), open({ name: "board" }))}>
           <Columns3 size={16} />{t.sidebar.board}<span className="n">{agents.length}</span>
         </button>
         <button className={`nav ${view.name === "queue" ? "on" : ""}`} style={{ color: "var(--text)" }} onClick={jumpOldest}>
@@ -113,6 +121,7 @@ export function Sidebar() {
           const rows = nested(sessions);
           const picked = new Set(pickSessions(rows.map((r) => r.agent), openAgent).map((a) => a.id));
           const hidden = rows.length - picked.size;
+          const activeCount = sessions.filter((s) => s.state === "working" || s.state === "starting" || s.state === "needs_you").length;
           return (
             <div key={p}>
               <div className="project" onContextMenu={(e) => showMenu(e, projectMenu(p))}>
@@ -123,7 +132,7 @@ export function Sidebar() {
                   onClick={() => (open({ name: "board" }), useApp.setState({ filter: filter === p ? null : p }))}
                 >
                   <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>
-                  <span className="ell">{pname(p)}</span>
+                  <span className="ell">{pname(p)}{activeCount > 0 ? " · active" : ""}</span>
                   <span className="n">{sessions.length}</span>
                 </button>
                 <button className="fold" aria-label={t.menu.newTerminalIn(pname(p))} title={t.menu.newTerminal} onClick={() => void openTerminal(p)}>
@@ -146,18 +155,36 @@ export function Sidebar() {
                     const column = columnOf(a.state);
                     const title = a.title || t.common.untitled;
                     const on = view.name === "agent" && view.id === a.id;
+                    const machine = machineName(a, deviceName);
+                    const models = modelsUsed(a);
+                    const providers = Array.from(new Set(models.map((m) => providerOfModel(m, a.kind))));
                     return (
                       <button
                         key={a.id}
-                        className={`nav ${on ? "on" : ""}`}
-                        style={depth ? { paddingLeft: 8 + depth * 14 } : undefined}
-                        title={`${title} · ${t.columns[column].title}`}
+                        className={`thread-card ${on ? "on" : ""}`}
+                        style={depth ? { marginLeft: depth * 12 } : undefined}
+                        title={`${title} · ${machine} · ${models.join(", ") || a.kind} · ${t.columns[column].title}`}
                         aria-current={on ? "page" : undefined}
                         onClick={() => open({ name: "agent", id: a.id })}
                         onContextMenu={(e) => showMenu(e, agentMenu(a))}
                       >
-                        <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
-                        <span className="ell">{title}</span>
+                        <div className="thread-top">
+                          {a.bot ? <Avatar bot={a.bot} size={16} /> : <AgentIcon kind={a.kind} size={15} />}
+                          <span className="thread-name ell">{title}</span>
+                          <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
+                        </div>
+                        <div className="thread-meta">
+                          <span className="thread-machine ell">
+                            <Laptop size={11} />
+                            <span className="ell">{machine}</span>
+                          </span>
+                          <span className="thread-models">
+                            {models[0] && <span className="ell">{models[0]}{models.length > 1 ? ` +${models.length - 1}` : ""}</span>}
+                            {(providers.length ? providers : [a.kind]).map((pk) => (
+                              <AgentIcon key={pk} kind={pk} size={12} />
+                            ))}
+                          </span>
+                        </div>
                       </button>
                     );
                   })}
@@ -215,6 +242,7 @@ export function Sidebar() {
               const state = s.busy ? t.external.busy : t.external.idle;
               return (
                 <button key={s.id} className={`nav ${on ? "on" : ""}`} title={`${title} · ${s.cwd} · ${state}`} aria-current={on ? "page" : undefined} onClick={() => open({ name: "session", session: s })}>
+                  <AgentIcon kind={s.kind ?? "claude"} size={13} />
                   <span className={`dot ${s.busy ? "working" : "idle"}`} role="img" aria-label={state} />
                   <span className="ell">{title}</span>
                   <span className="n ell where">{folderOf(s.cwd)}</span>
