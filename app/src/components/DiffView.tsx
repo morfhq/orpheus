@@ -124,11 +124,11 @@ function WorkingDiff({id,revision}:{id:string;revision:number}){
           <button
             type="button"
             className="btn sm ghost"
-            title="Open file in built-in Zed-style editor"
+            title={t.fileEditor.diffOpen}
             onClick={() => useApp.getState().openInBuiltInEditor(id, file.path)}
           >
             <EditorIcon id="zed" size={13} />
-            Open in editor
+            {t.openIn.button}
           </button>
         </div>
         {(parsed.get(file.path) ?? []).map((line, i) => {

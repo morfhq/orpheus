@@ -260,3 +260,18 @@ it("announces and reveals the chosen Quick Open file, then focuses its tab", asy
   expect(document.activeElement?.textContent).toBe(last.textContent);
   el.remove();
 });
+
+it("translates file actions and unsaved change indicators in Portuguese", async () => {
+  const settings = useApp.getState().settings;
+  useApp.setState({ settings: { ...settings, language: "pt-BR" } });
+  try {
+    await mount();
+    await type("edit");
+    expect(el.querySelector('[aria-label="Excluir a.ts"]')).toBeTruthy();
+    expect(el.querySelector('[title="Salvar arquivo (Ctrl+S)"]')?.textContent).toBe("Salvar");
+    expect(el.querySelector('[title="Abertura rápida (Ctrl+P)"]')).toBeTruthy();
+    expect(el.textContent).toContain("1 sem salvar");
+  } finally {
+    await act(() => useApp.setState({ settings }));
+  }
+});

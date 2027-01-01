@@ -341,7 +341,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
         void runLint(tab.path);
       } while (current()?.queued);
     } catch (e) {
-      fail(e, "Failed to save file");
+      fail(e, t.fileEditor.saveFailed);
     } finally {
       update((tab) => ({ ...tab, saving: false, queued: false }));
     }
@@ -384,7 +384,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
       await loadTree();
       await openFile(clean);
     } catch (e) {
-      fail(e, "Could not create file");
+      fail(e, t.fileEditor.createFailed);
     }
   };
 
@@ -412,7 +412,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
       }
       await loadTree();
     } catch (e) {
-      fail(e, "Could not rename file");
+      fail(e, t.fileEditor.renameFailed);
     }
   };
 
@@ -428,7 +428,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
       if (tab && current?.id === tab.id && current.version === tab.version) await closeTab(targetPath, true);
       await loadTree();
     } catch (e) {
-      fail(e, "Could not delete file");
+      fail(e, t.fileEditor.deleteFailed);
     }
   };
 
@@ -497,7 +497,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
     >
       <div className="zed-main">
         {treeOpen && (
-          <aside className="zed-tree" aria-label="Workspace files">
+          <aside className="zed-tree" aria-label={t.fileEditor.files}>
             <div className="zed-tree-head">
               <span className="ell u-bold">{baseName(agent.cwd)}</span>
               {branch && (
@@ -509,7 +509,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               <button
                 type="button"
                 className="zed-icon-btn"
-                title="New file"
+                title={t.fileEditor.create}
                 onClick={() => {
                   setCreatingFile((v) => !v);
                   setNewFileName("");
@@ -520,7 +520,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               <button
                 type="button"
                 className="zed-icon-btn"
-                title="Refresh files"
+                title={t.fileEditor.refresh}
                 onClick={() => void loadTree()}
               >
                 <RefreshCw size={12} className={treeLoading ? "spin" : undefined} />
@@ -540,7 +540,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 <input
                   autoFocus
                   type="text"
-                  placeholder="path/to/file.ts"
+                  aria-label={t.fileEditor.create} placeholder="src/file.ts"
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
                   onKeyDown={(e) => {
@@ -554,13 +554,13 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               <Search size={12} />
               <input
                 type="text"
-                placeholder="Filter files..."
+                placeholder={t.fileEditor.filter}
                 value={treeFilter}
                 onChange={(e) => setTreeFilter(e.target.value)}
-                aria-label="Filter workspace files"
+                aria-label={t.fileEditor.filterLabel}
               />
               {treeFilter && (
-                <button type="button" className="zed-icon-btn" onClick={() => setTreeFilter("")} aria-label="Clear filter">
+                <button type="button" className="zed-icon-btn" onClick={() => setTreeFilter("")} aria-label={t.fileEditor.clear}>
                   <X size={11} />
                 </button>
               )}
@@ -568,7 +568,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
             <div className="zed-tree-list">
               {treeError && <p className="zed-tree-empty">{treeError}</p>}
               {!treeError && !treeLoading && treeNodes.length === 0 && (
-                <p className="zed-tree-empty">No matching files</p>
+                <p className="zed-tree-empty">{t.fileEditor.empty}</p>
               )}
               {treeNodes.map((node) => (
                 <TreeBranch
@@ -594,7 +594,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                   onSelect={(filePath) => void openFile(filePath)}
                 />
               ))}
-              {truncated && <p className="zed-tree-note">Showing first 5,000 files</p>}
+              {truncated && <p className="zed-tree-note">{t.fileEditor.limit}</p>}
             </div>
           </aside>
         )}
@@ -642,7 +642,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               <button
                 type="button"
                 className="btn sm ghost"
-                title="Quick Open (Ctrl+P)"
+                title={t.fileEditor.open}
                 onClick={openQuick}
               >
                 <Search size={13} />
@@ -656,10 +656,10 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                   className="btn sm white"
                   disabled={saving}
                   onClick={() => void saveActive()}
-                  title="Save file (Ctrl+S)"
+                  title={t.fileEditor.save}
                 >
                   <Save size={13} />
-                  {saving ? "Saving…" : "Save"}
+                  {saving ? t.settings.savingChange : t.common.save}
                 </button>
               )}
               {activeTab && !activeTab.binary && (
@@ -669,20 +669,20 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                     className="btn sm ghost"
                     onClick={() => void formatActive()}
                     disabled={saving || !allowed || !!activeTab.error || activeTab.loading}
-                    title="Format buffer"
+                    title={t.fileEditor.formatBuffer}
                   >
                     <Wand2 size={12} />
-                    Format
+                    {t.fileEditor.format}
                   </button>
                   <button
                     type="button"
                     className="btn sm ghost"
                     onClick={() => void runLint(activeTab.path)}
                     disabled={lintBusy || !allowed || !!activeTab.error || activeTab.loading}
-                    title="Re-run workspace linter"
+                    title={t.fileEditor.lint}
                   >
                     <RefreshCw size={12} className={lintBusy ? "spin" : undefined} />
-                    Lint
+                    {t.fileEditor.lintLabel}
                   </button>
                 </>
               )}
@@ -691,7 +691,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                   type="button"
                   className="btn sm ghost"
                   onClick={onSwitchToCodeServer}
-                  title="Switch to VS Code Web (code-server)"
+                  title={t.fileEditor.switch}
                 >
                   <EditorIcon id="code" size={13} />
                   VS Code
@@ -715,7 +715,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 type="button"
                 className={`zed-diag-pill ${counts.errors > 0 ? "bad" : counts.warnings > 0 ? "warn" : "ok"}`}
                 onClick={() => setProblemsOpen((v) => !v)}
-                title="Toggle Problems panel"
+                title={t.fileEditor.problemsToggle}
               >
                 <AlertCircle size={12} />
                 <span>{counts.errors}</span>
@@ -732,10 +732,10 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 <div className="zed-empty-card">
                   <div className="row u-gap8" style={{ justifyContent: "center" }}>
                     <EditorIcon id="zed" size={20} />
-                    <h2 style={{ fontSize: 17, fontWeight: 600 }}>Zed-style Workspace Editor</h2>
+                    <h2 style={{ fontSize: 17, fontWeight: 600 }}>{t.fileEditor.workspace}</h2>
                   </div>
                   <p className="meta" style={{ fontSize: 13 }}>
-                    Syntax highlighting across all major languages, live structural checks, and workspace linters.
+                    {t.fileEditor.hint}
                   </p>
                   <div className="zed-shortcuts">
                     <button
@@ -744,18 +744,18 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                       onClick={openQuick}
                     >
                       <Search size={13} />
-                      Quick Open File
+                      {t.fileEditor.quick}
                       <span className="kbd">Ctrl+P</span>
                     </button>
                     <button type="button" className="btn sm" onClick={() => setTreeOpen(true)}>
                       <PanelLeft size={13} />
-                      Explorer
+                      {t.fileEditor.explorer}
                       <span className="kbd">Ctrl+B</span>
                     </button>
                   </div>
                   {files.some((f) => f.status) && (
                     <div className="zed-recent-changed">
-                      <span className="zed-section-label">Modified in workspace</span>
+                      <span className="zed-section-label">{t.fileEditor.modified}</span>
                       {files
                         .filter((f) => f.status)
                         .slice(0, 6)
@@ -780,7 +780,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               </div>
             ) : activeTab.loading ? (
               <div className="zed-empty">
-                <span className="meta">Loading {activeTab.path}…</span>
+                <span className="meta">{t.fileEditor.loading} {activeTab.path}…</span>
               </div>
             ) : activeTab.error ? (
               <div className="zed-empty">
@@ -789,8 +789,8 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
             ) : activeTab.binary ? (
               <div className="zed-empty">
                 <div className="zed-empty-card">
-                  <p className="u-bold">Binary or oversized file ({Math.round(activeTab.size / 1024)} KB)</p>
-                  <p className="meta">Cannot display binary contents inside the text editor.</p>
+                  <p className="u-bold">{t.fileEditor.binary} ({Math.round(activeTab.size / 1024)} KB)</p>
+                  <p className="meta">{t.fileEditor.binaryHint}</p>
                 </div>
               </div>
             ) : (
@@ -823,7 +823,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
             <div className="zed-problems">
               <div className="zed-problems-head">
                 <span className="u-bold" style={{ fontSize: 12 }}>
-                  Problems · {combinedDiagnostics.length}
+                  {t.fileEditor.problems} · {combinedDiagnostics.length}
                 </span>
                 {activeTab.lintTool && (
                   <span className="meta mono" style={{ fontSize: 11 }}>
@@ -835,7 +835,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                   className="zed-icon-btn"
                   style={{ marginLeft: "auto" }}
                   onClick={() => setProblemsOpen(false)}
-                  aria-label="Close problems panel"
+                  aria-label={t.fileEditor.problemsClose}
                 >
                   <X size={12} />
                 </button>
@@ -843,7 +843,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               <div className="zed-problems-list">
                 {combinedDiagnostics.length === 0 ? (
                   <p className="meta" style={{ padding: "8px 12px", fontSize: 12 }}>
-                    No diagnostics in {activeTab.path}
+                    {t.fileEditor.diagnostics} {activeTab.path}
                   </p>
                 ) : (
                   combinedDiagnostics.map((d, i) => (
@@ -862,7 +862,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                       )}
                       <span className="ell u-fill" style={{ textAlign: "left" }}>{d.message}</span>
                       <span className="meta mono">{d.code ? `${d.source}:${d.code}` : d.source}</span>
-                      <span className="meta mono">Ln {d.line}:{d.col}</span>
+                      <span className="meta mono">{t.fileEditor.line} {d.line}:{d.col}</span>
                     </button>
                   ))
                 )}
@@ -876,10 +876,10 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               type="button"
               className="zed-status-btn"
               onClick={() => setTreeOpen((v) => !v)}
-              title="Toggle Explorer (Ctrl+B)"
+              title={t.fileEditor.explorerToggle}
             >
               <PanelLeft size={12} />
-              <span>Explorer</span>
+              <span>{t.fileEditor.explorer}</span>
             </button>
             {branch && (
               <span className="zed-status-item">
@@ -891,7 +891,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               type="button"
               className="zed-status-btn"
               onClick={() => setProblemsOpen((v) => !v)}
-              title="Toggle Problems panel"
+              title={t.fileEditor.problemsToggle}
             >
               <AlertCircle size={11} style={counts.errors ? { color: "#ef4444" } : undefined} />
               <span>{counts.errors}</span>
@@ -900,7 +900,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
             </button>
             {dirtyCount > 0 && (
               <span className="zed-status-item" style={{ color: "#e5c07b" }}>
-                {dirtyCount} unsaved
+                {dirtyCount} {t.fileEditor.dirty}
               </span>
             )}
             <span className="u-fill" />
@@ -911,10 +911,10 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 )}
                 <span className="zed-status-item">
                   <Sparkles size={11} />
-                  <span>{lintBusy ? "Linting…" : activeTab.lintTool ? activeTab.lintTool : "syntax"}</span>
+                  <span>{lintBusy ? t.fileEditor.linting : activeTab.lintTool ? activeTab.lintTool : t.fileEditor.syntax}</span>
                 </span>
-                <span className="zed-status-item mono">Ln {cursor.line}, Col {cursor.col}</span>
-                <span className="zed-status-item">{insertSpaces ? "Spaces" : "Tabs"}: {tabSize}</span>
+                <span className="zed-status-item mono">{t.fileEditor.line} {cursor.line}, Col {cursor.col}</span>
+                <span className="zed-status-item">{insertSpaces ? t.fileEditor.spaces : t.fileEditor.tabs}: {tabSize}</span>
                 <span className="zed-status-item">UTF-8</span>
                 <span className="zed-status-item u-bold">{language}</span>
               </>
@@ -932,7 +932,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               <input
                 autoFocus
                 type="text"
-                placeholder="Open file by name or path…"
+                placeholder={`${t.tabLabels.quickFile}…`}
                 role="combobox"
                 aria-label={t.tabLabels.quickFile}
                 aria-controls={quickList}
@@ -963,7 +963,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               />
             </div>
             <div id={quickList} role="listbox" className="zed-quick-results">
-              {quickResults.length === 0 && <p className="zed-tree-empty">No matching files</p>}
+              {quickResults.length === 0 && <p className="zed-tree-empty">{t.fileEditor.empty}</p>}
               {quickResults.map((f, i) => {
                 const badge = fileBadge(f.path);
                 const split = f.path.lastIndexOf("/");
