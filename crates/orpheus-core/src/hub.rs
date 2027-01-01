@@ -800,7 +800,7 @@ impl Hub {
                 AgentKind::Claude => homes.claude = dir,
                 AgentKind::Codex => homes.codex = dir,
                 AgentKind::OpenCode => homes.opencode = dir.join("opencode"),
-                AgentKind::Antigravity => homes.antigravity = dir,
+                AgentKind::Antigravity => homes.antigravity = dir.join(".gemini/antigravity-cli"),
                 AgentKind::Shell => {}
             }
         }
@@ -842,11 +842,11 @@ impl Hub {
             });
         }
         if a.kind == AgentKind::Antigravity {
+            let home = self.settings().account_dir(a.kind, a.account.as_deref())?
+                .or_else(crate::platform::home_dir).unwrap_or_default();
             let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
                 a.session_id.as_ref().map(|sid| {
-                    crate::platform::home_dir()
-                        .unwrap_or_default()
-                        .join(".gemini/antigravity-cli/brain")
+                    home.join(".gemini/antigravity-cli/brain")
                         .join(sid)
                         .join(".system_generated/logs/transcript.jsonl")
                 })

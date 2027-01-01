@@ -535,7 +535,13 @@ pub fn environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
         AgentKind::Antigravity => antigravity_environment(l)?,
         _ => Vec::new(),
     };
-    env.extend(account_environment(l.kind, l.account_dir));
+    // Antigravity needs its generated hooks in HOME during a task. Login
+    // and discovery use the backing home directly.
+    for (key, value) in account_environment(l.kind, l.account_dir) {
+        if !env.iter().any(|(name, _)| name == &key) {
+            env.push((key, value));
+        }
+    }
     Ok(env)
 }
 
@@ -552,7 +558,13 @@ pub(crate) fn account_environment(kind: AgentKind, dir: Option<&Path>) -> Vec<(S
             ("XDG_CACHE_HOME".into(), dir.join("cache").to_string_lossy().into_owned()),
             ("OPENCODE_DB".into(), crate::chat::opencode_db_path(Some(dir)).to_string_lossy().into_owned()),
         ],
-        AgentKind::Antigravity => "ANTIGRAVITY_HOME",
+        AgentKind::Antigravity => return vec![
+            ("ANTIGRAVITY_HOME".into(), value.clone()),
+            ("HOME".into(), value),
+            ("XDG_CONFIG_HOME".into(), dir.join(".config").to_string_lossy().into_owned()),
+            ("XDG_CACHE_HOME".into(), dir.join(".cache").to_string_lossy().into_owned()),
+            ("XDG_DATA_HOME".into(), dir.join(".local/share").to_string_lossy().into_owned()),
+        ],
         AgentKind::Shell => return Vec::new(),
     };
     vec![(key.into(), value)]
@@ -650,14 +662,26 @@ fn link_or_copy(src: &Path, dst: &Path) {
 }
 
 fn antigravity_environment(l: &Launch<'_>) -> Result<Vec<(String, String)>> {
-    let home = l.data_dir.join("antigravity").join("home");
+    let base = l.data_dir.join("antigravity");
+    let (home, real_home) = if let Some(profile) = l.account_dir {
+        use sha2::{Digest, Sha256};
+        // Link targets are fixed on first use. Never reuse another account's
+        // hook directory, including after a profile's directory is edited.
+        let key: String = Sha256::digest(profile.as_os_str().as_encoded_bytes())
+            .iter().map(|b| format!("{b:02x}")).collect();
+        for path in [".gemini/antigravity-cli", ".config/antigravity", ".cache/antigravity"] {
+            fs::create_dir_all(profile.join(path))?;
+        }
+        (base.join("profiles").join(key), profile.to_owned())
+    } else {
+        (base.join("home"), crate::platform::home_dir().unwrap_or_default())
+    };
     let gemini = home.join(".gemini");
     let config = gemini.join("config");
     fs::create_dir_all(&config)?;
     fs::create_dir_all(home.join(".config"))?;
     fs::create_dir_all(home.join(".cache"))?;
 
-    let real_home = crate::platform::home_dir().unwrap_or_default();
     let real_gemini = real_home.join(".gemini");
     if let Ok(entries) = fs::read_dir(&real_gemini) {
         for entry in entries.flatten() {
@@ -1057,5 +1081,26 @@ mod new_provider_tests {
                 .any(|v| v.as_str() == Some(cwd.as_str()))
         );
         assert!(env.iter().any(|(k, _)| k == "ORPHEUS_GUIDE_FILE"));
+
+        let mut homes = vec![home];
+        for name in ["work", "personal"] {
+            let profile = dir.path().join(name);
+            let config = profile.join(".gemini/config");
+            fs::create_dir_all(&config).unwrap();
+            fs::write(config.join("hooks.json"), json!({"owner": name}).to_string()).unwrap();
+            let login = account_environment(launch.kind, Some(&profile));
+            let env = environment(&Launch { account_dir: Some(&profile), ..launch }).unwrap();
+            let path = |env: &[(String,String)], key: &str| PathBuf::from(&env.iter().find(|(k,_)| k == key).unwrap().1);
+            assert_eq!(path(&login, "HOME"), profile);
+            assert_eq!(path(&env, "ANTIGRAVITY_HOME"), profile);
+            let wrapper = path(&env, "HOME");
+            assert!(!homes.contains(&wrapper));
+            let hooks: Value = serde_json::from_slice(&fs::read(wrapper.join(".gemini/config/hooks.json")).unwrap()).unwrap();
+            assert_eq!(hooks["owner"], name);
+            assert!(hooks["orpheus"]["SessionStart"].is_array());
+            #[cfg(unix)]
+            assert_eq!(fs::read_link(wrapper.join(".gemini/antigravity-cli")).unwrap(), profile.join(".gemini/antigravity-cli"));
+            homes.push(wrapper);
+        }
     }
 }
