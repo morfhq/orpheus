@@ -11,6 +11,12 @@ const press = (key: string, mods: Partial<KeyPress> = {}): KeyPress => ({
 });
 
 describe("shortcuts", () => {
+  it("reserves steering keys and resolves conflicting imported overrides once",()=>{
+    const result=bindings({new_task:"Alt T",search:"Alt T",board:"Meta Enter"});
+    expect(result.new_task).toBe("Alt T");
+    expect(result.search).toBe("");
+    expect(result.board).toBe("");
+  });
   it("writes a combination", () => {
     expect(comboOf(press("n", { ctrlKey: true }))).toBe("Ctrl N");
     expect(comboOf(press("B", { altKey: true, shiftKey: true }))).toBe("Alt Shift B");

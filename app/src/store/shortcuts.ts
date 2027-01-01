@@ -15,7 +15,7 @@ export const ACTIONS: { id: Action; combo: string }[] = [
 ];
 
 /** Keys the terminal and the dialogs need. */
-const RESERVED = ["Ctrl C", "Ctrl D", "Ctrl V", "Ctrl Enter", "Ctrl Shift Enter"];
+const RESERVED = ["Ctrl C", "Ctrl D", "Ctrl V", "Ctrl Enter", "Meta Enter", "Ctrl Shift Enter"];
 
 export type KeyPress = Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">;
 
@@ -37,7 +37,13 @@ export function comboOf(e: KeyPress): string | null {
  */
 export function bindings(custom: Record<string, string>): Record<Action, string> {
   const taken = new Set(ACTIONS.map((a) => custom[a.id]));
-  return Object.fromEntries(ACTIONS.map((a) => [a.id, custom[a.id] ?? (taken.has(a.combo) ? "" : a.combo)])) as Record<Action, string>;
+  const used = new Set(RESERVED);
+  return Object.fromEntries(ACTIONS.map(a => {
+    const combo = custom[a.id] ?? (taken.has(a.combo) ? "" : a.combo);
+    if (used.has(combo)) return [a.id,""];
+    used.add(combo);
+    return [a.id,combo];
+  })) as Record<Action, string>;
 }
 
 export function actionFor(e: KeyPress, custom: Record<string, string>): Action | undefined {
