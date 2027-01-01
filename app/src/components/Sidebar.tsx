@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Laptop, MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
+import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, GitPullRequest, Laptop, MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Radio, RefreshCw, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { loadLayout, saveLayout } from "../store/layout";
 import { useShallow } from "zustand/react/shallow";
@@ -142,6 +142,7 @@ export function Sidebar() {
         </button>
         {([
           ["office", Building2, t.sidebar.office, botsWorking || ""],
+          ["pulls", GitPullRequest, t.pulls.title, ""],
           ["automations", Clock, t.sidebar.automations, ""],
           ["spend", CircleDollarSign, t.sidebar.spend, ""],
           ["archive", Archive, t.sidebar.archived, ""],

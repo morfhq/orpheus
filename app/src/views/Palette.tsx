@@ -85,6 +85,7 @@ export function Palette() {
     { label: t.palette.openBots, hint: "", run: () => open({ name: "bots" }) },
     { label: t.palette.openOffice, hint: "", run: () => open({ name: "office" }) },
     { label: t.palette.openArchive, hint: "", run: () => open({ name: "archive" }) },
+    { label: t.pulls.title, hint: "", run: () => open({ name: "pulls" }) },
     { label: t.palette.openAutomations, hint: keys.automations, run: () => open({ name: "automations" }) },
     { label: t.palette.openSpend, hint: "", run: () => open({ name: "spend" }) },
     { label: t.palette.openSettings, hint: "", run: () => open({ name: "settings" }) },

@@ -84,7 +84,8 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   const { prompt, issue } = composer.draft;
   // Asked from a bot: that wins over what was remembered.
   const [asked] = useState(() => useApp.getState().newTaskBot);
-  useEffect(() => useApp.setState({ newTaskBot: null }), []);
+  const [pull, setPull] = useState(() => useApp.getState().newTaskPull);
+  useEffect(() => useApp.setState({ newTaskBot: null, newTaskPull: null }), []);
   const recall = (p: string): Choices => {
     const { settings, bots, customAgents } = useApp.getState();
     const eff = settingsForProject(settings, p);
@@ -103,7 +104,8 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   const [wantsTree, setWorktree] = useState(!!issue || first.worktree);
   // There is no repository to branch from without a project.
   const noProject = !!project && project === scratch.path;
-  const worktree = wantsTree && !noProject;
+  const onPull = pull && pull.dir === project ? pull : null;
+  const worktree = (wantsTree || !!onPull) && !noProject;
   const [repos, setRepos] = useState<ProjectRepo[]>([]);
   const [skipped, setSkipped] = useState<string[]>([]);
   useEffect(() => {
@@ -306,10 +308,11 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
         ...(mates.length ? teamChoice(bots.map((b) => b.name), who, unchecked) : {}),
         prompt: shell && !isCustom ? "" : prompt,
         worktree,
-        branch: worktree ? typed?.trim() || undefined : undefined,
+        branch: worktree && !onPull ? typed?.trim() || undefined : undefined,
         base_branch: from,
         issue: shell ? undefined : issue,
         auto_fix: fixing,
+        pull: onPull?.number,
         repos: repos.length ? repos.map((r) => r.name).filter((n) => !skipped.includes(n)) : undefined,
       });
       // A terminal is not the agent to start the next task with.
@@ -577,7 +580,13 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
       {!noProject && <div className="options">
         <div className="line">
           <span className="what">{t.newTask.in}</span>
-          {racing ? (
+          {onPull ? (
+            <>
+              <span className="pick on">{t.pulls.onPull(onPull.number)}</span>
+              <span className="meta ell">{onPull.title}</span>
+              <button type="button" className="btn sm ghost" aria-label={t.common.dismiss} onClick={() => setPull(null)}><X size={14} /></button>
+            </>
+          ) : racing ? (
             <>
               <span className="meta">{t.newTask.worktreeEach(!!baseChip)}</span>
               {baseChip}

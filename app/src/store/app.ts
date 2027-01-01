@@ -27,7 +27,7 @@ export type SettingsPage =
   | "shortcuts"
   | "prices";
 
-export type View = { name: "remote"; host: string; id: string } | { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings"; page?: SettingsPage } | { name: "sessions" } | { name: "session"; session: ExternalSession };
+export type View = { name: "remote"; host: string; id: string } | { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "pulls" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings"; page?: SettingsPage } | { name: "sessions" } | { name: "session"; session: ExternalSession };
 type Tab = PanelTab;
 export type Modal = "new" | "palette" | null;
 
@@ -69,6 +69,8 @@ interface AppState extends Data {
   modal: Modal;
   /** The bot New task opens with to coordinate, when asked from the bot. */
   newTaskBot: string | null;
+  /** The pull request New task opens to work on. */
+  newTaskPull: { dir: string; number: number; title: string } | null;
   /** The context menu being shown, and where. */
   menu: { x: number; y: number; items: MenuItem[] } | null;
   /** A question to confirm before something that can't be undone. */
@@ -198,6 +200,7 @@ export const useApp = create<AppState>((set, get) => ({
   view: { name: "board" },
   modal: null,
   newTaskBot: null,
+  newTaskPull: null,
   menu: null,
   ask: null,
   renaming: null,

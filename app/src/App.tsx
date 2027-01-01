@@ -18,6 +18,7 @@ import { NewTask } from "./views/NewTask";
 import { Office } from "./views/Office";
 import { Orchestration } from "./views/Orchestration";
 import { Palette } from "./views/Palette";
+import { PullsView } from "./views/Pulls";
 import { QueueView } from "./views/Queue";
 import { RaceView } from "./views/Race";
 import { SessionsView } from "./views/Sessions";
@@ -111,6 +112,7 @@ export default function App() {
       {view.name === "orchestration" && <Orchestration selected={view.agent} />}
       {view.name === "archive" && <ArchiveView />}
       {view.name === "spend" && <SpendView />}
+      {view.name === "pulls" && <PullsView />}
       {view.name === "automations" && <AutomationsView />}
       {view.name === "settings" && <SettingsView />}
       {view.name === "sessions" && <SessionsView />}

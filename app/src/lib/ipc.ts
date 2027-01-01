@@ -130,6 +130,63 @@ export interface TaskRepo {
   base_branch: string | null;
 }
 
+export interface Pull {
+  number: number;
+  title: string;
+  author: string;
+  head: string;
+  base: string;
+  draft: boolean;
+  /** `approved`, `changes_requested`, `review_required` or empty. */
+  decision: string;
+  state: "open" | "closed" | "merged";
+  updated: string;
+  url: string;
+  added: number;
+  removed: number;
+}
+
+export interface PullRemark {
+  id: number;
+  author: string;
+  body: string;
+  at: string;
+  decision: string | null;
+}
+
+export interface PullThread {
+  id: string;
+  path: string;
+  line: number | null;
+  /** On a removed line. */
+  old: boolean;
+  resolved: boolean;
+  outdated: boolean;
+  comments: PullRemark[];
+}
+
+export interface PullDetail extends Pull {
+  body: string;
+  /** What a review or a merge is about. */
+  commit: string;
+  conflicts: boolean;
+  own: boolean;
+  checks: PrCheck[];
+  talk: PullRemark[];
+  threads: PullThread[];
+  patch: string;
+}
+
+export type PullFilter = "open" | "review" | "mine" | "closed";
+export type Verdict = "comment" | "approve" | "request_changes";
+/** A line comment kept until the review is sent. */
+export interface PullDraft {
+  path: string;
+  line: number;
+  old: boolean;
+  body: string;
+}
+
 export interface ProjectRepo {
   name: string;
   path: string;
@@ -406,6 +463,8 @@ export interface CreateAgent {
   no_bots?: boolean;
   issue?: IssueRef;
   auto_fix?: boolean;
+  /** Works on this pull request, on its branch. */
+  pull?: number;
   /** The other repositories it works in; all of them when absent. */
   repos?: string[];
 }
@@ -865,6 +924,13 @@ export const api = {
   searchThreads:(query:string)=>rpc<{id:string;message:string;snippet:string}[]>("search_threads",{query}),
   pullRequests: (id:string) => rpc<{number:number;title:string;url:string}[]>("pull_requests",{id}),
   source:(id:string,action="list",value="",repo?:string)=>rpc<Source>("source",{id,action,value,repo:repo||null}),
+  pulls: (dir: string, filter: PullFilter, search: string) => rpc<Pull[]>("pulls", { dir, filter, search }),
+  pull: (dir: string, number: number) => rpc<PullDetail>("pull", { dir, number }),
+  reviewPull: (dir: string, number: number, commit: string, verdict: Verdict, body: string, drafts: PullDraft[]) =>
+    rpc<void>("review_pull", { dir, number, commit, verdict, body, drafts }),
+  replyPull: (dir: string, number: number, comment: number, body: string) => rpc<void>("reply_pull", { dir, number, comment, body }),
+  resolvePull: (dir: string, thread: string, resolved: boolean) => rpc<void>("resolve_pull", { dir, thread, resolved }),
+  mergePull: (dir: string, number: number, commit: string, method: MergeMethod) => rpc<void>("merge_pull", { dir, number, commit, method }),
   scratch: () => rpc<string>("scratch"),
   adoptScratch: (id: string) => rpc<string>("adopt_scratch", { id }),
   projectRepos: (project: string) => rpc<ProjectRepo[]>("project_repos", { project }),
