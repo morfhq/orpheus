@@ -45,6 +45,8 @@ const PAGES: Page[] = [
   { id: "prices", icon: DollarSign },
 ];
 
+const OVERRIDE_PAGES: PageId[] = ["agents", "saving", "autofix", "worktrees"];
+
 const GROUPS: [keyof Copy["settings"]["groups"], PageId[]][] = [
   ["agents", ["agents", "accounts", "tools", "reach"]],
   ["tasks", ["templates", "saving", "autofix", "workers", "worktrees", "editor"]],
@@ -59,6 +61,7 @@ function indexOf(t: Copy): Row[] {
   const row = (id: keyof typeof rows, page: PageId): Row => ({ id, page, label: rows[id][0], words: rows[id][1] });
   return [
     row("default-agent", "agents"),
+    { id: "project-permission", page: "agents", label: t.settings.permission, words: "permission permissions permissões permissao acesso plan" },
     row("claude-model", "agents"),
     row("claude-effort", "agents"),
     row("codex-model", "agents"),
@@ -133,7 +136,8 @@ export function SettingsView() {
   const [hit, setHit] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const activeScope = scope && projects.includes(scope) ? scope : "";
+  const supportsScope = OVERRIDE_PAGES.includes(page) || page === "tools";
+  const activeScope = supportsScope && scope && projects.includes(scope) ? scope : "";
 
   useEffect(() => {
     if (view.name === "settings" && view.page) {
@@ -178,15 +182,16 @@ export function SettingsView() {
   useEffect(() => {
     if (!hit) return;
     const row = body.current?.querySelector(`[data-setting="${hit}"]`);
-    row?.scrollIntoView({ block: "center" });
+    row?.scrollIntoView?.({ block: "center" });
   }, [hit, page]);
 
   const go = (id: PageId) => {
     setPage(id);
     setHit(null);
-    body.current?.scrollTo({ top: 0 });
+    body.current?.scrollTo?.({ top: 0 });
   };
   const choose = (r: Row) => {
+    if (r.id === "project-permission" && !scope && projects.length === 1) setScope(projects[0]);
     setPage(r.page);
     setHit(r.id);
   };
@@ -213,7 +218,6 @@ export function SettingsView() {
     }
   };
 
-  const current = PAGES.find((p) => p.id === page)!;
   const ctx = { settings, save, hit, scope: activeScope, setScope, projectName: pname };
 
   return (
@@ -297,15 +301,15 @@ export function SettingsView() {
                   <span className="meta">/</span>
                   <h2 style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-.02em" }}>{t.settings.pages[page].title}</h2>
                   <span className="u-push" />
-                  <div className="setscope">
+                  {supportsScope ? <div className="setscope">
                     <select
-                      aria-label="Settings scope"
+                      aria-label={t.settings.scope}
                       className="field"
                       style={{ height: 22, fontSize: 12, padding: "0 4px", border: 0, background: "transparent", width: "auto" }}
                       value={activeScope}
                       onChange={(e) => setScope(e.target.value)}
                     >
-                      <option value="">All projects</option>
+                      <option value="">{t.secrets.global}</option>
                       {projects.map((p) => (
                         <option key={p} value={p}>{pname(p)}</option>
                       ))}
@@ -313,14 +317,14 @@ export function SettingsView() {
                     <span className="meta">·</span>
                     <Laptop size={12} />
                     <span>{settings.reach?.device_name || "local"}</span>
-                  </div>
-                  {!current.soon && <span className="meta">{t.settings.autosaved}</span>}
+                  </div> : <strong className="meta">{t.settings.appliesToAll}</strong>}
                 </div>
                 <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.settings.pages[page].hint}</p>
               </div>
             </header>
             <div ref={body} className="setbody">
               <div style={{ maxWidth: 820, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
+                {hit === "project-permission" && !activeScope && <p role="status">{t.settings.selectProject}</p>}
                 <PageBody page={page} {...ctx} />
               </div>
             </div>
@@ -388,7 +392,7 @@ export function OverrideField({ label, value, placeholder, onSave }: {
 }
 
 function ProjectOverridesView({
-  page,
+  page, hit,
   settings,
   save,
   scope,
@@ -396,6 +400,7 @@ function ProjectOverridesView({
   projectName,
 }: {
   page: PageId;
+  hit: string | null;
   settings: Settings;
   save: Save;
   scope: string;
@@ -407,7 +412,14 @@ function ProjectOverridesView({
   const s = t.settings;
   const effective = settingsForProject(settings, scope);
   const override = settings.project_overrides?.[scope] ?? {};
-  const hasOverrides = Object.keys(override).length > 0;
+  const [resetting, setResetting] = useState(false);
+  const affected = new Set(Object.keys(override).map(key => {
+    if (key === "saving_enabled") return s.pages.saving.title;
+    if (key === "worktrees_dir") return s.pages.worktrees.title;
+    if (key === "auto_fix_enabled") return s.pages.autofix.title;
+    return s.pages.agents.title;
+  }));
+  const hasOverrides = affected.size > 0;
   const patchOverride = (patch: Partial<ProjectSettings> | ((latest: ProjectSettings) => Partial<ProjectSettings>)) =>
     save((current) => {
       const next = { ...current.project_overrides };
@@ -427,15 +439,18 @@ function ProjectOverridesView({
         <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
           <div style={{ flex: 1, minWidth: 200 }}>
             <div style={{ fontWeight: 600 }}>{projectName(scope)}</div>
-            <div className="meta ell">{scope} · Inherits unset options from All projects</div>
+            <div className="meta ell">{scope} · {s.inherited}</div>
           </div>
+          {resetting && <ConfirmDialog title={s.resetProject} action={s.resetProject}
+            hint={s.resetProjectHint(projectName(scope), [...affected].join(", "))}
+            onClose={() => setResetting(false)} onConfirm={() => { setResetting(false); void resetOverrides(); }} />}
           {hasOverrides && (
-            <button type="button" className="btn sm" onClick={() => void resetOverrides()}>
-              Reset project overrides
+            <button type="button" className="btn sm" onClick={() => setResetting(true)}>
+              {s.resetProject}
             </button>
           )}
           <button type="button" className="btn sm ghost" onClick={() => setScope("")}>
-            Edit global defaults
+            {s.editGlobal}
           </button>
         </div>
       </div>
@@ -455,13 +470,13 @@ function ProjectOverridesView({
         {banner}
         <Card>
           <Item
-            title="Project default model & provider"
-            desc={override.default_agent || override.default_custom_agent ? "Overridden for this project." : "Inherited from All projects."}
+            title={s.projectModel}
+            desc={override.default_agent || override.default_custom_agent ? s.localValue : s.globalValue}
           >
             <UnifiedPicker
               allowBots={false}
               allowCustom
-              label="Project default model & provider"
+              label={s.projectModel}
               who={defWho}
               model={defModel}
               effort={defEffort}
@@ -487,8 +502,8 @@ function ProjectOverridesView({
             />
           </Item>
           <Item
-            title="Default permission mode"
-            desc="Applied to new tasks in this project when no mode is selected manually."
+            id="project-permission" hit={hit} title={s.permission}
+            desc={s.permissionHint}
             stack
           >
             {[
@@ -508,7 +523,7 @@ function ProjectOverridesView({
             ))}
           </Item>
         </Card>
-        <Group title="Provider overrides for this project">
+        <Group title={s.providerOverrides}>
           <Card>
             {(["codex", "claude", "opencode", "antigravity"] as const).map((kind) => {
               const pov = override.providers?.[kind] ?? {};
@@ -525,12 +540,12 @@ function ProjectOverridesView({
                     <AgentIcon kind={kind} size={15} />
                     <strong style={{ fontSize: 13 }}>{kind}</strong>
                     <span className="meta u-push">
-                      {state === "inherit" ? `Inherited (${inherited ? "enabled" : "disabled"})` : state === "on" ? "Enabled" : "Disabled"}
+                      {state === "inherit" ? `${s.inherit} (${inherited ? s.on : s.off})` : state === "on" ? s.on : s.off}
                     </span>
                     {([
-                      ["inherit", "Inherit"],
-                      ["on", "Enable"],
-                      ["off", "Disable"],
+                      ["inherit", s.inherit],
+                      ["on", s.enable],
+                      ["off", s.disable],
                     ] as const).map(([id, label]) => (
                       <Option
                         key={id}
@@ -543,10 +558,10 @@ function ProjectOverridesView({
                   </div>
                   <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                     <OverrideField label={`${kind} project command`} value={pov.command ?? ""}
-                      placeholder={settings.providers?.[kind]?.command || `Inherit command (${kind})`}
+                      placeholder={settings.providers?.[kind]?.command || s.inheritCommand(kind)}
                       onSave={(command) => updateProv({ command: command || null })} />
                     <OverrideField label={`${kind} project config dir`} value={pov.config_dir ?? ""}
-                      placeholder={settings.providers?.[kind]?.config_dir || "Inherit config folder"}
+                      placeholder={settings.providers?.[kind]?.config_dir || s.inheritFolder}
                       onSave={(dir) => updateProv({ config_dir: dir || null })} />
                   </div>
                 </div>
@@ -564,9 +579,9 @@ function ProjectOverridesView({
       <>
         {banner}
         <Card>
-          <Item title={s.saveByDefault} desc="Override global token saving default for new tasks in this project." stack>
+          <Item title={s.saveByDefault} desc={s.overrideSaving} stack>
             {([
-              ["inherit", `Inherit (${settings.saving.enabled ? s.on : s.off})`],
+              ["inherit", `${s.inherit} (${settings.saving.enabled ? s.on : s.off})`],
               ["on", s.on],
               ["off", s.off],
             ] as const).map(([id, label]) => (
@@ -586,9 +601,9 @@ function ProjectOverridesView({
       <>
         {banner}
         <Card>
-          <Item title={s.onByDefault} desc="Override automatic PR failure fixes for this project." stack>
+          <Item title={s.onByDefault} desc={s.overrideFix} stack>
             {([
-              ["inherit", `Inherit (${settings.auto_fix.enabled ? s.on : s.off})`],
+              ["inherit", `${s.inherit} (${settings.auto_fix.enabled ? s.on : s.off})`],
               ["on", s.on],
               ["off", s.off],
             ] as const).map(([id, label]) => (
@@ -607,9 +622,9 @@ function ProjectOverridesView({
       <>
         {banner}
         <Card>
-          <Item title={s.folder} desc="Override where worktrees are created for this project." stack>
+          <Item title={s.folder} desc={s.overrideFolder} stack>
             <div className="pathbox mono" title={override.worktrees_dir ?? undefined}>
-              <span className="ell">{override.worktrees_dir ?? `Inherit (${settings.worktrees_dir ?? "~/.orpheus/worktrees"})`}</span>
+              <span className="ell">{override.worktrees_dir ?? `${s.inherit} (${settings.worktrees_dir ?? "~/.orpheus/worktrees"})`}</span>
             </div>
             <button
               type="button"
@@ -642,8 +657,8 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
   const s = t.settings;
   const ctx = { settings, save, hit };
   const savingSave = (change: Partial<Settings["saving"]>) => save({ saving: { ...settings.saving, ...change } });
-  if (scope && setScope && projectName && ["agents", "saving", "autofix", "worktrees"].includes(page)) {
-    return <ProjectOverridesView key={scope} page={page} settings={settings} save={save} scope={scope} setScope={setScope} projectName={projectName} />;
+  if (scope && setScope && projectName && OVERRIDE_PAGES.includes(page)) {
+    return <ProjectOverridesView hit={hit} key={scope} page={page} settings={settings} save={save} scope={scope} setScope={setScope} projectName={projectName} />;
   }
   switch (page) {
     case "agents": {

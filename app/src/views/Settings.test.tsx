@@ -50,6 +50,12 @@ it("switches between global and project scope and saves project overrides", asyn
   });
 
   expect(el.textContent).toContain("Default permission mode");
+  const page = (name: string) => Array.from(el.querySelectorAll<HTMLButtonElement>(".setnav button")).find(b => b.textContent === name)!.click();
+  await act(() => page("Notifications"));
+  expect(el.querySelector('[aria-label="Settings scope"]')).toBeNull();
+  expect(el.textContent).toContain("Applies to all projects");
+  await act(() => page("Providers"));
+  expect(el.querySelector<HTMLSelectElement>(".setscope select")!.value).toBe("/repo/alpha");
   const acceptBtn = Array.from(el.querySelectorAll("button")).find((b) => b.textContent === "Accept edits")!;
   await act(async () => {
     acceptBtn.click();
@@ -62,6 +68,9 @@ it("switches between global and project scope and saves project overrides", asyn
     const resetBtn = Array.from(el.querySelectorAll("button")).find((b) => b.textContent === "Reset project overrides")!;
     resetBtn.click();
   });
+  expect(saveSpy).toHaveBeenCalledTimes(1);
+  expect(document.querySelector(".dialog")?.textContent).toContain("Alpha");
+  await act(async () => document.querySelector<HTMLButtonElement>(".dialog .danger")!.click());
   expect(saveSpy.mock.calls[1][0].project_overrides?.["/repo/alpha"]).toBeUndefined();
 
   await act(() => root.unmount());
