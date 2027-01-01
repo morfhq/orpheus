@@ -22,7 +22,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Agent, api, type editorClient, type EditorFile, type LintDiagnostic } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { baseName } from "../store/board";
@@ -115,6 +115,11 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
   const [quickIdx, setQuickIdx] = useState(0);
+  const quickList = useId();
+  const quickRow = useRef<HTMLButtonElement>(null);
+  const selectedTab = useRef<HTMLButtonElement>(null);
+  const quickReturn = useRef<HTMLElement | null>(null);
+  const focusSelectedTab = useRef(false);
 
   const activeTab = useMemo(() => tabs.find((t) => t.path === activePath) ?? null, [tabs, activePath]);
 
@@ -436,13 +441,40 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
   const treeNodes = useMemo(() => buildTree(visibleFiles), [visibleFiles]);
   const quickResults = useMemo(() => fuzzyFilter(files, quickQuery, 40), [files, quickQuery]);
 
+  const quickIndex = Math.min(quickIdx, quickResults.length - 1);
+  useLayoutEffect(() => {
+    if (quickOpen) quickRow.current?.scrollIntoView?.({ block: "nearest" });
+  }, [quickOpen, quickIndex, quickQuery]);
+  useLayoutEffect(() => {
+    if (!active || quickOpen) return;
+    selectedTab.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (focusSelectedTab.current) {
+      focusSelectedTab.current = false;
+      selectedTab.current?.focus();
+    }
+  }, [active, activePath, quickOpen]);
+
+  const openQuick = () => {
+    if (!quickOpen) quickReturn.current = document.activeElement as HTMLElement | null;
+    setQuickOpen(true);
+    setQuickQuery("");
+    setQuickIdx(0);
+  };
+  const dismissQuick = () => {
+    setQuickOpen(false);
+    quickReturn.current?.focus();
+  };
+  const pickQuick = (path: string) => {
+    focusSelectedTab.current = true;
+    setQuickOpen(false);
+    void openFile(path);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === "p") {
       e.preventDefault();
-      setQuickOpen(true);
-      setQuickQuery("");
-      setQuickIdx(0);
+      openQuick();
     } else if (mod && e.key.toLowerCase() === "s") {
       e.preventDefault();
       e.stopPropagation();
@@ -581,6 +613,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                     <button
                       type="button"
                       role="tab"
+                      ref={isSelected ? selectedTab : null}
                       aria-selected={isSelected}
                       tabIndex={isSelected ? 0 : -1}
                       onClick={() => setActivePath(tab.path)}
@@ -610,11 +643,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 type="button"
                 className="btn sm ghost"
                 title="Quick Open (Ctrl+P)"
-                onClick={() => {
-                  setQuickOpen(true);
-                  setQuickQuery("");
-                  setQuickIdx(0);
-                }}
+                onClick={openQuick}
               >
                 <Search size={13} />
                 <span className="kbd">Ctrl+P</span>
@@ -712,11 +741,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                     <button
                       type="button"
                       className="btn white sm"
-                      onClick={() => {
-                        setQuickOpen(true);
-                        setQuickQuery("");
-                        setQuickIdx(0);
-                      }}
+                      onClick={openQuick}
                     >
                       <Search size={13} />
                       Quick Open File
@@ -788,11 +813,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 onCursor={setCursor}
                 onLanguage={setLanguage}
                 onSave={() => void saveActive()}
-                onQuickOpen={() => {
-                  setQuickOpen(true);
-                  setQuickQuery("");
-                  setQuickIdx(0);
-                }}
+                onQuickOpen={openQuick}
               />
             )}
           </div>
@@ -904,7 +925,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
 
       {/* Ctrl+P Quick Open Palette */}
       {quickOpen && (
-        <div className="zed-quick-backdrop" onClick={() => setQuickOpen(false)}>
+        <div className="zed-quick-backdrop" onClick={dismissQuick}>
           <div className="zed-quick" onClick={(e) => e.stopPropagation()}>
             <div className="zed-quick-input">
               <Search size={14} />
@@ -912,6 +933,12 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 autoFocus
                 type="text"
                 placeholder="Open file by name or path…"
+                role="combobox"
+                aria-label={t.tabLabels.quickFile}
+                aria-controls={quickList}
+                aria-expanded
+                aria-autocomplete="list"
+                aria-activedescendant={quickIndex >= 0 ? `${quickList}-${quickIndex}` : undefined}
                 value={quickQuery}
                 onChange={(e) => {
                   setQuickQuery(e.target.value);
@@ -919,23 +946,23 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
-                    setQuickOpen(false);
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dismissQuick();
                   } else if (e.key === "ArrowDown") {
                     e.preventDefault();
-                    setQuickIdx((i) => Math.min(i + 1, Math.max(0, quickResults.length - 1)));
+                    setQuickIdx(Math.min(quickIndex + 1, Math.max(0, quickResults.length - 1)));
                   } else if (e.key === "ArrowUp") {
                     e.preventDefault();
-                    setQuickIdx((i) => Math.max(i - 1, 0));
-                  } else if (e.key === "Enter" && quickResults[quickIdx]) {
+                    setQuickIdx(Math.max(quickIndex - 1, 0));
+                  } else if (e.key === "Enter" && quickResults[quickIndex]) {
                     e.preventDefault();
-                    const picked = quickResults[quickIdx]!;
-                    setQuickOpen(false);
-                    void openFile(picked.path);
+                    pickQuick(quickResults[quickIndex].path);
                   }
                 }}
               />
             </div>
-            <div className="zed-quick-results">
+            <div id={quickList} role="listbox" className="zed-quick-results">
               {quickResults.length === 0 && <p className="zed-tree-empty">No matching files</p>}
               {quickResults.map((f, i) => {
                 const badge = fileBadge(f.path);
@@ -946,12 +973,14 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                   <button
                     key={f.path}
                     type="button"
-                    className={`zed-quick-row ${i === quickIdx ? "on" : ""}`}
-                    onMouseEnter={() => setQuickIdx(i)}
-                    onClick={() => {
-                      setQuickOpen(false);
-                      void openFile(f.path);
-                    }}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === quickIndex}
+                    id={`${quickList}-${i}`}
+                    ref={i === quickIndex ? quickRow : null}
+                    className={`zed-quick-row ${i === quickIndex ? "on" : ""}`}
+                    onMouseMove={() => setQuickIdx(i)}
+                    onClick={() => pickQuick(f.path)}
                   >
                     <span className="zed-lang-tag" style={{ color: badge.color }}>{badge.tag}</span>
                     <span className="u-bold">{name}</span>

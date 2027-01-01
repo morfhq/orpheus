@@ -233,3 +233,30 @@ it("restores focus to the code surface after closing a drawer and skips hidden e
   expect(focusWorkspaceEditor(el)).toBe(false);
   el.remove();
 });
+
+it("announces and reveals the chosen Quick Open file, then focuses its tab", async () => {
+  document.body.appendChild(el);
+  const files = Array.from({length: 30}, (_, i) => ({ path: `file-${i}.ts`, status: null }));
+  vi.mocked(api.editorTree).mockResolvedValue({ ...tree, files });
+  await mount();
+  const key = (node: Element, key: string, ctrlKey = false) => act(async () => {
+    node.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true }));
+  });
+  const control = el.querySelector<HTMLButtonElement>('[title="Quick Open (Ctrl+P)"]')!;
+  control.focus();
+  await key(control, "p", true);
+  const combo = () => el.querySelector<HTMLInputElement>('[role="combobox"]')!;
+  await key(combo(), "Escape");
+  expect(document.activeElement).toBe(control);
+  await key(control, "p", true);
+  const last = el.querySelectorAll<HTMLButtonElement>('[role="option"]')[29];
+  const scroll = vi.fn();
+  last.scrollIntoView = scroll;
+  for (let i = 0; i < 29; i++) await key(combo(), "ArrowDown");
+  expect(combo().getAttribute("aria-activedescendant")).toBe(last.id);
+  expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+  await key(combo(), "Enter");
+  expect(document.activeElement).toBe(el.querySelector('[role="tab"][aria-selected="true"]'));
+  expect(document.activeElement?.textContent).toBe(last.textContent);
+  el.remove();
+});

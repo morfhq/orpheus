@@ -78,6 +78,7 @@ export const pt: Copy = {
     empty: "Esta conversa não tem mensagens legíveis.",
   },
   tabLabels: {
+    quickFile: "Abrir arquivo por nome ou caminho",
     files: "Arquivos abertos",
     unsaved: "Alterações não salvas",
     quick: "Seleção rápida entre provedores",
