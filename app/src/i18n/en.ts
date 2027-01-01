@@ -1136,6 +1136,7 @@ export const en = {
     recheck: "Check again",
   },
   welcome: {
+    checkingBranch: "Checking the project branch…",
     chooseTitle: "Choose a project", chooseHint: "Select a folder to see which providers and branches are available.",
     setup: "Set up a provider", setupHint: "Install or sign in to the selected provider, or choose another one below.",
     unchecked: "Installed · sign-in unchecked", configured: "Custom configuration · status unchecked",

@@ -92,7 +92,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   const [first] = useState(() => recall(project));
   const [who, setWho] = useState(first.who);
   const [worktree, setWorktree] = useState(!!issue || first.worktree);
-  const [branches, setBranches] = useState<Branches>();
+  const [branches, setBranches] = useState<Branches | null>();
   /** `undefined` is the main branch, `""` the current commit. */
   const [base, setBase] = useState<string>();
   // Empty means "no choice": the bot's or the settings' value applies.
@@ -170,7 +170,9 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
 
   const status = availability(effectiveSettings, checks.tools, agent.kind, account);
   const gitMissing = isolated && checks.tools?.some(tool => tool.name === "git" && !tool.found) === true;
-  const blocked = gitMissing || (racing ? runners.some(r => !r.who) : status.blocked);
+  const checkingBranch = !!project && branches === undefined;
+  const needsSetup = gitMissing || (racing ? runners.some(r => !r.who) : status.blocked);
+  const blocked = needsSetup || (isolated && checkingBranch);
   const field = useRef<HTMLTextAreaElement>(null);
   const drop = useFileDrop(field, write, !terminal && !!project && modal !== "palette");
   const attach = async () => {
@@ -197,7 +199,11 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     let stale = false;
     setBase(undefined);
     setBranches(undefined);
-    if (project) api.branches(project).then((b) => !stale && setBranches(b)).catch((e) => !stale && useApp.getState().fail(e, texts().newTask.branchesFailed));
+    if (project) api.branches(project).then((b) => !stale && setBranches(b)).catch((e) => {
+      if (stale) return;
+      setBranches(null);
+      useApp.getState().fail(e, texts().newTask.branchesFailed);
+    });
     return () => {
       stale = true;
     };
@@ -240,9 +246,8 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
         setBusy(false);
         return;
       }
-      // Ctrl+Enter can beat the branch list, and the core would start from what is checked out.
-      const known = base ?? (branches ?? (await api.branches(project).catch(() => undefined)))?.default;
-      const from = isolated ? known || undefined : undefined;
+      // Submit the same base that was shown before the user approved this launch.
+      const from = isolated ? baseBranch || undefined : undefined;
       const { apply, open } = useApp.getState();
       if (racing) {
         const agents = await api.createRace({ project, prompt, saving, base_branch: from, issue, runners: runners.map(toRunner) });
@@ -354,7 +359,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     )}
   </>;
   const projectPicker = <ProjectChip projects={projects} value={project} onPick={pickProject} />;
-  const location = worktree ? t.welcome.isolation(baseBranch || t.welcome.head)
+  const location = checkingBranch ? t.welcome.checkingBranch : worktree ? t.welcome.isolation(baseBranch || t.welcome.head)
     : t.welcome.checkout(branches?.current || t.welcome.head);
   const input = <textarea aria-label={t.newTask.describe} className={advanced ? "prompt composed" : undefined}
     ref={field} onPaste={drop.onPaste} autoFocus readOnly={busy}
@@ -577,7 +582,8 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
         </div>
       )}
 
-      {blocked && <div role="status" className="row launch-controls" style={{padding: "0 18px 10px"}}>
+      {checkingBranch && isolated && <span className="meta" role="status" style={{padding: "0 18px 10px"}}>{t.welcome.checkingBranch}</span>}
+      {needsSetup && <div role="status" className="row launch-controls" style={{padding: "0 18px 10px"}}>
         <span className="meta">{gitMissing ? t.welcome.gitMissing : t.welcome.setupHint}</span>
         <button className="btn sm" onClick={() => useApp.getState().open({name:"settings", page:"agents"})}>{t.welcome.openSettings}</button>
       </div>}

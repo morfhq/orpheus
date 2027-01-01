@@ -1129,6 +1129,7 @@ export const pt: Copy = {
     recheck: "Verificar de novo",
   },
   welcome: {
+    checkingBranch: "Verificando a branch do projeto…",
     chooseTitle: "Escolha um projeto", chooseHint: "Escolha uma pasta para ver os provedores e branches disponíveis.",
     setup: "Configurar um provedor", setupHint: "Instale ou entre no provedor selecionado, ou escolha outro abaixo.",
     unchecked: "Instalado · login não verificado", configured: "Configuração personalizada · estado não verificado",

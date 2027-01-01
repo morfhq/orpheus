@@ -80,3 +80,30 @@ it("keeps unavailable providers out of readiness and treats custom commands sepa
   expect(availability(settings, missing, "codex").blocked).toBe(true);
   expect(availability({ ...settings, providers: { codex: { ...defaultProviderConfig(), command: "/custom" } } }, missing, "codex").blocked).toBe(false);
 });
+
+it("waits for the displayed worktree base and sends the same named account from both composers", async () => {
+  const account = { id: "work", provider: "codex" as const, label: "Team CLI", config_dir: "/profiles/work" };
+  useApp.setState({ settings: { ...settings, accounts: [account] }, projects: ["/new"] });
+  let release!: () => void;
+  vi.mocked(api.branches).mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve({ default: "main", current: "develop", all: ["main", "develop"], older: [] });
+  }));
+  vi.mocked(api.createAgent).mockRejectedValue(new Error("Intercepted launch"));
+  await act(async () => root.render(<NewTask inline />));
+  await act(() => type("Keep my worktree"));
+  expect(el.textContent).toContain("Checking the project branch");
+  expect(button("Start task").disabled).toBe(true);
+  await act(async () => release());
+  expect(el.textContent).toContain("New worktree from main");
+  await act(() => button("Default account").click());
+  await act(() => button("Team CLI").click());
+  await act(async () => button("Start task").click());
+  expect(api.createAgent).toHaveBeenCalledWith(expect.objectContaining({
+    kind: "codex", account: "work", base_branch: "main", worktree: true, prompt: "Keep my worktree",
+  }));
+  expect(el.querySelector("textarea")!.value).toBe("Keep my worktree");
+  await act(() => el.querySelector<HTMLButtonElement>('[aria-label="More options"]')!.click());
+  await act(async () => button("Create task").click());
+  expect(vi.mocked(api.createAgent).mock.calls[1]).toEqual(vi.mocked(api.createAgent).mock.calls[0]);
+  expect(api.branches).toHaveBeenCalledOnce();
+});
