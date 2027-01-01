@@ -156,12 +156,12 @@ export function Sidebar() {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span className="grp">{t.sidebar.projects}</span>
-        {Object.values(marks).some(m=>(m.until??0)>clock) && <button className="btn sm ghost" onClick={()=>reveal(!muted)}>{muted?"Hide":"Show"} snoozed</button>}
-        {grouping && <Dialog label="Group thread" top={120} width={420} onClose={()=>group("")} onConfirm={saveGroup}>
-          <div style={{padding:18}}><h3>Group thread</h3>
-            <input autoFocus className="field" placeholder="Leave blank to ungroup" list="thread-groups" value={name} onChange={e=>rename(e.target.value)} maxLength={60}/>
+        {Object.values(marks).some(m=>(m.until??0)>clock) && <button className="btn sm ghost" onClick={()=>reveal(!muted)}>{muted ? t.threadList.hide : t.threadList.show}</button>}
+        {grouping && <Dialog label={t.threadList.groupTitle} top={120} width={420} onClose={()=>group("")} onConfirm={saveGroup}>
+          <div style={{padding:18}}><h3>{t.threadList.groupTitle}</h3>
+            <input autoFocus className="field" aria-label={t.threadList.groupTitle} placeholder={t.threadList.ungroup} list="thread-groups" value={name} onChange={e=>rename(e.target.value)} maxLength={60}/>
             <datalist id="thread-groups">{Array.from(new Set(Object.values(marks).map(m=>m.group).filter(Boolean))).map(g=><option key={g} value={g}/>)}</datalist>
-            <button className="btn" onClick={saveGroup}>Save</button>
+            <button className="btn" onClick={saveGroup}>{t.common.save}</button>
           </div>
         </Dialog>}
         {projects.map((p) => {
@@ -185,7 +185,7 @@ export function Sidebar() {
                   onClick={() => (open({ name: "board" }), useApp.setState({ filter: filter === p ? null : p }))}
                 >
                   <span className="pmark">{pname(p)[0]?.toUpperCase()}</span>
-                  <span className="ell">{pname(p)}{activeCount > 0 ? " · active" : ""}</span>
+                  <span className="ell">{pname(p)}{activeCount > 0 ? ` · ${t.threadList.active}` : ""}</span>
                   <span className="n">{sessions.length}</span>
                 </button>
                 <button className="fold" aria-label={t.menu.newTerminalIn(pname(p))} title={t.menu.newTerminal} onClick={() => void openTerminal(p)}>
@@ -227,10 +227,10 @@ export function Sidebar() {
                           if (from && !depth) { e.preventDefault(); mark(moveBefore(sorted,marks,from,a.id)); }
                         }}
                         onContextMenu={(e) => showMenu(e, [
-                          {label:marks[a.id]?.pin?"Unpin":"Pin",disabled:!!depth,run:()=>change(a.id,{pin:!marks[a.id]?.pin})},
-                          {label:"Group…",disabled:!!depth,run:()=>{group(a.id);rename(marks[a.id]?.group??"");}},
-                          (marks[a.id]?.until??0)>clock ? {label:"Wake up",run:()=>change(a.id,{until:0})} :
-                            {label:"Snooze for 1 hour",run:()=>change(a.id,{until:Date.now()+3600000})},
+                          {label:marks[a.id]?.pin?t.threadList.unpin:t.threadList.pin,disabled:!!depth,run:()=>change(a.id,{pin:!marks[a.id]?.pin})},
+                          {label:t.threadList.group,disabled:!!depth,run:()=>{group(a.id);rename(marks[a.id]?.group??"");}},
+                          (marks[a.id]?.until??0)>clock ? {label:t.threadList.wake,run:()=>change(a.id,{until:0})} :
+                            {label:t.threadList.snooze,run:()=>change(a.id,{until:Date.now()+3600000})},
                           {separator:true}, ...agentMenu(a)
                         ])}
                       >
@@ -283,7 +283,7 @@ export function Sidebar() {
             <span className="grp" style={{ flex: 1 }}>Orpheus Reach</span>
             <button
               className="fold"
-              title="Sync remote Reach machines"
+              title={t.threadList.sync}
               onClick={() => {
                 setReachBusy(true);
                 void loadReachSnapshots().finally(() => setReachBusy(false));
@@ -315,7 +315,7 @@ export function Sidebar() {
                   return (
                     <button key={ra.id} type="button" className="thread-card"
                       aria-current={view.name === "remote" && view.host === h.id && view.id === ra.id ? "page" : undefined}
-                      onClick={() => open({ name: "remote", host: h.id, id: ra.id })} title={`${ra.title || "Untitled"} · ${h.name}`}>
+                      onClick={() => open({ name: "remote", host: h.id, id: ra.id })} title={`${ra.title || t.common.untitled} · ${h.name}`}>
                       <div className="thread-top">
                         <AgentIcon kind={ra.kind} size={14} />
                         <span className="thread-name ell">{ra.title || t.common.untitled}</span>
