@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultEditorPrefs, defaultProviderConfig, mergeProviderConfig, formatArgsLine, parseArgsLine, parseVersionTag } from "./settingsUtils";
+import { defaultEditorPrefs, defaultProviderConfig, mergeProviderConfig, formatArgsLine, parseArgsLine, parseMcpPairs, parseVersionTag } from "./settingsUtils";
 
 describe("settingsUtils", () => {
   it("merges provider config patches atop clean defaults", () => {
@@ -51,4 +51,14 @@ it("round-trips provider arguments with spaces, quotes and Windows paths", () =>
   expect(parseArgsLine(formatArgsLine(args))).toEqual(args);
   expect(parseArgsLine("--config 'my folder' --title=\"a b\"")).toEqual(["--config", "my folder", "--title=a b"]);
   expect(() => parseArgsLine('--title "unfinished')).toThrow();
+});
+
+it("preserves MCP values and identifies ambiguous lines before submitting", () => {
+  expect(parseMcpPairs("ONE=alpha=1\r\nTWO={{secret:KEY}}\n", false).values)
+    .toEqual({ ONE: "alpha=1", TWO: "{{secret:KEY}}" });
+  expect(parseMcpPairs("ONE=alpha\n\nONE=two", false)).toEqual({ error: "duplicate", line: 3 });
+  expect(parseMcpPairs("X-Key=1\nx-KEY=2", true)).toEqual({ error: "duplicate", line: 2 });
+  for (const bad of ["=missing", "no-value", "key value=nospace"]) {
+    expect(parseMcpPairs(bad, false)).toEqual({ error: "malformed", line: 1 });
+  }
 });

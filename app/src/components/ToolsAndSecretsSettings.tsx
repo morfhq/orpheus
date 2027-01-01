@@ -1,8 +1,9 @@
-import { KeyRound, LogIn, Plus, Server, Sparkles, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { KeyRound, Pencil, LogIn, Plus, Server, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { api, type McpServerDef, type SecretMeta, type SkillDef } from "../lib/ipc";
 import { useApp } from "../store/app";
-import { formatArgsLine, parseArgsLine } from "../store/settingsUtils";
+import { formatArgsLine, parseArgsLine, parseMcpPairs } from "../store/settingsUtils";
 import { inScope, removeSecret, saveSecret } from "../lib/projectSecrets";
 import { useT } from "../i18n/useT";
 import { Switch } from "./ui";
@@ -18,13 +19,17 @@ function ScopedTools({
   scope,
   hit,
 }: ToolsProps) {
-  const copy = useT().secrets;
+  const { secrets: copy, toolForms: labels, common } = useT();
+  const destination = scope || copy.global;
   const { fail, toast, apply, open } = useApp.getState();
   const [mcp, setMcp] = useState<McpServerDef[]>([]);
   const [skills, setSkills] = useState<SkillDef[]>([]);
   const [secrets, setSecrets] = useState<SecretMeta[]>([]);
 
   // MCP draft
+  const form = useRef<HTMLFormElement>(null);
+  const [editing, setEditing] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const [mcpName, setMcpName] = useState("");
   const [mcpTransport, setMcpTransport] = useState<"stdio" | "http">("stdio");
   const [mcpCommand, setMcpCommand] = useState("");
@@ -32,6 +37,21 @@ function ScopedTools({
   const [mcpUrl, setMcpUrl] = useState("");
   const [mcpAuth, setMcpAuth] = useState("");
   const [mcpEnvText, setMcpEnvText] = useState("");
+
+  const pairs = parseMcpPairs(mcpEnvText, mcpTransport === "http");
+
+  const editServer = (server?: McpServerDef) => {
+    setEditing(server?.id);
+    setMcpName(server?.name ?? "");
+    setMcpTransport(server?.transport === "http" ? "http" : "stdio");
+    setMcpCommand(server?.command ?? "");
+    setMcpArgs(formatArgsLine(server?.args ?? []));
+    setMcpUrl(server?.url ?? "");
+    setMcpAuth(server?.auth_command ?? "");
+    const fields = server?.transport === "http" ? server.headers : server?.env;
+    setMcpEnvText(Object.entries(fields ?? {}).map(([key, value]) => `${key}=${value}`).join("\n"));
+    if (server) form.current?.querySelector("input")?.focus();
+  };
 
   // Skill draft
   const [skillName, setSkillName] = useState("");
@@ -50,8 +70,8 @@ function ScopedTools({
         api.listSkills(scope || null),
         api.listSecrets(),
       ]);
-      setMcp(m);
-      setSkills(sk);
+      setMcp(m.filter(s => (s.project || "") === (scope || "")));
+      setSkills(sk.filter(s => s.scope === (scope ? "project" : "orpheus")));
       setSecrets(sec.filter(s => inScope(s, scope)));
     } catch (e) {
       fail(e);
@@ -62,16 +82,22 @@ function ScopedTools({
     void reload();
   }, [scope]);
 
+  const remove = async (name: string, action: () => Promise<unknown>) => {
+    try {
+      if (!await ask(labels.confirm(name, destination), { kind: "warning" })) return;
+      await action();
+      await reload();
+    } catch (e) { fail(e); }
+  };
+
   const addMcp = async (e: React.FormEvent) => {
     e.preventDefault();
-    const kv: Record<string, string> = {};
-    for (const line of mcpEnvText.split("\n")) {
-      const idx = line.indexOf("=");
-      if (idx > 0) kv[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-    }
+    if (!pairs.values || saving) return;
+    const kv = pairs.values;
+    setSaving(true);
     try {
       await api.saveMcp({
-        id: "",
+        id: editing || "",
         name: mcpName.trim(),
         transport: mcpTransport,
         command: mcpTransport === "stdio" ? mcpCommand.trim() : null,
@@ -80,19 +106,16 @@ function ScopedTools({
         env: mcpTransport === "stdio" ? kv : {},
         headers: mcpTransport === "http" ? kv : {},
         auth_command: mcpAuth.trim() || null,
-        enabled: true,
+        enabled: mcp.find(s => s.id === editing)?.enabled ?? true,
         project: scope || null,
       });
-      setMcpName("");
-      setMcpCommand("");
-      setMcpArgs("");
-      setMcpUrl("");
-      setMcpAuth("");
-      setMcpEnvText("");
-      toast({ text: "MCP server saved" });
+      editServer();
+      toast({ text: labels.saved });
       await reload();
     } catch (err) {
       fail(err);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -103,7 +126,7 @@ function ScopedTools({
       setSkillName("");
       setSkillDesc("");
       setSkillBody("");
-      toast({ text: "Skill saved" });
+      toast({ text: labels.skillSaved });
       await reload();
     } catch (err) {
       fail(err);
@@ -131,20 +154,20 @@ function ScopedTools({
         <h3 className="setgrp">
           <span className="row" style={{ gap: 6 }}>
             <Server size={14} />
-            MCP Servers
+            {labels.server}
           </span>
         </h3>
         <div className="setcard">
           {mcp.length === 0 && (
             <div className="setitem">
               <span className="meta">
-                No Orpheus-managed MCP servers yet. Use {"{{secret:NAME}}"} in env/headers to inject private secrets.
+                {labels.none}
               </span>
             </div>
           )}
           {mcp.map((s) => (
             <div key={s.id} className="setitem">
-              <div className="row" style={{ gap: 10 }}>
+              <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="row" style={{ gap: 8 }}>
                     <strong>{s.name}</strong>
@@ -172,11 +195,14 @@ function ScopedTools({
                     }
                   >
                     <LogIn size={13} />
-                    Authenticate
+                    {labels.auth}
                   </button>
                 )}
+                <button type="button" className="btn sm ghost" disabled={saving} aria-label={`${common.edit} ${s.name}`} onClick={() => editServer(s)}>
+                  <Pencil size={13} />
+                </button>
                 <Switch
-                  label={`Toggle ${s.name}`}
+                  label={`${labels.toggle} ${s.name}`}
                   on={s.enabled}
                   onClick={() =>
                     void api
@@ -185,36 +211,37 @@ function ScopedTools({
                       .catch((err) => fail(err))
                   }
                 >
-                  {s.enabled ? "Enabled" : "Disabled"}
+                  {s.enabled ? labels.enabled : labels.disabled}
                 </Switch>
                 <button
                   type="button"
                   className="btn sm ghost"
-                  aria-label={`Remove ${s.name}`}
-                  onClick={() =>
-                    void api
-                      .deleteMcp(s.id)
-                      .then(reload)
-                      .catch((err) => fail(err))
-                  }
+                  aria-label={`${labels.remove} ${s.name}`}
+                  disabled={saving}
+                  onClick={() => void remove(s.name, async () => {
+                    await api.deleteMcp(s.id);
+                    if (s.id === editing) editServer();
+                  })}
                 >
                   <Trash2 size={13} />
                 </button>
               </div>
             </div>
           ))}
-          <form className="setitem" onSubmit={(e) => void addMcp(e)} style={{ display: "grid", gap: 8 }}>
+          <form className="setitem" ref={form} onSubmit={(e) => void addMcp(e)}>
+            <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, display: "grid", minWidth: 0, gap: 8 }}>
+            <strong style={{ overflowWrap: "anywhere" }}>{editing ? common.edit : labels.add} · {destination}</strong>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <input
-                aria-label="MCP server name"
+                aria-label={labels.mcpName}
                 className="field"
                 style={{ flex: 1, minWidth: 140 }}
-                placeholder="Server name (e.g. Linear)"
+                placeholder={labels.nameHint}
                 value={mcpName}
                 onChange={(e) => setMcpName(e.target.value)}
               />
               <select
-                aria-label="MCP transport"
+                aria-label={labels.transport}
                 className="field"
                 style={{ width: 110 }}
                 value={mcpTransport}
@@ -226,25 +253,25 @@ function ScopedTools({
               {mcpTransport === "stdio" ? (
                 <>
                   <input
-                    aria-label="MCP command"
+                    aria-label={labels.command}
                     className="field mono"
                     style={{ flex: 1, minWidth: 140 }}
-                    placeholder="Command (e.g. npx)"
+                    placeholder={labels.commandHint}
                     value={mcpCommand}
                     onChange={(e) => setMcpCommand(e.target.value)}
                   />
                   <input
-                    aria-label="MCP arguments"
+                    aria-label={labels.args}
                     className="field mono"
                     style={{ flex: 1.3, minWidth: 180 }}
-                    placeholder="Args (e.g. -y @modelcontextprotocol/server-github)"
+                    placeholder={labels.argsHint}
                     value={mcpArgs}
                     onChange={(e) => setMcpArgs(e.target.value)}
                   />
                 </>
               ) : (
                 <input
-                  aria-label="MCP URL"
+                  aria-label={labels.url}
                   className="field mono"
                   style={{ flex: 2, minWidth: 220 }}
                   placeholder="https://mcp.example.com/sse"
@@ -255,26 +282,38 @@ function ScopedTools({
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <input
-                aria-label="MCP auth command"
+                aria-label={labels.login}
                 className="field mono"
                 style={{ flex: 1, minWidth: 180 }}
-                placeholder="Optional auth command (e.g. npx linear-mcp login)"
+                placeholder={labels.loginHint}
                 value={mcpAuth}
                 onChange={(e) => setMcpAuth(e.target.value)}
               />
-              <input
-                aria-label="MCP env or headers"
+            </div>
+            <label className="prov-field">
+              {mcpTransport === "http" ? labels.headers : labels.env}
+              <textarea
                 className="field mono"
-                style={{ flex: 1.4, minWidth: 200 }}
-                placeholder={mcpTransport === "http" ? "Header: Authorization=Bearer {{secret:KEY}}" : "Env: TOKEN={{secret:KEY}}"}
+                rows={3}
+                style={{ height: "auto", padding: 8 }}
+                aria-invalid={!!pairs.error}
+                aria-describedby="mcp-pairs-help"
+                placeholder={mcpTransport === "http" ? "Authorization=Bearer {{secret:KEY}}" : "TOKEN={{secret:KEY}}"}
                 value={mcpEnvText}
                 onChange={(e) => setMcpEnvText(e.target.value)}
               />
-              <button type="submit" className="btn sm white" disabled={!mcpName.trim()}>
-                <Plus size={13} />
-                Add MCP
+            </label>
+            <span className="meta" id="mcp-pairs-help">{labels.hint}</span>
+            {pairs.error && <span className="err" role="alert">{labels[pairs.error]} {pairs.line}</span>}
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <span className="meta">{labels.manual}</span>
+              {editing && <button type="button" className="btn sm" onClick={() => editServer()}>{common.cancel}</button>}
+              <button type="submit" className="btn sm white u-push"
+                disabled={!mcpName.trim() || !!pairs.error || !(mcpTransport === "stdio" ? mcpCommand : mcpUrl).trim()}>
+                {editing ? common.save : <><Plus size={13} />{labels.add}</>}
               </button>
             </div>
+            </fieldset>
           </form>
         </div>
       </section>
@@ -283,27 +322,27 @@ function ScopedTools({
         <h3 className="setgrp">
           <span className="row" style={{ gap: 6 }}>
             <Sparkles size={14} />
-            Skills
+            {labels.skills}
           </span>
         </h3>
         <div className="setcard">
           {skills.length === 0 && (
             <div className="setitem">
-              <span className="meta">No Orpheus-managed skills yet. Enabled skills are injected into task prompts across providers.</span>
+              <span className="meta">{labels.skillsEmpty}</span>
             </div>
           )}
           {skills.map((sk) => (
-            <div key={`${sk.scope}:${sk.id}`} className="setitem">
-              <div className="row" style={{ gap: 10 }}>
+            <div key={`${destination}:${sk.id}`} className="setitem">
+              <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="row" style={{ gap: 8 }}>
                     <strong>{sk.name}</strong>
-                    <span className="kbd">{sk.scope}</span>
+                    <span className="kbd">{destination}</span>
                   </div>
                   <div className="meta ell">{sk.description || sk.path}</div>
                 </div>
                 <Switch
-                  label={`Toggle skill ${sk.name}`}
+                  label={`${labels.toggle} ${sk.name}`}
                   on={sk.enabled}
                   onClick={() =>
                     void api
@@ -312,18 +351,13 @@ function ScopedTools({
                       .catch((err) => fail(err))
                   }
                 >
-                  {sk.enabled ? "Enabled" : "Disabled"}
+                  {sk.enabled ? labels.enabled : labels.disabled}
                 </Switch>
                 <button
                   type="button"
                   className="btn sm ghost"
-                  aria-label={`Remove skill ${sk.name}`}
-                  onClick={() =>
-                    void api
-                      .deleteSkill(sk.id, sk.scope === "project" ? scope || null : null)
-                      .then(reload)
-                      .catch((err) => fail(err))
-                  }
+                  aria-label={`${labels.remove} ${sk.name}`}
+                  onClick={() => void remove(sk.name, () => api.deleteSkill(sk.id, scope || null))}
                 >
                   <Trash2 size={13} />
                 </button>
@@ -333,35 +367,36 @@ function ScopedTools({
           <form className="setitem" onSubmit={(e) => void addSkill(e)} style={{ display: "grid", gap: 8 }}>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <input
-                aria-label="Skill name"
+                aria-label={labels.skillName}
                 className="field"
                 style={{ flex: 1, minWidth: 160 }}
-                placeholder="Skill name (e.g. Strict Code Review)"
+                placeholder={labels.skillNameHint}
                 value={skillName}
                 onChange={(e) => setSkillName(e.target.value)}
               />
               <input
-                aria-label="Skill description"
+                aria-label={labels.skillDesc}
                 className="field"
                 style={{ flex: 1.4, minWidth: 200 }}
-                placeholder="When to use this skill"
+                placeholder={labels.when}
                 value={skillDesc}
                 onChange={(e) => setSkillDesc(e.target.value)}
               />
             </div>
             <textarea
-              aria-label="Skill instructions"
+              aria-label={labels.instructions}
               className="field mono"
               rows={3}
-              placeholder="Markdown instructions for SKILL.md..."
+              style={{ height: "auto", padding: 8 }}
+              placeholder={labels.md}
               value={skillBody}
               onChange={(e) => setSkillBody(e.target.value)}
             />
             <div className="row">
-              <span className="meta">{scope ? `Scoped to ${scope}` : "Global skill across projects"}</span>
+              <span className="meta">{destination}</span>
               <button type="submit" className="btn sm white u-push" disabled={!skillName.trim() || !skillBody.trim()}>
                 <Plus size={13} />
-                Save skill
+                {labels.skillSave}
               </button>
             </div>
           </form>
@@ -372,7 +407,7 @@ function ScopedTools({
         <h3 className="setgrp">
           <span className="row" style={{ gap: 6 }}>
             <KeyRound size={14} />
-            Secrets
+            {labels.secrets}
           </span>
         </h3>
         <div className="setcard">
@@ -385,7 +420,7 @@ function ScopedTools({
           )}
           {secrets.map((sec) => (
             <div key={sec.id ?? sec.name} className="setitem">
-              <div className="row" style={{ gap: 10 }}>
+              <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="row" style={{ gap: 8 }}>
                     <span className="mono" style={{ fontWeight: 600 }}>{sec.name}</span>
@@ -398,7 +433,7 @@ function ScopedTools({
                 <button
                   type="button"
                   className="btn sm ghost"
-                  aria-label={`Delete secret ${sec.name}`}
+                  aria-label={`${labels.delSecret} ${sec.name}`}
                   onClick={() =>
                     void removeSecret(sec)
                       .then(reload)
@@ -415,7 +450,7 @@ function ScopedTools({
             <span className="meta">{copy.storage}</span>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <input
-                aria-label="Secret name"
+                aria-label={labels.secretName}
                 className="field mono"
                 style={{ flex: 1, minWidth: 150 }}
                 placeholder="SECRET_NAME"
@@ -423,19 +458,19 @@ function ScopedTools({
                 onChange={(e) => setSecretName(e.target.value)}
               />
               <input
-                aria-label="Secret value"
+                aria-label={labels.secretValue}
                 type="password"
                 className="field mono"
                 style={{ flex: 1.4, minWidth: 180 }}
-                placeholder="Secret value"
+                placeholder={labels.secretValue}
                 value={secretValue}
                 onChange={(e) => setSecretValue(e.target.value)}
               />
               <input
-                aria-label="Secret description"
+                aria-label={labels.secretDesc}
                 className="field"
                 style={{ flex: 1, minWidth: 150 }}
-                placeholder="Optional note"
+                placeholder={labels.note}
                 value={secretDesc}
                 onChange={(e) => setSecretDesc(e.target.value)}
               />

@@ -108,7 +108,8 @@ fn write_mcp(data_dir: &Path, items: &[McpServerDef]) -> Result<()> {
 pub fn save_mcp(data_dir: &Path, mut def: McpServerDef) -> Result<McpServerDef> {
     def.name = def.name.trim().to_string();
     ensure!(!def.name.is_empty(), "Enter an MCP server name");
-    let raw_id = if def.id.trim().is_empty() {
+    let creating = def.id.trim().is_empty();
+    let raw_id = if creating {
         def.name.clone()
     } else {
         def.id.clone()
@@ -135,7 +136,25 @@ pub fn save_mcp(data_dir: &Path, mut def: McpServerDef) -> Result<McpServerDef> 
     }
 
     let mut list = list_mcp(data_dir)?;
+    if creating {
+        ensure!(
+            !list.iter().any(
+                |item| item.project == def.project && item.name.eq_ignore_ascii_case(&def.name)
+            ),
+            "A server with this name already exists here. Edit the existing server."
+        );
+        let base = def.id.clone();
+        let mut suffix = 2;
+        while list.iter().any(|item| item.id == def.id) {
+            def.id = format!("{base}-{suffix}");
+            suffix += 1;
+        }
+    }
     if let Some(slot) = list.iter_mut().find(|item| item.id == def.id) {
+        ensure!(
+            slot.project == def.project,
+            "Server belongs to a different project"
+        );
         *slot = def.clone();
     } else {
         list.push(def.clone());
@@ -388,6 +407,35 @@ pub fn skills_prompt(data_dir: &Path, project: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mcp_new_entries_and_edits_preserve_other_scopes() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = McpServerDef {
+            name: "Build".into(),
+            command: Some("build".into()),
+            ..Default::default()
+        };
+        let global = save_mcp(dir.path(), server.clone()).unwrap();
+        assert!(save_mcp(dir.path(), server.clone()).is_err());
+        let mut local = save_mcp(
+            dir.path(),
+            McpServerDef {
+                project: Some("/repo".into()),
+                ..server
+            },
+        )
+        .unwrap();
+        assert_ne!(global.id, local.id);
+        local.env.insert("ONE".into(), "alpha=1".into());
+        local.env.insert("TWO".into(), "{{secret:KEY}}".into());
+        save_mcp(dir.path(), local.clone()).unwrap();
+        let all = list_mcp(dir.path()).unwrap();
+        assert_eq!(all.len(), 2);
+        assert!(all.contains(&global) && all.contains(&local));
+        local.id = global.id;
+        assert!(save_mcp(dir.path(), local).is_err());
+    }
 
     #[test]
     fn mcp_servers_save_toggle_resolve_secrets_and_delete() {

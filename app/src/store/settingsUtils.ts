@@ -79,3 +79,22 @@ export function parseArgsLine(line: string): string[] {
 export function formatArgsLine(args: string[]): string {
   return args.map(arg => /[\s"'\\]/.test(arg) ? '"' + arg.replace(/["\\]/g, "\\$&") + '"' : arg).join(" ");
 }
+
+/** Split only the first equals sign. HTTP names are case insensitive. */
+export function parseMcpPairs(text: string, http: boolean) {
+  const values: Record<string, string> = Object.create(null);
+  const seen = new Set<string>();
+  const lines = text.split(/\r?\n/);
+  for (const [i, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    const eq = line.indexOf("=");
+    const name = line.slice(0, eq).trim();
+    const key = http ? name.toLowerCase() : name;
+    const valid = http ? /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) : /^[A-Za-z_][A-Za-z_0-9]*$/.test(name);
+    if (eq < 1 || !valid) return { error: "malformed" as const, line: i + 1 };
+    if (seen.has(key)) return { error: "duplicate" as const, line: i + 1 };
+    seen.add(key);
+    values[name] = line.slice(eq + 1);
+  }
+  return { values };
+}

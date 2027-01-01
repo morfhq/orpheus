@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { useApp } from "../store/app";
 import { api } from "../lib/ipc";
 import { ToolsAndSecretsSettings } from "./ToolsAndSecretsSettings";
 
@@ -41,7 +42,7 @@ it("renders, creates, and deletes MCP servers, skills, and masked secrets", asyn
 
   const setInput = (selector: string, val: string) => {
     const input = el.querySelector<HTMLInputElement>(selector)!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const setter = Object.getOwnPropertyDescriptor(input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, "value")!.set!;
     setter.call(input, val);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   };
@@ -71,10 +72,17 @@ it("renders, creates, and deletes MCP servers, skills, and masked secrets", asyn
   await act(async () => {
     setInput('input[aria-label="MCP server name"]', "Linear");
     setInput('input[aria-label="MCP URL"]', "https://mcp.linear.app");
-    setInput('input[aria-label="MCP env or headers"]', "Authorization=Bearer {{secret:LINEAR_KEY}}");
+    setInput('[data-setting="mcp-servers"] textarea', "Authorization=Bearer {{secret:LINEAR_KEY}}\nauthorization=copy");
   });
 
   const mcpForm = el.querySelector<HTMLInputElement>('input[aria-label="MCP server name"]')!.closest("form")!;
+  expect(mcpForm.querySelector('[role="alert"]')!.textContent).toContain("Duplicate key on line 2");
+  expect(mcpForm.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);
+  await act(() => setInput('[data-setting="mcp-servers"] textarea', "Authorization=Bearer {{secret:LINEAR_KEY}}\nX-Client=foo=bar"));
+  const headers = { Authorization: "Bearer {{secret:LINEAR_KEY}}", "X-Client": "foo=bar" };
+  const existing = { id: "linear", name: "Linear", transport: "http", command: null, args: [],
+    url: "https://mcp.linear.app", env: {}, headers, auth_command: null, enabled: false, project: null };
+  listMcp.mockResolvedValue([existing, { ...existing, id: "local", project: "/repo", name: "Local" }]);
   await act(async () => {
     mcpForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
@@ -82,8 +90,20 @@ it("renders, creates, and deletes MCP servers, skills, and masked secrets", asyn
     name: "Linear",
     transport: "http",
     url: "https://mcp.linear.app",
-    headers: { Authorization: "Bearer {{secret:LINEAR_KEY}}" },
+    headers,
   }));
+  expect(el.textContent).not.toContain("Local");
+  await act(() => el.querySelector<HTMLButtonElement>('[aria-label="Edit Linear"]')!.click());
+  expect(mcpForm.querySelector("textarea")!.value).toBe("Authorization=Bearer {{secret:LINEAR_KEY}}\nX-Client=foo=bar");
+  await act(() => setInput('input[aria-label="MCP server name"]', "Renamed"));
+  await act(async () => { mcpForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  expect(saveMcp).toHaveBeenLastCalledWith({ ...existing, name: "Renamed" });
+  const settings = useApp.getState().settings;
+  await act(() => useApp.setState({ settings: { ...settings, language: "pt-BR" } }));
+  expect(el.querySelector('[aria-label="Remover Linear"]')).toBeTruthy();
+  expect(el.querySelector('[aria-label="Valor do segredo"]')).toBeTruthy();
+  expect(el.textContent).toContain("Todos os projetos");
+  await act(() => useApp.setState({ settings }));
 
   await act(() => root.unmount());
   el.remove();
