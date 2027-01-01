@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { type Agent, api } from "../lib/ipc";
 import { ownsEditorKeys } from "../store/shortcuts";
+import { fileLinks } from "./FileLinks";
+import { useApp } from "../store/app";
 import { ZedEditor } from "./ZedEditor";
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn() }));
@@ -92,9 +94,6 @@ it("does not save a failed read", async () => {
   expect(api.editorWrite).not.toHaveBeenCalled();
 });
 
-import { fileLinks } from "./FileLinks";
-import { useApp } from "../store/app";
-
 it("keeps the explicit target when the modified-file list arrives later", async () => {
   let finish!: () => void;
   vi.mocked(api.editorTree).mockImplementationOnce(() => new Promise(resolve => {
@@ -106,4 +105,70 @@ it("keeps the explicit target when the modified-file list arrives later", async 
   expect(api.editorRead).toHaveBeenCalledExactlyOnceWith(agent.id, "target.ts");
   expect(fileLinks("/repo", "see /repo/src/test.ts:12:8 or ../other.ts:5", "/repo/tool.py"))
     .toEqual([["tool.py", { path: "tool.py" }], ["src/test.ts:12:8", { path: "src/test.ts", line: 12, col: 8 }]]);
+});
+
+it("does not request process diagnostics before the workspace is approved", async () => {
+  vi.mocked(api.editorTree).mockResolvedValue({ ...tree, tools_allowed: false });
+  await mount();
+  expect(input().value).toBe("disk");
+  expect(api.editorLint).not.toHaveBeenCalled();
+  expect(el.querySelector<HTMLButtonElement>('[title="Format buffer"]')!.disabled).toBe(true);
+});
+
+it("keeps a later change dirty after the only submitted save resolves", async () => {
+  let finish!: () => void;
+  vi.mocked(api.editorWrite).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ...file, revision: "r2" });
+  }));
+  await mount();
+  await type("first");
+  await save();
+  await type("later change");
+  await act(async () => finish());
+  expect(input().value).toBe("later change");
+  expect(api.editorWrite).toHaveBeenCalledTimes(1);
+  await save();
+  expect(api.editorWrite).toHaveBeenLastCalledWith(agent.id, "a.ts", "later change", "r2");
+});
+
+it("drops a late formatter response for a closed and reopened tab", async () => {
+  let finish!: () => void;
+  vi.spyOn(api, "editorFormat").mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ formatted: true, content: "stale", tool: null });
+  }));
+  await mount();
+  await act(() => el.querySelector<HTMLButtonElement>('[title="Format buffer"]')!.click());
+  await act(async () => el.querySelector<HTMLButtonElement>(".zed-tab-close")!.click());
+  vi.mocked(api.editorRead).mockResolvedValueOnce({ ...file, content: "new" });
+  await act(async () => el.querySelector<HTMLButtonElement>(".zed-tree-btn")!.click());
+  await act(async () => finish());
+  expect(input().value).toBe("new");
+});
+
+it("keeps edits made during a confirmed reload", async () => {
+  await mount();
+  await type("dirty");
+  vi.mocked(ask).mockResolvedValueOnce(true);
+  let finish!: () => void;
+  vi.mocked(api.editorRead).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve(file);
+  }));
+  const reload = Array.from(el.querySelectorAll("button")).find(b => b.textContent?.includes("Reload"));
+  await act(async () => reload!.click());
+  await type("after confirmation");
+  await act(async () => finish());
+  expect(input().value).toBe("after confirmation");
+});
+
+it("keeps an explicit target while its contents load after the tree", async () => {
+  let finish!: () => void;
+  vi.mocked(api.editorRead).mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ...file, path: "target.ts" });
+  }));
+  useApp.getState().openInBuiltInEditor(agent.id, "target.ts");
+  await mount();
+  expect(api.editorRead).toHaveBeenCalledExactlyOnceWith(agent.id, "target.ts");
+  await act(async () => finish());
+  expect(input().value).toBe("disk");
+  expect(useApp.getState().editorTarget).toBeNull();
 });

@@ -79,6 +79,8 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
 
   const t = useT();
   const [allowed, setAllowed] = useState(false);
+  const toolsAllowed = useRef(false);
+  const lintRequests = useRef(new Map<symbol, symbol>());
   const [files, setFiles] = useState<EditorFile[]>([]);
   const [branch, setBranch] = useState<string | null>(agent.branch);
   const [truncated, setTruncated] = useState(false);
@@ -135,21 +137,28 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
 
   const runLint = useCallback(
     async (filePath: string) => {
+      const tab = store.getState().tabs.find((t) => t.path === filePath);
+      if (!toolsAllowed.current || !tab || tab.binary || tab.loading || tab.error) return;
+      const request = Symbol();
+      const requests = lintRequests.current;
+      requests.set(tab.id, request);
       setLintBusy(true);
       try {
         const report = await client.editorLint(agent.id, filePath);
+        if (!toolsAllowed.current || requests.get(tab.id) !== request) return;
         setTabs((prev) =>
           prev.map((t) =>
-            t.path === filePath ? { ...t, serverDiagnostics: report.diagnostics, lintTool: report.tool } : t,
+            t.id === tab.id && t.version === tab.version ? { ...t, serverDiagnostics: report.diagnostics, lintTool: report.tool } : t,
           ),
         );
       } catch {
         // Silent fallback: instant linter diagnostics remain active.
       } finally {
-        setLintBusy(false);
+        if (requests.get(tab.id) === request) requests.delete(tab.id);
+        setLintBusy(requests.size > 0);
       }
     },
-    [client, agent.id],
+    [client, agent.id, store, setTabs],
   );
 
   const loadTree = useCallback(async () => {
@@ -157,7 +166,8 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
     setTreeError(null);
     try {
       const res = await client.editorTree(agent.id);
-      setAllowed(res.tools_allowed);
+      toolsAllowed.current = res.tools_allowed === true;
+      setAllowed(toolsAllowed.current);
       setFiles(res.files);
       setBranch(res.branch ?? agent.branch);
       setTruncated(res.truncated);
@@ -180,7 +190,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
   }, [client, agent.id, agent.branch]);
 
   const openFile = useCallback(
-    async (filePath: string, reload = false) => {
+    async (filePath: string) => {
       // Expand parent directories so the active file stays visible in the tree.
       const parts = filePath.split("/");
       if (parts.length > 1) {
@@ -195,7 +205,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
 
       setActivePath(filePath);
       const existing = store.getState().tabs.find((t) => t.path === filePath);
-      if (!reload && existing && !existing.error) {
+      if (existing && !existing.error) {
         void runLint(filePath);
         return;
       }
@@ -264,8 +274,28 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
     };
   }, [taskKey]);
 
+  const reloadActive = async () => {
+    const tab = activeTab;
+    if (!tab || tab.loading || tab.saving) return;
+    if (tab.content !== tab.savedContent && !await ask(t.common.discardEdits + "\n" + tab.path, { kind: "warning" })) return;
+    try {
+      // Keep the original buffer until we have read its replacement successfully.
+      const data = await client.editorRead(agent.id, tab.path);
+      const current = store.getState().tabs.find((t) => t.id === tab.id);
+      if (!current || current.saving || current.version !== tab.version || current.path !== tab.path) return;
+      setTabs((tabs) => tabs.map((t) => t.id === tab.id ? {
+        ...t, id: Symbol(tab.path), version: 0, content: data.content, savedContent: data.content,
+        revision: data.revision, binary: data.binary, size: data.size, error: null,
+        serverDiagnostics: [], instantDiagnostics: [], lintTool: null,
+      } : t));
+      void runLint(tab.path);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const formatActive = useCallback(async () => {
-    if (!activeTab || activeTab.binary || activeTab.loading || activeTab.error || !activeTab.revision) return;
+    if (!toolsAllowed.current || !activeTab || activeTab.binary || activeTab.loading || activeTab.error || !activeTab.revision) return;
     try {
       const res = await client.editorFormat(agent.id, activeTab.path, activeTab.content);
       if (res.formatted) {
@@ -294,7 +324,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
         if (!tab || tab.binary || tab.error || tab.loading || !tab.revision || tab.content === tab.savedContent) break;
         update((t) => ({ ...t, saving: true, queued: false }));
         let text = tab.content;
-        if (allowed && editorPrefs.format_on_save) {
+        if (toolsAllowed.current && editorPrefs.format_on_save) {
           const res = await client.editorFormat(agent.id, tab.path, text).catch(() => null);
           if (res?.formatted) text = res.content;
         }
@@ -454,6 +484,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
               try {
                 if (!allowed && !await ask(t.common.toolWarning + "\n\n" + agent.cwd, { kind: "warning" })) return;
                 await client.editorAllowTools(agent.id, !allowed);
+                toolsAllowed.current = !allowed;
                 setAllowed(!allowed);
                 if (!allowed && activeTab) void runLint(activeTab.path);
               } catch (e) { fail(e); }
@@ -574,11 +605,7 @@ export function ZedEditor({ agent, active, client = api, taskKey = agent.id, onS
                 <span className="kbd">Ctrl+P</span>
               </button>
               {activeTab && <button className="btn sm ghost" disabled={saving || activeTab.loading}
-                onClick={async () => {
-                  if (activeTab.content === activeTab.savedContent || await ask(t.common.discardEdits + "\n" + activeTab.path, { kind: "warning" })) {
-                    void openFile(activeTab.path, true);
-                  }
-                }}>{t.common.reloadDisk}</button>}
+                onClick={() => void reloadActive()}>{t.common.reloadDisk}</button>}
               {activeTab && activeTab.content !== activeTab.savedContent && (
                 <button
                   type="button"
