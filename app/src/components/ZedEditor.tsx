@@ -8,10 +8,14 @@ import {
   GitBranch,
   Info,
   PanelLeft,
+  Pencil,
+  Plus,
   RefreshCw,
   Save,
   Search,
   Sparkles,
+  Trash2,
+  Wand2,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -45,6 +49,8 @@ interface Props {
 export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }: Props) {
   const { fail } = useApp.getState();
   const editorPrefs = useApp((s) => s.settings.editor);
+  const editorTarget = useApp((s) => s.editorTarget);
+  const clearEditorTarget = useApp((s) => s.clearEditorTarget);
   const tabSize = editorPrefs.tab_size ?? 2;
   const insertSpaces = editorPrefs.insert_spaces ?? true;
   const editorRef = useRef<CodeEditorHandle>(null);
@@ -57,6 +63,10 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   const [treeOpen, setTreeOpen] = useState(true);
   const [treeFilter, setTreeFilter] = useState("");
   const [expandedDirs, setExpandedDirs] = useState<Record<string, boolean>>({});
+  const [creatingFile, setCreatingFile] = useState(false);
+  const [newFileName, setNewFileName] = useState("");
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
 
   const [tabs, setTabs] = useState<TabBuffer[]>([]);
   const [activePath, setActivePath] = useState<string | null>(null);
@@ -216,13 +226,35 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     };
   }, [agent.id]);
 
+  const formatActive = useCallback(async () => {
+    if (!activeTab || activeTab.binary || activeTab.loading) return;
+    try {
+      const res = await api.editorFormat(agent.id, activeTab.path, activeTab.content);
+      if (res.formatted) {
+        setTabs((prev) =>
+          prev.map((t) => (t.path === activeTab.path ? { ...t, content: res.content } : t)),
+        );
+      }
+      return res.content;
+    } catch {
+      return activeTab.content;
+    }
+  }, [activeTab, agent.id]);
+
   const saveActive = useCallback(async () => {
     if (!activeTab || activeTab.binary || activeTab.loading) return;
     setSaving(true);
     try {
-      await api.editorWrite(agent.id, activeTab.path, activeTab.content);
+      let textToSave = activeTab.content;
+      if (editorPrefs.format_on_save) {
+        const res = await api.editorFormat(agent.id, activeTab.path, textToSave).catch(() => null);
+        if (res?.formatted) textToSave = res.content;
+      }
+      await api.editorWrite(agent.id, activeTab.path, textToSave);
       setTabs((prev) =>
-        prev.map((t) => (t.path === activeTab.path ? { ...t, savedContent: activeTab.content } : t)),
+        prev.map((t) =>
+          t.path === activeTab.path ? { ...t, content: textToSave, savedContent: textToSave } : t,
+        ),
       );
       void loadTree();
       await runLint(activeTab.path);
@@ -231,7 +263,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     } finally {
       setSaving(false);
     }
-  }, [activeTab, agent.id, fail, loadTree, runLint]);
+  }, [activeTab, agent.id, editorPrefs.format_on_save, fail, loadTree, runLint]);
 
   const closeTab = useCallback(
     (path: string) => {
@@ -247,6 +279,56 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     },
     [activePath],
   );
+
+  // Jump to file:line requested from Diff/Chat links.
+  useEffect(() => {
+    if (!editorTarget || editorTarget.agentId !== agent.id) return;
+    const { path, line, col } = editorTarget;
+    clearEditorTarget();
+    void openFile(path).then(() => {
+      if (line) {
+        setTimeout(() => editorRef.current?.goTo(line, col ?? 1), 80);
+      }
+    });
+  }, [editorTarget, agent.id, clearEditorTarget, openFile]);
+
+  const submitNewFile = async () => {
+    const clean = newFileName.trim().replace(/^\/+/, "");
+    if (!clean) return setCreatingFile(false);
+    try {
+      await api.editorCreate(agent.id, clean, false);
+      setCreatingFile(false);
+      setNewFileName("");
+      await loadTree();
+      await openFile(clean);
+    } catch (e) {
+      fail(e, "Could not create file");
+    }
+  };
+
+  const submitRename = async (fromPath: string) => {
+    const clean = renameValue.trim().replace(/^\/+/, "");
+    setRenamingPath(null);
+    if (!clean || clean === fromPath) return;
+    try {
+      await api.editorRename(agent.id, fromPath, clean);
+      setTabs((prev) => prev.map((t) => (t.path === fromPath ? { ...t, path: clean } : t)));
+      if (activePath === fromPath) setActivePath(clean);
+      await loadTree();
+    } catch (e) {
+      fail(e, "Could not rename file");
+    }
+  };
+
+  const deleteFile = async (targetPath: string) => {
+    try {
+      await api.editorDelete(agent.id, targetPath);
+      closeTab(targetPath);
+      await loadTree();
+    } catch (e) {
+      fail(e, "Could not delete file");
+    }
+  };
 
   const visibleFiles = useMemo(() => {
     const q = treeFilter.trim().toLowerCase();
@@ -297,12 +379,38 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
               <button
                 type="button"
                 className="zed-icon-btn"
+                title="New file"
+                onClick={() => {
+                  setCreatingFile((v) => !v);
+                  setNewFileName("");
+                }}
+              >
+                <Plus size={12} />
+              </button>
+              <button
+                type="button"
+                className="zed-icon-btn"
                 title="Refresh files"
                 onClick={() => void loadTree()}
               >
                 <RefreshCw size={12} className={treeLoading ? "spin" : undefined} />
               </button>
             </div>
+            {creatingFile && (
+              <div className="zed-tree-search">
+                <input
+                  autoFocus
+                  type="text"
+                  placeholder="path/to/file.ts"
+                  value={newFileName}
+                  onChange={(e) => setNewFileName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void submitNewFile();
+                    else if (e.key === "Escape") setCreatingFile(false);
+                  }}
+                />
+              </div>
+            )}
             <div className="zed-tree-search">
               <Search size={12} />
               <input
@@ -331,6 +439,16 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
                   expanded={expandedDirs}
                   forceExpand={Boolean(treeFilter.trim())}
                   activePath={activePath}
+                  renamingPath={renamingPath}
+                  renameValue={renameValue}
+                  onRenameChange={setRenameValue}
+                  onRenameCommit={(p) => void submitRename(p)}
+                  onRenameCancel={() => setRenamingPath(null)}
+                  onStartRename={(p) => {
+                    setRenamingPath(p);
+                    setRenameValue(p);
+                  }}
+                  onDelete={(p) => void deleteFile(p)}
                   onToggle={(dirPath) =>
                     setExpandedDirs((prev) => ({ ...prev, [dirPath]: !prev[dirPath] }))
                   }
@@ -405,16 +523,27 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
                 </button>
               )}
               {activeTab && !activeTab.binary && (
-                <button
-                  type="button"
-                  className="btn sm ghost"
-                  onClick={() => void runLint(activeTab.path)}
-                  disabled={lintBusy}
-                  title="Re-run workspace linter"
-                >
-                  <RefreshCw size={12} className={lintBusy ? "spin" : undefined} />
-                  Lint
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => void formatActive()}
+                    title="Format buffer"
+                  >
+                    <Wand2 size={12} />
+                    Format
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => void runLint(activeTab.path)}
+                    disabled={lintBusy}
+                    title="Re-run workspace linter"
+                  >
+                    <RefreshCw size={12} className={lintBusy ? "spin" : undefined} />
+                    Lint
+                  </button>
+                </>
               )}
               {hasCodeServer && onSwitchToCodeServer && (
                 <button
@@ -643,6 +772,9 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
             <span className="u-fill" />
             {activeTab && (
               <>
+                {editorPrefs.vim_mode && (
+                  <span className="kbd" style={{ fontSize: 10, padding: "1px 5px" }}>VIM</span>
+                )}
                 <span className="zed-status-item">
                   <Sparkles size={11} />
                   <span>{lintBusy ? "Linting…" : activeTab.lintTool ? activeTab.lintTool : "syntax"}</span>
@@ -730,6 +862,13 @@ function TreeBranch({
   expanded,
   forceExpand,
   activePath,
+  renamingPath,
+  renameValue,
+  onRenameChange,
+  onRenameCommit,
+  onRenameCancel,
+  onStartRename,
+  onDelete,
   onToggle,
   onSelect,
 }: {
@@ -738,6 +877,13 @@ function TreeBranch({
   expanded: Record<string, boolean>;
   forceExpand: boolean;
   activePath: string | null;
+  renamingPath: string | null;
+  renameValue: string;
+  onRenameChange: (v: string) => void;
+  onRenameCommit: (p: string) => void;
+  onRenameCancel: () => void;
+  onStartRename: (p: string) => void;
+  onDelete: (p: string) => void;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
 }) {
@@ -765,6 +911,13 @@ function TreeBranch({
               expanded={expanded}
               forceExpand={forceExpand}
               activePath={activePath}
+              renamingPath={renamingPath}
+              renameValue={renameValue}
+              onRenameChange={onRenameChange}
+              onRenameCommit={onRenameCommit}
+              onRenameCancel={onRenameCancel}
+              onStartRename={onStartRename}
+              onDelete={onDelete}
               onToggle={onToggle}
               onSelect={onSelect}
             />
@@ -773,19 +926,46 @@ function TreeBranch({
     );
   }
 
+  if (renamingPath === node.path) {
+    return (
+      <div className="zed-tree-search" style={{ paddingLeft: 18 + depth * 12 }}>
+        <input
+          autoFocus
+          type="text"
+          value={renameValue}
+          onChange={(e) => onRenameChange(e.target.value)}
+          onBlur={() => onRenameCancel()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") onRenameCommit(node.path);
+            else if (e.key === "Escape") onRenameCancel();
+          }}
+        />
+      </div>
+    );
+  }
+
   const badge = fileBadge(node.path);
   const selected = activePath === node.path;
   return (
-    <button
-      type="button"
-      className={`zed-tree-row ${selected ? "on" : ""}`}
-      style={{ paddingLeft: 20 + depth * 12 }}
-      onClick={() => onSelect(node.path)}
-      title={node.path}
-    >
-      <span className="zed-lang-tag" style={{ color: badge.color }}>{badge.tag}</span>
-      <span className="ell u-fill" style={{ textAlign: "left" }}>{node.name}</span>
+    <div className={`zed-tree-row zed-file-wrap ${selected ? "on" : ""}`} style={{ paddingLeft: 20 + depth * 12 }}>
+      <button
+        type="button"
+        className="zed-tree-btn ell u-fill"
+        onClick={() => onSelect(node.path)}
+        title={node.path}
+      >
+        <span className="zed-lang-tag" style={{ color: badge.color }}>{badge.tag}</span>
+        <span className="ell u-fill" style={{ textAlign: "left" }}>{node.name}</span>
+      </button>
+      <span className="zed-tree-ops">
+        <button type="button" className="zed-icon-btn" title="Rename" onClick={() => onStartRename(node.path)}>
+          <Pencil size={11} />
+        </button>
+        <button type="button" className="zed-icon-btn" title="Delete" onClick={() => onDelete(node.path)}>
+          <Trash2 size={11} />
+        </button>
+      </span>
       {node.status && <span className={`zed-git-flag s-${node.status === "?" ? "U" : node.status}`}>{node.status}</span>}
-    </button>
+    </div>
   );
 }

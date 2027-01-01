@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { setLanguage, t } from "../i18n";
-import { api, type Bot, type Catalog, type ExternalSession, type HubEvent, type ProjectTerminal, type Settings } from "../lib/ipc";
+import { api, type Bot, type Catalog, type CustomAgentDef, type ExternalSession, type HubEvent, type ProjectTerminal, type ReachSnapshot, type Settings } from "../lib/ipc";
 import { type Comment, type Data, reduce, sameLine } from "./board";
 import { goNext } from "./queueState";
 import type { MenuItem } from "../lib/menu";
@@ -17,6 +17,13 @@ interface AppState extends Data {
   loaded: boolean;
   projects: string[];
   bots: Bot[];
+  customAgents: CustomAgentDef[];
+  reachSnapshots: ReachSnapshot[];
+  /** Target file/line requested by Diff/Chat links to open in the built-in Zed-style editor. */
+  editorTarget: { agentId: string; path: string; line?: number; col?: number; stamp: number } | null;
+  openInBuiltInEditor: (agentId: string, path: string, line?: number, col?: number) => void;
+  clearEditorTarget: () => void;
+  loadReachSnapshots: () => Promise<void>;
   settings: Settings;
   /** What each CLI listed; absent while it is being asked. */
   catalogs: Partial<Record<Family, Catalog>>;
@@ -81,6 +88,8 @@ const DEFAULT_SETTINGS: Settings = {
     insert_spaces: true,
     word_wrap: false,
     relative_line_numbers: false,
+    format_on_save: false,
+    vim_mode: false,
     imported_from: null,
   },
   cheap_explore: true,
@@ -107,6 +116,19 @@ export const useApp = create<AppState>((set, get) => ({
   usage: [],
   terminals: [],
   sessions: [],
+  customAgents: [],
+  reachSnapshots: [],
+  editorTarget: null,
+  openInBuiltInEditor: (agentId, path, line, col) =>
+    set({
+      view: { name: "agent", id: agentId },
+      editorTarget: { agentId, path, line, col, stamp: Date.now() },
+    }),
+  clearEditorTarget: () => set({ editorTarget: null }),
+  loadReachSnapshots: async () => {
+    const reachSnapshots = await api.reachSnapshots().catch(() => []);
+    set({ reachSnapshots });
+  },
   loaded: false,
   projects: [],
   bots: [],
@@ -177,7 +199,7 @@ export const useApp = create<AppState>((set, get) => ({
       .catch((e) => get().fail(e, t().terminal.openFailed)),
   closeTerminal: (id) => api.closeTerminal(id).catch((e) => get().fail(e, t().terminal.closeFailed)),
   refresh: async () => {
-    const [agents, messages, projects, bots, settings, usage, terminals, sessions] = await Promise.all([
+    const [agents, messages, projects, bots, settings, usage, terminals, sessions, customAgents] = await Promise.all([
       api.agents(),
       api.messages(),
       api.projects(),
@@ -187,12 +209,14 @@ export const useApp = create<AppState>((set, get) => ({
       api.usage().catch(() => []),
       api.terminals().catch(() => []),
       api.sessions().catch(() => []),
+      api.listCustomAgents().catch(() => []),
     ]);
     set((s) => ({
       agents: Object.fromEntries(agents.map((a) => [a.id, a])),
       messages,
       projects,
       bots,
+      customAgents,
       settings,
       usage,
       terminals,

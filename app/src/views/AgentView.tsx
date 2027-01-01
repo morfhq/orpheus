@@ -83,10 +83,14 @@ export function AgentView({ id, initialTab, quiet }: {
   // Once opened it stays, so that coming back does not reload it.
   const [editing, setEditing] = useState(false);
   const [editorOpened, setEditorOpened] = useState(false);
+  const editorTarget = useApp((s) => s.editorTarget);
   const showEditor = (next: boolean) => {
     setEditing(next);
     if (next) setEditorOpened(true);
   };
+  useEffect(() => {
+    if (editorTarget?.agentId === id) showEditor(true);
+  }, [editorTarget?.stamp, id]);
   const chat = mode === "chat";
   const choose = (next: Mode) => {
     setEditing(false);

@@ -3,6 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, LanguageDescription, indentUnit } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { lintGutter, lintKeymap, setDiagnostics } from "@codemirror/lint";
+import { vim } from "@replit/codemirror-vim";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
@@ -243,5 +244,6 @@ function buildPrefsExtensions(prefs: EditorSettings): Extension[] {
   ];
 
   if (prefs.word_wrap) exts.push(EditorView.lineWrapping);
+  if (prefs.vim_mode) exts.push(vim());
   return exts;
 }

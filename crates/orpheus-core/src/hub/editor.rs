@@ -77,6 +77,13 @@ pub struct LintReport {
     pub diagnostics: Vec<LintDiagnostic>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct FormatResult {
+    pub formatted: bool,
+    pub content: String,
+    pub tool: Option<String>,
+}
+
 impl Hub {
     pub fn editor_tree(&self, id: &str) -> Result<EditorTree> {
         let a = self.agent(id)?;
@@ -166,6 +173,176 @@ impl Hub {
             });
         }
         Ok(lint_file(root, &full, rel_path))
+    }
+
+    pub fn editor_create(&self, id: &str, rel_path: &str, is_dir: bool) -> Result<()> {
+        let a = self.agent(id)?;
+        let root = Path::new(&a.cwd);
+        let full = resolve_in_root(root, rel_path, true)?;
+        if is_dir {
+            std::fs::create_dir_all(&full).with_context(|| format!("creating folder {rel_path}"))?;
+        } else {
+            if let Some(parent) = full.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            if !full.exists() {
+                std::fs::write(&full, b"").with_context(|| format!("creating {rel_path}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn editor_rename(&self, id: &str, from_rel: &str, to_rel: &str) -> Result<()> {
+        let a = self.agent(id)?;
+        let root = Path::new(&a.cwd);
+        let from = resolve_in_root(root, from_rel, false)?;
+        let to = resolve_in_root(root, to_rel, true)?;
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::rename(&from, &to).with_context(|| format!("renaming {from_rel} to {to_rel}"))?;
+        Ok(())
+    }
+
+    pub fn editor_delete(&self, id: &str, rel_path: &str) -> Result<()> {
+        let a = self.agent(id)?;
+        let root = Path::new(&a.cwd);
+        let full = resolve_in_root(root, rel_path, false)?;
+        if full.is_dir() {
+            std::fs::remove_dir_all(&full).with_context(|| format!("removing folder {rel_path}"))?;
+        } else {
+            std::fs::remove_file(&full).with_context(|| format!("removing {rel_path}"))?;
+        }
+        Ok(())
+    }
+
+    pub fn editor_format(&self, id: &str, rel_path: &str, content: &str) -> Result<FormatResult> {
+        let a = self.agent(id)?;
+        let root = Path::new(&a.cwd);
+        let full = resolve_in_root(root, rel_path, true)?;
+        Ok(format_buffer(root, &full, rel_path, content))
+    }
+}
+
+fn run_formatter_stdin(bin: &Path, cwd: &Path, args: &[&str], input: &str) -> Option<String> {
+    use std::io::Write;
+    let mut child = platform::command(bin)
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(input.as_bytes());
+    }
+    let out = child.wait_with_output().ok()?;
+    if out.status.success() {
+        Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    } else {
+        None
+    }
+}
+
+fn format_buffer(root: &Path, file: &Path, rel: &str, content: &str) -> FormatResult {
+    let ext = file
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    match ext.as_str() {
+        "rs" => {
+            if let Some(bin) = find_tool(root, "rustfmt")
+                && let Some(out) = run_formatter_stdin(&bin, root, &["--emit", "stdout"], content)
+            {
+                return FormatResult {
+                    formatted: out != content,
+                    content: out,
+                    tool: Some("rustfmt".into()),
+                };
+            }
+        }
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "css" | "scss" | "html" | "json" | "jsonc"
+        | "yaml" | "yml" | "md" => {
+            if let Some(bin) = find_tool(root, "biome")
+                && let Some(out) = run_formatter_stdin(
+                    &bin,
+                    root,
+                    &["format", "--stdin-file-path", rel],
+                    content,
+                )
+            {
+                return FormatResult {
+                    formatted: out != content,
+                    content: out,
+                    tool: Some("biome".into()),
+                };
+            }
+            if let Some(bin) = find_tool(root, "prettier")
+                && let Some(out) =
+                    run_formatter_stdin(&bin, root, &["--stdin-filepath", rel], content)
+            {
+                return FormatResult {
+                    formatted: out != content,
+                    content: out,
+                    tool: Some("prettier".into()),
+                };
+            }
+            if matches!(ext.as_str(), "json")
+                && let Ok(parsed) = serde_json::from_str::<Value>(content)
+                && let Ok(mut pretty) = serde_json::to_string_pretty(&parsed)
+            {
+                pretty.push('\n');
+                return FormatResult {
+                    formatted: pretty != content,
+                    content: pretty,
+                    tool: Some("json".into()),
+                };
+            }
+        }
+        "py" | "pyi" => {
+            if let Some(bin) = find_tool(root, "ruff")
+                && let Some(out) =
+                    run_formatter_stdin(&bin, root, &["format", "--stdin-filename", rel, "-"], content)
+            {
+                return FormatResult {
+                    formatted: out != content,
+                    content: out,
+                    tool: Some("ruff".into()),
+                };
+            }
+        }
+        "go" => {
+            if let Some(bin) = find_tool(root, "gofmt")
+                && let Some(out) = run_formatter_stdin(&bin, root, &[], content)
+            {
+                return FormatResult {
+                    formatted: out != content,
+                    content: out,
+                    tool: Some("gofmt".into()),
+                };
+            }
+        }
+        "sh" | "bash" => {
+            if let Some(bin) = find_tool(root, "shfmt")
+                && let Some(out) = run_formatter_stdin(&bin, root, &[], content)
+            {
+                return FormatResult {
+                    formatted: out != content,
+                    content: out,
+                    tool: Some("shfmt".into()),
+                };
+            }
+        }
+        _ => {}
+    }
+
+    FormatResult {
+        formatted: false,
+        content: content.to_string(),
+        tool: None,
     }
 }
 
@@ -981,5 +1158,24 @@ mod tests {
         let out = parse_shellcheck(sample).unwrap();
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].code.as_deref(), Some("SC2086"));
+    }
+
+    #[test]
+    fn creates_renames_deletes_and_formats_in_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pkg.json");
+        let res = format_buffer(dir.path(), &path, "pkg.json", "{\"b\":1,\"a\":2}");
+        assert!(res.formatted);
+        assert!(res.content.contains("\n  \"a\": 2"));
+        assert!(res.content.contains("\n  \"b\": 1"));
+
+        let created = resolve_in_root(dir.path(), "sub/file.txt", true).unwrap();
+        std::fs::create_dir_all(created.parent().unwrap()).unwrap();
+        std::fs::write(&created, b"hi").unwrap();
+        let renamed = resolve_in_root(dir.path(), "sub/renamed.txt", true).unwrap();
+        std::fs::rename(&created, &renamed).unwrap();
+        assert!(renamed.is_file());
+        std::fs::remove_file(&renamed).unwrap();
+        assert!(!renamed.exists());
     }
 }

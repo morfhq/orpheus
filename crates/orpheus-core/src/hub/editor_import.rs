@@ -20,6 +20,8 @@ pub struct ImportedEditorPreview {
     pub insert_spaces: Option<bool>,
     pub word_wrap: Option<bool>,
     pub relative_line_numbers: Option<bool>,
+    pub format_on_save: Option<bool>,
+    pub vim_mode: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -170,6 +172,12 @@ impl Hub {
         }
         if let Some(rel) = preview.relative_line_numbers {
             settings.editor.relative_line_numbers = rel;
+        }
+        if let Some(fmt) = preview.format_on_save {
+            settings.editor.format_on_save = fmt;
+        }
+        if let Some(vim) = preview.vim_mode {
+            settings.editor.vim_mode = vim;
         }
         if set_open_command && let Some(cmd) = command {
             settings.editor.open_command = Some(cmd);
@@ -339,6 +347,20 @@ fn extract_json_settings(v: &Value, kind: ConfigKind) -> ImportedEditorPreview {
                 .map(|s| s == "relative")
         });
 
+    let format_on_save = v
+        .get("format_on_save")
+        .map(|f| match f {
+            Value::Bool(b) => *b,
+            Value::String(s) => s == "on" || s == "true",
+            _ => false,
+        })
+        .or_else(|| v.get("editor.formatOnSave").and_then(Value::as_bool));
+
+    let vim_mode = v
+        .get("vim_mode")
+        .or_else(|| v.get("vim.enable"))
+        .and_then(Value::as_bool);
+
     ImportedEditorPreview {
         font_family: font_raw.and_then(clean_font_family),
         font_size,
@@ -346,6 +368,8 @@ fn extract_json_settings(v: &Value, kind: ConfigKind) -> ImportedEditorPreview {
         insert_spaces,
         word_wrap,
         relative_line_numbers,
+        format_on_save,
+        vim_mode,
     }
 }
 
@@ -373,6 +397,8 @@ fn parse_helix_toml(raw: &str) -> Result<ImportedEditorPreview> {
         insert_spaces: None,
         word_wrap,
         relative_line_numbers,
+        format_on_save: None,
+        vim_mode: None,
     })
 }
 
@@ -487,6 +513,8 @@ mod tests {
             "hard_tabs": false,
             "soft_wrap": "editor_width",
             "relative_line_numbers": "enabled", /* inline */
+            "format_on_save": "on",
+            "vim_mode": true,
             "url": "https://example.com//keep",
         }"#;
         let p = parse_config(zed, ConfigKind::Zed).unwrap();
@@ -496,6 +524,8 @@ mod tests {
         assert_eq!(p.insert_spaces, Some(true));
         assert_eq!(p.word_wrap, Some(true));
         assert_eq!(p.relative_line_numbers, Some(true));
+        assert_eq!(p.format_on_save, Some(true));
+        assert_eq!(p.vim_mode, Some(true));
     }
 
     #[test]
@@ -506,7 +536,9 @@ mod tests {
             "editor.tabSize": 4,
             "editor.insertSpaces": false,
             "editor.wordWrap": "on",
-            "editor.lineNumbers": "relative"
+            "editor.lineNumbers": "relative",
+            "editor.formatOnSave": true,
+            "vim.enable": true
         }"#;
         let p = parse_config(code, ConfigKind::VscodeFamily).unwrap();
         assert_eq!(p.font_family.as_deref(), Some("Fira Code"));
@@ -515,6 +547,8 @@ mod tests {
         assert_eq!(p.insert_spaces, Some(false));
         assert_eq!(p.word_wrap, Some(true));
         assert_eq!(p.relative_line_numbers, Some(true));
+        assert_eq!(p.format_on_save, Some(true));
+        assert_eq!(p.vim_mode, Some(true));
     }
 
     #[test]

@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api, type FileStat } from "../lib/ipc";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { EditorIcon } from "./EditorIcon";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
@@ -112,7 +113,18 @@ export function DiffView({ id }: { id: string }) {
           })}
       </div>
       <div key={file.path} style={{ flex: 1, minHeight: 0, overflow: "auto", background: "var(--sunken)", padding: "4px 0" }}>
-        <div className="meta" style={{ padding: "8px 12px", overflowWrap: "anywhere" }}>{file.path}</div>
+        <div className="row" style={{ padding: "8px 12px", gap: 8 }}>
+          <span className="meta u-fill" style={{ overflowWrap: "anywhere" }}>{file.path}</span>
+          <button
+            type="button"
+            className="btn sm ghost"
+            title="Open file in built-in Zed-style editor"
+            onClick={() => useApp.getState().openInBuiltInEditor(id, file.path)}
+          >
+            <EditorIcon id="zed" size={13} />
+            Open in editor
+          </button>
+        </div>
         {(parsed.get(file.path) ?? []).map((line, i) => {
           if (line.kind === "hunk") {
             return (

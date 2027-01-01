@@ -505,3 +505,7 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .zed-quick-row:hover,.zed-quick-row.on{background:var(--s2);color:var(--text)}
 .spin{animation:zed-spin 1s linear infinite}
 @keyframes zed-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+.zed-file-wrap{padding-right:8px}
+.zed-tree-btn{display:flex;align-items:center;gap:6px;min-width:0;height:100%;color:inherit}
+.zed-tree-ops{display:none;align-items:center;gap:2px}
+.zed-file-wrap:hover .zed-tree-ops{display:inline-flex}
