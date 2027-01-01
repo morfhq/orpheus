@@ -125,6 +125,18 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.editor_write(&id()?, &arg::<String>(p, "path")?, &arg::<String>(p, "content")?)?)
         }
         "editor_lint" => reply(hub.editor_lint(&id()?, &arg::<String>(p, "path")?)?),
+        "editor_create" => {
+            reply(hub.editor_create(&id()?, &arg::<String>(p, "path")?, arg(p, "is_dir")?)?)
+        }
+        "editor_rename" => reply(hub.editor_rename(
+            &id()?,
+            &arg::<String>(p, "from")?,
+            &arg::<String>(p, "to")?,
+        )?),
+        "editor_delete" => reply(hub.editor_delete(&id()?, &arg::<String>(p, "path")?)?),
+        "editor_format" => {
+            reply(hub.editor_format(&id()?, &arg::<String>(p, "path")?, &arg::<String>(p, "content")?)?)
+        }
         "editor_import_sources" => reply(hub.editor_import_sources()),
         "editor_import_apply" => {
             let source_id: Option<String> = arg(p, "source_id")?;
@@ -158,16 +170,26 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "list_messages" => reply(hub.messages()?),
         "reach_status" => reply(hub.reach_status()),
         "reach_pair_token" => reply(hub.reach_pair_token()?),
-        "reach_add_host" => reply(hub.reach_add_host(
-            &arg::<String>(p, "name")?,
-            &arg::<String>(p, "target")?,
-            arg(p, "ssh")?,
-        )?),
+        "reach_add_host" => {
+            let token: Option<String> = arg(p, "token").unwrap_or(None);
+            reply(hub.reach_add_host(
+                &arg::<String>(p, "name")?,
+                &arg::<String>(p, "target")?,
+                arg(p, "ssh")?,
+                token.as_deref(),
+            )?)
+        }
         "reach_remove_host" => {
             hub.reach_remove_host(&id()?)?;
             reply(())
         }
         "reach_test_host" => reply(hub.reach_test_host(&id()?)?),
+        "reach_remote_call" => reply(hub.reach_remote_call(
+            &arg::<String>(p, "host_id")?,
+            &arg::<String>(p, "method")?,
+            p.get("params").unwrap_or(&Value::Null),
+        )?),
+        "reach_snapshots" => reply(hub.reach_snapshots()),
         "list_worktrees" => reply(hub.list_worktrees()?),
         "prune_worktree" => {
             hub.prune_worktree(

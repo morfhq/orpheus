@@ -571,6 +571,8 @@ function EditorPage({ settings, save, hit }: Ctx) {
     }
     if (src.preview.word_wrap) parts.push("Word wrap");
     if (src.preview.relative_line_numbers) parts.push("Relative lines");
+    if (src.preview.format_on_save) parts.push("Format on save");
+    if (src.preview.vim_mode) parts.push("Vim mode");
     return parts.length ? parts.join(" · ") : "Defaults detected";
   };
 
@@ -718,6 +720,24 @@ function EditorPage({ settings, save, hit }: Ctx) {
               onClick={() => void editor({ relative_line_numbers: !settings.editor.relative_line_numbers })}
             >
               {settings.editor.relative_line_numbers ? s.on : s.off}
+            </Switch>
+          </Item>
+          <Item title="Format on save" desc="Format with rustfmt, prettier, biome, ruff, gofmt, or shfmt on Ctrl+S.">
+            <Switch
+              label="Format on save"
+              on={Boolean(settings.editor.format_on_save)}
+              onClick={() => void editor({ format_on_save: !settings.editor.format_on_save })}
+            >
+              {settings.editor.format_on_save ? s.on : s.off}
+            </Switch>
+          </Item>
+          <Item title="Vim mode" desc="Enable modal Vim keybindings inside the built-in editor.">
+            <Switch
+              label="Vim mode"
+              on={Boolean(settings.editor.vim_mode)}
+              onClick={() => void editor({ vim_mode: !settings.editor.vim_mode })}
+            >
+              {settings.editor.vim_mode ? s.on : s.off}
             </Switch>
           </Item>
         </Card>
@@ -1181,6 +1201,7 @@ function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
   const [copied, setCopied] = useState(false);
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
+  const [hostToken, setHostToken] = useState("");
   const [ssh, setSsh] = useState(true);
   const [results, setResults] = useState<Record<string, { ok: boolean; latency_ms: number; detail: string }>>({});
 
@@ -1199,11 +1220,12 @@ function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
   const addHost = () => {
     if (!target.trim()) return;
     api
-      .reachAddHost(name.trim(), target.trim(), ssh)
+      .reachAddHost(name.trim(), target.trim(), ssh, hostToken.trim() || null)
       .then((host: ReachHost) => {
         void updateReach({ hosts: [...reach.hosts, host] });
         setName("");
         setTarget("");
+        setHostToken("");
       })
       .catch((e) => useApp.getState().fail(e));
   };
@@ -1293,6 +1315,7 @@ function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
                     <div className="row" style={{ gap: 8 }}>
                       <span style={{ fontWeight: 500 }}>{h.name}</span>
                       <span className="kbd">{h.ssh ? "SSH" : "TCP"}</span>
+                      {h.token_fingerprint && <span className="meta mono">key:{h.token_fingerprint}</span>}
                       {res && (
                         <span className={`meta ${res.ok ? "u-done" : "err"}`}>
                           {res.ok ? `OK (${res.latency_ms}ms)` : res.detail || "Failed"}
@@ -1312,7 +1335,8 @@ function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
           <div className="setitem">
             <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
               <input className="field" style={{ flex: 1, minWidth: 120 }} placeholder="Label (e.g. Dev VPS)" value={name} onChange={(e) => setName(e.target.value)} />
-              <input className="field mono" style={{ flex: 1.6, minWidth: 180 }} placeholder={ssh ? "user@host" : "127.0.0.1:4180"} value={target} onChange={(e) => setTarget(e.target.value)} />
+              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} placeholder={ssh ? "user@host" : "127.0.0.1:4180"} value={target} onChange={(e) => setTarget(e.target.value)} />
+              <input className="field mono" style={{ flex: 1.4, minWidth: 160 }} type="password" placeholder="Pairing token (optional)" value={hostToken} onChange={(e) => setHostToken(e.target.value)} />
               <Switch look="chip" on={ssh} onClick={() => setSsh(!ssh)}>SSH</Switch>
               <button type="button" className="btn sm white" disabled={!target.trim()} onClick={addHost}>
                 <Plus size={13} />

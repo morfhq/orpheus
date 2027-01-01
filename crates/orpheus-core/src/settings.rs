@@ -129,6 +129,8 @@ pub struct ReachHost {
     #[serde(default)]
     pub token_fingerprint: String,
     #[serde(default)]
+    pub token: Option<String>,
+    #[serde(default)]
     pub last_seen: Option<u64>,
 }
 
@@ -257,8 +259,12 @@ pub struct Editor {
     pub insert_spaces: bool,
     /// Soft-wrap long lines in the built-in editor.
     pub word_wrap: bool,
-    /// Show line numbers relative to the active cursor line.
+    /// Display relative line numbers from the cursor line.
     pub relative_line_numbers: bool,
+    /// Automatically format buffer on save (`Ctrl+S`) via workspace formatter.
+    pub format_on_save: bool,
+    /// Enable Vim modal editing inside the built-in Zed-style editor.
+    pub vim_mode: bool,
     /// Source editor name when settings were imported from an existing editor.
     pub imported_from: Option<String>,
 }
@@ -274,6 +280,8 @@ impl Default for Editor {
             insert_spaces: true,
             word_wrap: false,
             relative_line_numbers: false,
+            format_on_save: false,
+            vim_mode: false,
             imported_from: None,
         }
     }

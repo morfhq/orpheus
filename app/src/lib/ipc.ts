@@ -156,6 +156,7 @@ export interface Agent {
   permission_mode?: string | null;
   account?: string | null;
   machine?: string | null;
+  custom_agent?: string | null;
   transcript_path: string | null;
   spend?: Record<string, Record<string, Tokens>>;
   total: Sum;
@@ -354,6 +355,7 @@ export interface FileStat {
 export interface CreateAgent {
   project: string;
   kind?: AgentKind;
+  custom_agent?: string;
   bot?: string;
   model?: string;
   effort?: string;
@@ -435,7 +437,18 @@ export interface ReachHost {
   target: string;
   ssh: boolean;
   token_fingerprint: string;
+  token?: string | null;
   last_seen: number | null;
+}
+
+export interface ReachSnapshot {
+  host_id: string;
+  host_name: string;
+  target: string;
+  ok: boolean;
+  error: string | null;
+  projects: string[];
+  agents: Agent[];
 }
 
 export interface ReachConfig {
@@ -483,7 +496,15 @@ export interface EditorSettings {
   insert_spaces?: boolean;
   word_wrap?: boolean;
   relative_line_numbers?: boolean;
+  format_on_save?: boolean;
+  vim_mode?: boolean;
   imported_from?: string | null;
+}
+
+export interface FormatResult {
+  formatted: boolean;
+  content: string;
+  tool: string | null;
 }
 
 export interface ImportedEditorPreview {
@@ -493,6 +514,8 @@ export interface ImportedEditorPreview {
   insert_spaces: boolean | null;
   word_wrap: boolean | null;
   relative_line_numbers: boolean | null;
+  format_on_save: boolean | null;
+  vim_mode: boolean | null;
 }
 
 export interface ImportableEditor {
@@ -683,6 +706,10 @@ export const api = {
   editorRead: (id: string, path: string) => rpc<EditorContent>("editor_read", { id, path }),
   editorWrite: (id: string, path: string, content: string) => rpc<EditorWriteResult>("editor_write", { id, path, content }),
   editorLint: (id: string, path: string) => rpc<LintReport>("editor_lint", { id, path }),
+  editorCreate: (id: string, path: string, isDir = false) => rpc<void>("editor_create", { id, path, is_dir: isDir }),
+  editorRename: (id: string, from: string, to: string) => rpc<void>("editor_rename", { id, from, to }),
+  editorDelete: (id: string, path: string) => rpc<void>("editor_delete", { id, path }),
+  editorFormat: (id: string, path: string, content: string) => rpc<FormatResult>("editor_format", { id, path, content }),
   editorImportSources: () => rpc<ImportableEditor[]>("editor_import_sources"),
   editorImportApply: (args: { source_id?: string | null; path?: string | null; set_open_command?: boolean }) =>
     rpc<Settings>("editor_import_apply", {
@@ -699,9 +726,13 @@ export const api = {
   messages: () => rpc<Message[]>("list_messages"),
   reachStatus: () => rpc<{ enabled: boolean; device_name: string; port: number; has_token: boolean; hosts: ReachHost[] }>("reach_status"),
   reachPairToken: () => rpc<{ token: string; fingerprint: string; ssh_tunnel: string }>("reach_pair_token"),
-  reachAddHost: (name: string, target: string, ssh: boolean) => rpc<ReachHost>("reach_add_host", { name, target, ssh }),
+  reachAddHost: (name: string, target: string, ssh: boolean, token?: string | null) =>
+    rpc<ReachHost>("reach_add_host", { name, target, ssh, token: token ?? null }),
   reachRemoveHost: (id: string) => rpc<void>("reach_remove_host", { id }),
   reachTestHost: (id: string) => rpc<{ id: string; ok: boolean; latency_ms: number; detail: string }>("reach_test_host", { id }),
+  reachRemoteCall: <T = unknown>(hostId: string, method: string, params: unknown = null) =>
+    rpc<T>("reach_remote_call", { host_id: hostId, method, params }),
+  reachSnapshots: () => rpc<ReachSnapshot[]>("reach_snapshots"),
   listWorktrees: () => rpc<WorktreeInfo[]>("list_worktrees"),
   pruneWorktree: (project: string, path: string, force?: boolean) => rpc<void>("prune_worktree", { project, path, force: !!force }),
   listCustomAgents: () => rpc<CustomAgentDef[]>("list_custom_agents"),

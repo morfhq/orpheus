@@ -1,10 +1,15 @@
 //! Orpheus Reach: authenticated remote daemon access and SSH/TCP host pairing.
 
+use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
+use crate::agent::Agent;
 use crate::settings::{ReachConfig, ReachHost};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -121,6 +126,121 @@ pub fn test_host(host: &ReachHost) -> ReachHostCheck {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReachSnapshot {
+    pub host_id: String,
+    pub host_name: String,
+    pub target: String,
+    pub ok: bool,
+    pub error: Option<String>,
+    pub projects: Vec<String>,
+    pub agents: Vec<Agent>,
+}
+
+/// Calls a method on a remote Orpheus Reach daemon over direct TCP or SSH.
+pub fn call_host(host: &ReachHost, method: &str, params: &Value) -> Result<Value> {
+    let payload = json!({
+        "token": host.token.as_deref().unwrap_or(""),
+        "method": method,
+        "params": params,
+    });
+    let mut line = payload.to_string();
+    line.push('\n');
+
+    let response_line = if host.ssh {
+        let mut child = crate::platform::command("ssh")
+            .args([
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=6",
+                &host.target,
+                "nc -w 5 127.0.0.1 4180",
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("connecting over SSH to {}", host.target))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin.write_all(line.as_bytes())?;
+        }
+        let out = child.wait_with_output()?;
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            bail!(
+                "{}",
+                if err.is_empty() {
+                    format!("SSH exited with {}", out.status)
+                } else {
+                    err
+                }
+            );
+        }
+        String::from_utf8_lossy(&out.stdout).to_string()
+    } else {
+        let addr: SocketAddr = host
+            .target
+            .parse()
+            .with_context(|| format!("invalid host:port target: {}", host.target))?;
+        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
+            .with_context(|| format!("connecting to {}", host.target))?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(8)));
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+        stream.write_all(line.as_bytes())?;
+        stream.flush()?;
+        let mut reader = BufReader::new(stream);
+        let mut resp = String::new();
+        reader.read_line(&mut resp)?;
+        resp
+    };
+
+    let trimmed = response_line.lines().next().unwrap_or("").trim();
+    if trimmed.is_empty() {
+        bail!("empty response from {}", host.name);
+    }
+    let v: Value = serde_json::from_str(trimmed).context("invalid JSON response from Reach host")?;
+    if let Some(err) = v["error"].as_str() {
+        bail!("{err}");
+    }
+    Ok(v["result"].clone())
+}
+
+pub fn snapshot_host(host: &ReachHost) -> ReachSnapshot {
+    let projects_res = call_host(host, "list_projects", &Value::Null)
+        .and_then(|v| Ok(serde_json::from_value::<Vec<String>>(v)?));
+    let agents_res = call_host(host, "list_agents", &Value::Null)
+        .and_then(|v| Ok(serde_json::from_value::<Vec<Agent>>(v)?));
+
+    match (projects_res, agents_res) {
+        (Ok(projects), Ok(mut agents)) => {
+            for a in &mut agents {
+                if a.machine.as_deref().is_none_or(|m| m.is_empty()) {
+                    a.machine = Some(host.name.clone());
+                }
+            }
+            ReachSnapshot {
+                host_id: host.id.clone(),
+                host_name: host.name.clone(),
+                target: host.target.clone(),
+                ok: true,
+                error: None,
+                projects,
+                agents,
+            }
+        }
+        (Err(e), _) | (_, Err(e)) => ReachSnapshot {
+            host_id: host.id.clone(),
+            host_name: host.name.clone(),
+            target: host.target.clone(),
+            ok: false,
+            error: Some(format!("{e:#}")),
+            projects: Vec::new(),
+            agents: Vec::new(),
+        },
+    }
+}
+
 /// Minimal FIPS 180-4 SHA-256 hex digest without external crate dependencies.
 pub fn sha256_hex(data: &[u8]) -> String {
     const K: [u32; 64] = [
@@ -212,5 +332,55 @@ mod tests {
         assert_eq!(fp.len(), 8);
         assert!(verify_token(&tok, &hash));
         assert!(!verify_token("orph_reach_wrong", &hash));
+    }
+
+    #[test]
+    fn call_host_roundtrips_json_rpc_over_tcp() {
+        use std::net::TcpListener;
+
+        let (tok, hash, fp) = generate_token();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let srv = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let req: Value = serde_json::from_str(&line).unwrap();
+                let valid = verify_token(req["token"].as_str().unwrap_or(""), &hash);
+                let reply = if !valid {
+                    json!({ "error": "unauthorized" })
+                } else if req["method"] == "list_projects" {
+                    json!({ "result": ["/srv/orpheus"] })
+                } else {
+                    json!({ "result": [] })
+                };
+                let mut out = reply.to_string();
+                out.push('\n');
+                stream.write_all(out.as_bytes()).unwrap();
+            }
+        });
+
+        let host = ReachHost {
+            id: "h1".into(),
+            name: "Dev VPS".into(),
+            target: addr.to_string(),
+            ssh: false,
+            token_fingerprint: fp,
+            token: Some(tok),
+            last_seen: None,
+        };
+        let ok = call_host(&host, "list_projects", &Value::Null).unwrap();
+        assert_eq!(ok, json!(["/srv/orpheus"]));
+
+        let bad_host = ReachHost {
+            token: Some("wrong".into()),
+            ..host
+        };
+        let err = call_host(&bad_host, "list_projects", &Value::Null).unwrap_err();
+        assert!(err.to_string().contains("unauthorized"));
+        srv.join().unwrap();
     }
 }

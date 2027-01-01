@@ -1,5 +1,5 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Laptop, MessageSquare, Plus, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
+import { Archive, Bot, Building2, ChevronDown, ChevronRight, CircleDollarSign, Clock, Columns3, ExternalLink, Laptop, MessageSquare, Plus, Radio, RefreshCw, Search, Settings, SquareTerminal, Workflow, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { loadLayout, saveLayout } from "../store/layout";
 import { useShallow } from "zustand/react/shallow";
@@ -45,6 +45,10 @@ export function Sidebar() {
   const projects = useApp((s) => s.projects);
   const external = useApp((s) => s.sessions);
   const deviceName = useApp((s) => s.settings.reach?.device_name);
+  const reachHosts = useApp((s) => s.settings.reach?.hosts ?? []);
+  const reachSnapshots = useApp((s) => s.reachSnapshots);
+  const loadReachSnapshots = useApp((s) => s.loadReachSnapshots);
+  const [reachBusy, setReachBusy] = useState(false);
   const bots = useApp((s) => s.bots.length);
   const filter = useApp((s) => s.filter);
   const view = useApp((s) => s.view);
@@ -169,7 +173,7 @@ export function Sidebar() {
                         onContextMenu={(e) => showMenu(e, agentMenu(a))}
                       >
                         <div className="thread-top">
-                          {a.bot ? <Avatar bot={a.bot} size={16} /> : <AgentIcon kind={a.kind} size={15} />}
+                          {a.bot ? <Avatar bot={a.bot} size={16} /> : a.custom_agent ? <Bot size={15} /> : <AgentIcon kind={a.kind} size={15} />}
                           <span className="thread-name ell">{title}</span>
                           <span className={`dot ${column}`} role="img" aria-label={t.columns[column].title} />
                         </div>
@@ -220,6 +224,64 @@ export function Sidebar() {
           <Plus size={16} />{t.sidebar.addProject}
         </button>
       </div>
+      {reachHosts.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div className="project">
+            <span className="grp" style={{ flex: 1 }}>Orpheus Reach</span>
+            <button
+              className="fold"
+              title="Sync remote Reach machines"
+              onClick={() => {
+                setReachBusy(true);
+                void loadReachSnapshots().finally(() => setReachBusy(false));
+              }}
+            >
+              <RefreshCw size={12} className={reachBusy ? "spin" : undefined} />
+            </button>
+          </div>
+          {reachHosts.map((h) => {
+            const snap = reachSnapshots.find((s) => s.host_id === h.id);
+            const remoteAgents = snap?.agents ?? [];
+            return (
+              <div key={h.id} className="sessions">
+                <div className="project">
+                  <button
+                    className="nav"
+                    title={`${h.name} · ${h.target}`}
+                    onClick={() => open({ name: "settings" })}
+                  >
+                    <Radio size={14} style={{ color: snap?.ok ? "#4ade80" : "var(--muted)" }} />
+                    <span className="ell">{h.name}</span>
+                    <span className="n">{remoteAgents.length || ""}</span>
+                  </button>
+                </div>
+                {remoteAgents.slice(0, 4).map((ra) => {
+                  const col = columnOf(ra.state);
+                  const rModels = modelsUsed(ra);
+                  return (
+                    <div key={ra.id} className="thread-card" title={`${ra.title || "Untitled"} · ${h.name}`}>
+                      <div className="thread-top">
+                        <AgentIcon kind={ra.kind} size={14} />
+                        <span className="thread-name ell">{ra.title || t.common.untitled}</span>
+                        <span className={`dot ${col}`} />
+                      </div>
+                      <div className="thread-meta">
+                        <span className="thread-machine ell">
+                          <Laptop size={11} />
+                          <span className="ell">{h.name}</span>
+                        </span>
+                        <span className="thread-models">
+                          {rModels[0] && <span className="ell">{rModels[0]}</span>}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
         <span className="grp">{t.external.title}</span>
         <div className="project">

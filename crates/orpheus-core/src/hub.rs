@@ -105,6 +105,8 @@ pub struct CreateAgent {
     #[serde(default)]
     pub kind: Option<AgentKind>,
     #[serde(default)]
+    pub custom_agent: Option<String>,
+    #[serde(default)]
     pub bot: Option<String>,
     #[serde(default)]
     pub prompt: String,
@@ -182,6 +184,8 @@ pub struct RaceRequest {
 pub struct Runner {
     #[serde(default)]
     pub kind: Option<AgentKind>,
+    #[serde(default)]
+    pub custom_agent: Option<String>,
     #[serde(default)]
     pub bot: Option<String>,
     #[serde(default)]
@@ -593,6 +597,7 @@ impl Hub {
         name: &str,
         target: &str,
         ssh: bool,
+        token: Option<&str>,
     ) -> Result<crate::settings::ReachHost> {
         let target = target.trim();
         anyhow::ensure!(!target.is_empty(), "host target is required");
@@ -601,18 +606,49 @@ impl Hub {
         } else {
             name.trim().to_string()
         };
+        let clean_token = token.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let token_fingerprint = clean_token
+            .as_deref()
+            .map(|t| crate::reach::sha256_hex(t.as_bytes()).chars().take(8).collect())
+            .unwrap_or_default();
         let host = crate::settings::ReachHost {
             id: uuid::Uuid::new_v4().to_string(),
             name,
             target: target.to_string(),
             ssh,
-            token_fingerprint: String::new(),
+            token_fingerprint,
+            token: clean_token,
             last_seen: None,
         };
         let mut settings = self.settings();
         settings.reach.hosts.push(host.clone());
         self.save_settings(settings)?;
         Ok(host)
+    }
+
+    pub fn reach_remote_call(
+        &self,
+        host_id: &str,
+        method: &str,
+        params: &serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let host = self
+            .settings()
+            .reach
+            .hosts
+            .into_iter()
+            .find(|h| h.id == host_id)
+            .context("unknown Reach host")?;
+        crate::reach::call_host(&host, method, params)
+    }
+
+    pub fn reach_snapshots(&self) -> Vec<crate::reach::ReachSnapshot> {
+        self.settings()
+            .reach
+            .hosts
+            .iter()
+            .map(crate::reach::snapshot_host)
+            .collect()
     }
 
     pub fn reach_remove_host(self: &Arc<Self>, id: &str) -> Result<()> {
@@ -949,12 +985,22 @@ impl Hub {
             Some(name) => Some(bots::load(&self.config.bots_dir, name)?),
             None => None,
         };
+        let custom_def = match req.custom_agent.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(cid) => Some(crate::custom_agents::load_one(
+                &self.config.data_dir.join("agents"),
+                cid,
+            )?),
+            None => None,
+        };
         let settings = self.settings();
-        let kind = bot
-            .as_ref()
-            .map(|b| b.agent)
-            .or(req.kind)
-            .unwrap_or(settings.default_agent);
+        let kind = if custom_def.is_some() {
+            AgentKind::Shell
+        } else {
+            bot.as_ref()
+                .map(|b| b.agent)
+                .or(req.kind)
+                .unwrap_or(settings.default_agent)
+        };
         let defaults = if req.parent.is_some() {
             settings.worker_defaults_for(kind)
         } else {
@@ -976,8 +1022,12 @@ impl Hub {
         let teamed = req.coordinator || req.parent.is_some();
         let mut title = status::first_line(&req.prompt, 80);
         let mut cwd = req.cwd.clone().unwrap_or_else(|| project.clone());
-        if title.is_empty() && kind == AgentKind::Shell {
-            title = "terminal".into();
+        if title.is_empty() {
+            if let Some(def) = &custom_def {
+                title = def.name.clone();
+            } else if kind == AgentKind::Shell {
+                title = "terminal".into();
+            }
         }
         let mut tree = None;
         let mut branch = None;
@@ -1017,7 +1067,7 @@ impl Hub {
             branch = Some(name);
         }
         let dir = PathBuf::from(&cwd);
-        let has_prompt = !req.prompt.is_empty() && kind != AgentKind::Shell;
+        let has_prompt = !req.prompt.is_empty() && (kind != AgentKind::Shell || custom_def.is_some());
         let mut agent = Agent {
             id: id.clone(),
             kind,
@@ -1032,6 +1082,7 @@ impl Hub {
                 AgentKind::Codex | AgentKind::OpenCode | AgentKind::Antigravity if has_prompt => {
                     AgentState::Working
                 }
+                AgentKind::Shell if custom_def.is_some() && has_prompt => AgentState::Working,
                 _ => AgentState::Idle,
             },
             title,
@@ -1057,6 +1108,7 @@ impl Hub {
             permission_mode: chosen(req.permission_mode),
             account: chosen(req.account),
             machine: Some(settings.reach.device_name.clone()),
+            custom_agent: custom_def.as_ref().map(|d| d.id.clone()),
             transcript_path: None,
             spend: Spend::default(),
             total: Sum::default(),
@@ -1366,7 +1418,12 @@ impl Hub {
             cwd: Path::new(&agent.cwd),
             data_dir: &self.config.data_dir,
         };
-        let (program, args) = launch::command(&self.config.programs, launch)?;
+        let (program, args) = if let Some(cid) = agent.custom_agent.as_deref() {
+            let def = crate::custom_agents::load_one(&self.config.data_dir.join("agents"), cid)?;
+            crate::custom_agents::command_and_args(&def, prompt, agent.model.as_deref())
+        } else {
+            launch::command(&self.config.programs, launch)?
+        };
         let provider_env = launch::environment(&launch)?;
         let token = uuid::Uuid::new_v4().to_string();
         let path = agent_path(&self.config.data_dir.join("bin"));
