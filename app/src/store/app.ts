@@ -16,6 +16,7 @@ export type SettingsPage =
   | "accounts"
   | "tools"
   | "reach"
+  | "web"
   | "templates"
   | "saving"
   | "autofix"
@@ -76,6 +77,8 @@ interface AppState extends Data {
   menu: { x: number; y: number; items: MenuItem[] } | null;
   /** A question to confirm before something that can't be undone. */
   ask: { title: string; hint?: string; action: string; run: () => void } | null;
+  /** The task a guest link is being made for. */
+  sharing: string | null;
   /** A task about to change machines; `from` is absent when it is here. */
   moving: { id: string; title: string; from: string | null } | null;
   /** The machine New task on another machine opens with. */
@@ -134,6 +137,7 @@ const DEFAULT_SETTINGS: Settings = {
   accounts: [],
   providers: {},
   reach: { enabled: false, device_name: "local-machine", port: 4180, token_hash: null, hosts: [] },
+  web: { enabled: false, network: false, port: 4181, address: "" },
 };
 
 /** The screen of a terminal that is gone switches to another open terminal or the board. */
@@ -208,6 +212,7 @@ export const useApp = create<AppState>((set, get) => ({
   newTaskPull: null,
   menu: null,
   ask: null,
+  sharing: null,
   moving: null,
   remoteNew: null,
   renaming: null,

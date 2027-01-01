@@ -176,6 +176,36 @@ pub struct ReachConfig {
     pub hosts: Vec<ReachHost>,
 }
 
+/// Access from a browser: the owner's phone and the guests of a task.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebConfig {
+    pub enabled: bool,
+    /// Heard on the local network, rather than only on this machine.
+    pub network: bool,
+    pub port: u16,
+    /// What links start with, when a tunnel or a proxy is in front.
+    pub address: String,
+}
+
+impl Default for WebConfig {
+    fn default() -> Self {
+        WebConfig {
+            enabled: false,
+            network: false,
+            port: 4181,
+            address: String::new(),
+        }
+    }
+}
+
+impl WebConfig {
+    /// Whether the server of one also serves the other.
+    pub fn same_place(&self, other: &Self) -> bool {
+        (self.network, self.port) == (other.network, other.port)
+    }
+}
+
 pub fn default_device_name() -> String {
     if let Ok(name) = std::env::var("HOSTNAME").or_else(|_| std::env::var("COMPUTERNAME")) {
         let trimmed = name.trim();
@@ -245,6 +275,7 @@ pub struct Settings {
     pub providers: BTreeMap<String, ProviderConfig>,
     #[serde(default)]
     pub reach: ReachConfig,
+    pub web: WebConfig,
     /// Per-project setting overrides, keyed by project path.
     #[serde(default)]
     pub project_overrides: BTreeMap<String, ProjectSettings>,
@@ -340,6 +371,7 @@ impl Default for Settings {
             accounts: Vec::new(),
             providers: BTreeMap::new(),
             reach: ReachConfig::default(),
+            web: WebConfig::default(),
             project_overrides: BTreeMap::new(),
         }
     }

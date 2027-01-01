@@ -30,7 +30,7 @@ export function OrchestrationPanel({ agent, demo, onClose }: {
   const now = useNow(5000);
   const { open, resume, fail } = useApp.getState();
   // A dialog on top takes the keys and the files instead.
-  const covered = useApp((s) => !!(s.modal || s.ask || s.renaming || s.moving || s.remoteNew));
+  const covered = useApp((s) => !!(s.modal || s.ask || s.renaming || s.moving || s.sharing || s.remoteNew));
   const floating = useMedia(NARROW);
   const [width, setWidth] = useState(loadWidth);
   const box = useRef<HTMLElement>(null);

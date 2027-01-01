@@ -6,6 +6,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { MoveTask } from "./MoveTask";
 import { RemoteNew } from "./RemoteNew";
 import { RenameProject } from "./RenameProject";
+import { ShareTask } from "./ShareTask";
 
 /** Opens the context menu at the mouse. Use it as `onContextMenu={(e) => showMenu(e, items)}`. */
 export function showMenu(e: Pick<MouseEvent, "preventDefault" | "stopPropagation" | "clientX" | "clientY">, items: MenuItem[]) {
@@ -23,6 +24,7 @@ export function MenuHost() {
   const menu = useApp((s) => s.menu);
   const ask = useApp((s) => s.ask);
   const renaming = useApp((s) => s.renaming);
+  const sharing = useApp((s) => s.sharing);
   const moving = useApp((s) => s.moving);
   const remoteNew = useApp((s) => s.remoteNew);
   const close = () => useApp.setState({ menu: null });
@@ -95,6 +97,7 @@ export function MenuHost() {
           </div>,
           document.body,
         )}
+      {sharing && <ShareTask key={sharing} id={sharing} onClose={() => useApp.setState({ sharing: null })} />}
       {moving && <MoveTask key={moving.id} task={moving} onClose={() => useApp.setState({ moving: null })} />}
       {remoteNew && <RemoteNew key={remoteNew.host} {...remoteNew} onClose={() => useApp.setState({ remoteNew: null })} />}
       {renaming && <RenameProject project={renaming} onClose={() => useApp.setState({ renaming: null })} />}

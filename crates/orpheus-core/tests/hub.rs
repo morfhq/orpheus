@@ -485,7 +485,8 @@ fn the_daemon_runs_agents_for_its_clients() {
             ..Programs::default()
         },
     };
-    let server = std::thread::spawn(move || daemon::serve(config).unwrap());
+    let server =
+        std::thread::spawn(move || daemon::serve(config, std::sync::Arc::new(|_| None)).unwrap());
     let client = Client::new(&root.join("data"));
     wait_for("the daemon", || client.call("hello", json!(null)).is_ok());
 
@@ -3661,4 +3662,105 @@ fn a_task_moves_to_another_machine_with_its_commits_changes_and_conversation() {
     assert_eq!(there.hub.known_commit(&unrelated, &commits).unwrap(), None);
     here.hub.shutdown();
     there.hub.shutdown();
+}
+
+#[test]
+fn a_browser_gets_in_once_per_link_and_a_guest_only_to_one_task() {
+    use orpheus_core::web;
+    let f = fixture();
+    let (shared, other) = (new_dev(&f, false), new_dev(&f, false));
+    assert!(f.hub.web_pair_link().is_err(), "off until it is turned on");
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut settings = f.hub.settings();
+    settings.web.enabled = true;
+    settings.web.port = port;
+    f.hub.save_settings(settings).unwrap();
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let server = {
+        let (hub, stop) = (f.hub.clone(), stop.clone());
+        std::thread::spawn(move || {
+            let files: web::Files = Arc::new(|p| (p == "/mobile.html").then(|| b"<p>".to_vec()));
+            web::run(&hub, files, &|| {
+                stop.load(std::sync::atomic::Ordering::Relaxed)
+            });
+        })
+    };
+    until(|| std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+    let post = |path: &str, token: &str, body| web::post(port, path, token, &body).unwrap();
+    let rpc = |token: &str, method: &str, params: serde_json::Value| {
+        post(
+            "/api/rpc",
+            token,
+            json!({ "method": method, "params": params }),
+        )
+    };
+    let secret = |url: &str| url.split_once('=').unwrap().1.to_string();
+
+    let code = secret(&f.hub.web_pair_link().unwrap().url);
+    assert_eq!(rpc(&code, "list_agents", json!({})).0, 401);
+    let (status, paired) = post("/api/pair", &code, json!({ "label": "Pixel" }));
+    assert_eq!(status, 200);
+    assert_eq!(post("/api/pair", &code, json!({})).0, 401, "used twice");
+    let phone = paired["result"]["token"].as_str().unwrap();
+    let (_, all) = rpc(phone, "list_agents", json!({}));
+    assert_eq!(all["result"].as_array().unwrap().len(), 2);
+    for method in [
+        "get_settings",
+        "open_terminal",
+        "pty_input",
+        "list_secrets",
+        "browser_open",
+        "reach_remote_call",
+        "guest_link",
+        "web_pair_link",
+        "save_settings",
+    ] {
+        assert_eq!(rpc(phone, method, json!({})).0, 403, "{method}");
+    }
+
+    let look = f.hub.guest_link(&shared.id, "Bo", false, 1).unwrap();
+    let write = f.hub.guest_link(&shared.id, "Ana", true, 1).unwrap();
+    let (look, write) = (secret(&look.url), secret(&write.url));
+    let (_, seen) = rpc(&look, "list_agents", json!({}));
+    assert_eq!(seen["result"].as_array().unwrap().len(), 1);
+    assert_eq!(seen["result"][0]["cwd"], "");
+    assert!(seen["result"][0].get("session_id").is_none());
+    for (method, params) in [
+        ("instruct", json!({ "message": "hi" })),
+        ("answer", json!({})),
+        ("list_projects", json!({})),
+        ("kill_agent", json!({})),
+    ] {
+        assert_eq!(rpc(&look, method, params).0, 403, "{method}");
+    }
+    assert_eq!(post("/api/image", &write, json!({})).0, 403);
+    // Asking for another task gets the one of the link.
+    let output = terminal(&f.hub, &shared.id);
+    let elsewhere = terminal(&f.hub, &other.id);
+    stop_turns(&f, &[&shared.id, &other.id]);
+    let said = json!({ "id": other.id, "message": "try blue" });
+    assert_eq!(rpc(&write, "instruct", said).0, 200);
+    until(|| contains(&output, "Ana (guest): try blue"));
+    assert!(!contains(&elsewhere, "try blue"));
+
+    let status = f.hub.web_status().unwrap();
+    assert_eq!(status.visitors.len(), 3);
+    let ana = status.visitors.iter().find(|v| v.label == "Ana").unwrap();
+    f.hub.revoke_visitor(&ana.id).unwrap();
+    assert_eq!(rpc(&write, "list_agents", json!({})).0, 401);
+    f.hub.archive_agent(&shared.id, false, false).unwrap();
+    assert_eq!(rpc(&look, "list_agents", json!({})).0, 401);
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    server.join().unwrap();
+    f.hub.shutdown();
+}
+
+fn stop_turns(f: &Fixture, ids: &[&str]) {
+    for id in ids {
+        stop(f, id);
+    }
 }

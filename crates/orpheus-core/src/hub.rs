@@ -48,6 +48,7 @@ mod sessions;
 mod source;
 mod terminals;
 mod turns;
+mod web;
 mod workers;
 
 pub use automations::Scheduled;
@@ -334,6 +335,7 @@ pub struct Hub {
     terminals: Mutex<BTreeMap<String, OpenTerminal>>,
     preview: Mutex<preview::PreviewRuntime>,
     browsers: crate::browser::Browsers,
+    web: web::Web,
     store: Mutex<Store>,
     settings: Mutex<Settings>,
     /// Plan limits, as the providers last reported them.
@@ -410,6 +412,7 @@ impl Hub {
             terminals: Mutex::default(),
             preview: Mutex::default(),
             browsers,
+            web: web::Web::default(),
             store: Mutex::new(store),
             listener: OnceLock::new(),
             server_url: OnceLock::new(),
@@ -2118,7 +2121,14 @@ impl Hub {
             inner.queues.remove(id);
             inner.pending.remove(id);
         }
-        self.store.lock().unwrap().archive_agent(id)?;
+        {
+            let store = self.store.lock().unwrap();
+            store.archive_agent(id)?;
+            // Whoever had a link to it has nothing to look at anymore.
+            store
+                .db
+                .execute("DELETE FROM visitors WHERE task=?1", [id])?;
+        }
         self.emit(HubEvent::Removed { id: id.to_string() });
         Ok(())
     }

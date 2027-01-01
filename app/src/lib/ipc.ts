@@ -521,6 +521,7 @@ export interface Settings {
   accounts?: AccountProfile[];
   providers?: Record<string, ProviderConfig>;
   reach?: ReachConfig;
+  web?: WebConfig;
   project_overrides?: Record<string, ProjectSettings>;
 }
 
@@ -696,6 +697,32 @@ export interface ReachSnapshot {
   error: string | null;
   projects: string[];
   agents: Agent[];
+}
+
+export interface WebConfig {
+  enabled: boolean;
+  /** Heard on the local network, rather than only on this machine. */
+  network: boolean;
+  port: number;
+  /** What links start with, when a tunnel or a proxy is in front. */
+  address: string;
+}
+
+/** Somebody let in through a browser. */
+export interface Visitor {
+  id: string;
+  label: string;
+  /** The only task a guest sees. */
+  task: string | null;
+  writes: boolean;
+  created: number;
+  expires: number | null;
+  last_seen: number | null;
+}
+
+export interface WebLink {
+  url: string;
+  expires: number;
 }
 
 export interface ReachConfig {
@@ -950,6 +977,10 @@ export const api = {
   replyPull: (dir: string, number: number, comment: number, body: string) => rpc<void>("reply_pull", { dir, number, comment, body }),
   resolvePull: (dir: string, thread: string, resolved: boolean) => rpc<void>("resolve_pull", { dir, thread, resolved }),
   mergePull: (dir: string, number: number, commit: string, method: MergeMethod) => rpc<void>("merge_pull", { dir, number, commit, method }),
+  webStatus: () => rpc<{ address: string; error: string | null; visitors: Visitor[] }>("web_status"),
+  webPairLink: () => rpc<WebLink>("web_pair_link"),
+  guestLink: (id: string, label: string, writes: boolean, hours: number) => rpc<WebLink>("guest_link", { id, label, writes, hours }),
+  revokeVisitor: (id: string) => rpc<void>("revoke_visitor", { id }),
   scratch: () => rpc<string>("scratch"),
   adoptScratch: (id: string) => rpc<string>("adopt_scratch", { id }),
   projectRepos: (project: string) => rpc<ProjectRepo[]>("project_repos", { project }),

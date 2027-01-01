@@ -508,6 +508,46 @@ export const en = {
     start: "Create task",
     noAgents: "No agent is installed on that machine.",
   },
+  web: {
+    enable: "Open Orpheus in a browser",
+    from: "Reachable from",
+    local: "This machine",
+    network: "Local network",
+    localHint: "For use behind a tunnel or Tailscale Serve, which add encryption.",
+    networkHint: "Plain HTTP: others on this network could read what you send. Use it only on a network you trust.",
+    port: "Port",
+    address: "Public address",
+    addressHint: "What links start with, when a tunnel is in front.",
+    people: "Who has access",
+    add: "Add a phone",
+    owner: "Your device",
+    guestOf: (title: string) => `Guest of “${title}”`,
+    revoke: "Remove",
+    until: (when: string) => `until ${when}`,
+    code: "QR code of the link",
+    share: "Share…",
+    shareTitle: "Share this task",
+    guestName: "Who is it for?",
+    canLook: "Can read",
+    canWrite: "Can write",
+    lookHint: "Shows the conversation and the diff of this task only.",
+    writeHint: "Messages from a guest are instructions to an agent that can run commands here. Permission requests still come only to you.",
+    hours: (n: number) => (n === 1 ? "1 hour" : n === 24 ? "1 day" : `${n / 24} days`),
+    make: "Create link",
+    off: "Browser access is off.",
+    openSettings: "Settings",
+  },
+  mobile: {
+    newTask: "New task",
+    empty: "No tasks yet.",
+    say: "Message",
+    image: "Image",
+    addImage: "Add an image",
+    offline: "Reconnecting…",
+    noAccess: "No access",
+    howTo: "In Orpheus on your computer, open Settings → Phone & guests and scan a new code.",
+    waitingOwner: "Waiting for its owner.",
+  },
   pulls: {
     title: "Pull requests",
     search: "Search pull requests",
@@ -760,6 +800,7 @@ export const en = {
       accounts: { title: "Accounts", hint: "Sign-ins and named profiles." },
       tools: { title: "MCP, Skills & Secrets", hint: "Shared with the agents you start here." },
       reach: { title: "Orpheus Reach", hint: "Work with Orpheus on other machines over SSH." },
+      web: { title: "Phone & guests", hint: "Follow and start tasks from a browser." },
       templates: { title: "Templates", hint: "Texts to start tasks from." },
       saving: { title: "Token saving", hint: "For tasks started with “Save tokens”. A model picked on the task still wins." },
       autofix: { title: "Auto-fix CI", hint: "Sends failed checks and review comments to the agent, up to 3 times. It spends tokens on its own." },
@@ -773,6 +814,7 @@ export const en = {
     },
     // Label, then other words the search finds the row by.
     index: {
+      web: ["Open Orpheus in a browser", "phone mobile web guest link share qr"],
       "default-agent": ["Default agent & providers", "claude codex opencode antigravity terminal provider"],
       "claude-model": ["Model, Claude Code", "opus sonnet haiku"],
       "claude-effort": ["Effort, Claude Code", "reasoning"],
@@ -821,7 +863,7 @@ export const en = {
       templates: ["Prompt templates", "template snippet text modelo"],
       "prices-custom": ["Set a price", "usd million tokens cost spend input output cache"],
     } as Record<
-      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "opencode-model" | "antigravity-model" | "antigravity-effort" | "codex-effort" | "custom-agents" | "accounts" | "mcp-servers" | "skills" | "secrets" | "reach"
+      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "opencode-model" | "antigravity-model" | "antigravity-effort" | "codex-effort" | "custom-agents" | "accounts" | "mcp-servers" | "skills" | "secrets" | "reach" | "web"
       | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-antigravity-model" | "saving-antigravity-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "compact-at" | "spend-warning" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"

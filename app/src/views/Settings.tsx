@@ -1,8 +1,8 @@
 import { settingsForProject, taskDefault } from "../store/task";
 import { exportPreferences, restorePreferences } from "../store/backup";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, Laptop, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, Upload, UserRound, Wrench, X } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, Laptop, MinusCircle, Plus, Radio, RotateCw, Search, Smartphone, Trash2, Upload, UserRound, Wrench, X, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { EditorIcon } from "../components/EditorIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -10,6 +10,8 @@ import { EffortOptions, ModelChip, useCatalog } from "../components/ModelPicker"
 import { ProvidersSettings } from "../components/ProvidersSettings";
 import { ToolsAndSecretsSettings } from "../components/ToolsAndSecretsSettings";
 import { modesFor } from "../components/ModeSelector";
+import { Card, Group, Item, Option, Toggle } from "../components/settingsParts";
+import { WebSettings } from "../components/WebSettings";
 import { UnifiedPicker } from "../components/UnifiedPicker";
 import { type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ProjectRepo, type ProjectSettings, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { defaultEditorPrefs } from "../store/settingsUtils";
@@ -34,6 +36,7 @@ const PAGES: Page[] = [
   { id: "accounts", icon: UserRound },
   { id: "tools", icon: KeyRound },
   { id: "reach", icon: Radio },
+  { id: "web", icon: Smartphone },
   { id: "templates", icon: FileText },
   { id: "saving", icon: MinusCircle },
   { id: "autofix", icon: Wrench },
@@ -49,7 +52,7 @@ const PAGES: Page[] = [
 const OVERRIDE_PAGES: PageId[] = ["agents", "saving", "autofix", "worktrees"];
 
 const GROUPS: [keyof Copy["settings"]["groups"], PageId[]][] = [
-  ["agents", ["agents", "accounts", "tools", "reach"]],
+  ["agents", ["agents", "accounts", "tools", "reach", "web"]],
   ["tasks", ["templates", "saving", "autofix", "workers", "worktrees", "editor"]],
   ["app", ["language", "notifications", "shortcuts", "prices"]],
 ];
@@ -76,6 +79,7 @@ function indexOf(t: Copy): Row[] {
     row("skills", "tools"),
     row("secrets", "tools"),
     row("reach", "reach"),
+    row("web", "web"),
     row("templates", "templates"),
     row("saving-default", "saving"),
     row("saving-brief", "saving"),
@@ -740,6 +744,8 @@ function PageBody({ page, settings, save, hit, scope, setScope, projectName }: C
       return <ProvidersSettings settings={settings} save={save} hit="accounts" />;
     case "tools":
       return <ToolsAndSecretsSettings scope={scope} hit={hit} />;
+    case "web":
+      return <WebSettings settings={settings} save={save} hit={hit} />;
     case "reach":
       return <ReachPage settings={settings} save={save} hit={hit} />;
     case "saving":
@@ -1307,34 +1313,6 @@ function EditorPage({ settings, save, hit }: Ctx) {
   );
 }
 
-function Card({ children }: { children: ReactNode }) {
-  return <div className="setcard">{children}</div>;
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-      <span style={{ fontWeight: 600, fontSize: 13 }}>{title}</span>
-      {children}
-    </div>
-  );
-}
-
-/** One setting: title and description on the left, its controls on the right (or under, when `stack`). */
-function Item({ id, hit, title, desc, stack, children }: { id?: string; hit?: string | null; title: string; desc?: string; stack?: boolean; children?: ReactNode }) {
-  return (
-    <div className="setitem">
-      <div className={`setrow ${stack ? "stack" : ""}`} data-setting={id} data-hit={id && id === hit ? "" : undefined}>
-        <div className="settext">
-          <span style={{ fontWeight: 500 }}>{title}</span>
-          {desc && <span className="hint" style={{ fontSize: 12, color: "var(--muted)" }}>{desc}</span>}
-        </div>
-        {children && <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>{children}</div>}
-      </div>
-    </div>
-  );
-}
-
 function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex" | "opencode" | "antigravity"; settings: Partial<Pick<Settings, "claude" | "codex" | "opencode" | "antigravity">>; save: (change: Partial<Settings>) => Promise<unknown>; hit: string | null; prefix: string; note?: string }) {
   const t = useT();
   const current = settings[kind] ?? { model: null, effort: null };
@@ -1530,17 +1508,6 @@ function Shortcut({ action, label, custom, save, hit }: { action: Action; label:
         {recording ? t.settings.pressKeys : combos[action] || "—"}
       </button>
     </Item>
-  );
-}
-
-function Option({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" className={`opt ${on ? "on" : ""}`} aria-pressed={on} onClick={onClick}>{children}</button>;
-}
-
-function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
-  const t = useT();
-  return (
-    <Switch on={on} label={label} onClick={onClick}>{on ? t.settings.on : t.settings.off}</Switch>
   );
 }
 

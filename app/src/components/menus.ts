@@ -35,6 +35,7 @@ export function agentMenu(agent: Agent): MenuItem[] {
               .catch((e) => fail(e)),
         }]
       : []),
+    ...(agent.kind !== "shell" ? [{ label: t.web.share, run: () => useApp.setState({ sharing: agent.id }) }] : []),
     ...(useApp.getState().settings.reach?.hosts.length && agent.branch && !agent.parent && !agent.coordinator && !agent.race && agent.kind !== "shell"
       ? [{ label: t.move.menu, run: () => useApp.setState({ moving: { id: agent.id, title: agent.title, from: null } }) }]
       : []),

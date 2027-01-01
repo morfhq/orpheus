@@ -39,6 +39,7 @@ pub mod store;
 pub mod test_support;
 pub mod tools;
 pub mod usage;
+pub mod web;
 pub mod worktree;
 
 pub use agent::{Agent, AgentKind, AgentState};

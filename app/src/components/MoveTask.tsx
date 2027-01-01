@@ -54,10 +54,10 @@ export function MoveTask({ task, onClose }: { task: { id: string; title: string;
       <div className="dbody">
         {!place ? <span className="meta">{t.move.nowhere}</span> : (
           <>
-            <label className="lbl">{t.move.machine}
+            <label className="lbl" style={{ display: "grid", gap: 6 }}>{t.move.machine}
               <select className="field" value={at} disabled={busy} onChange={(e) => setAt(Number(e.target.value))}>{places.map((p, i) => <option key={p.id ?? ""} value={i}>{p.name}</option>)}</select>
             </label>
-            <label className="lbl">{t.newTask.project}
+            <label className="lbl" style={{ display: "grid", gap: 6 }}>{t.newTask.project}
               <select className="field" value={project} disabled={busy} onChange={(e) => setChosen(e.target.value)}>{place.projects.map((p) => <option key={p} value={p}>{p}</option>)}</select>
             </label>
             <span className="meta">{t.move.hint}</span>

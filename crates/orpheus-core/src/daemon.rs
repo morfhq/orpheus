@@ -57,7 +57,7 @@ struct Daemon {
 
 /// Serves until a `shutdown` request. Returns right away if another daemon
 /// already owns the data folder.
-pub fn serve(config: Config) -> Result<()> {
+pub fn serve(config: Config, files: crate::web::Files) -> Result<()> {
     std::fs::create_dir_all(&config.data_dir)?;
     restrict_permissions(&config.data_dir, 0o700)?;
     let lock = File::create(config.data_dir.join("daemon.lock"))?;
@@ -70,7 +70,16 @@ pub fn serve(config: Config) -> Result<()> {
 
     let subscribers: Arc<Mutex<Vec<mpsc::Sender<String>>>> = Arc::default();
     let listeners = subscribers.clone();
+    let changes = Arc::downgrade(&hub);
     hub.subscribe(move |event| {
+        if let Some(hub) = changes.upgrade() {
+            use crate::hub::HubEvent;
+            match &event {
+                HubEvent::ChatChanged { id } | HubEvent::Removed { id } => hub.changes().note(id),
+                HubEvent::Agent { agent } => hub.changes().note(&agent.id),
+                _ => {}
+            }
+        }
         if let Ok(line) = serde_json::to_string(&event) {
             listeners
                 .lock()
@@ -93,6 +102,10 @@ pub fn serve(config: Config) -> Result<()> {
         stopping: AtomicBool::new(false),
     });
     spawn_reach_listener(&daemon);
+    let web = daemon.clone();
+    std::thread::spawn(move || {
+        crate::web::run(&web.hub, files, &|| web.stopping.load(Ordering::SeqCst));
+    });
     for stream in listener.incoming() {
         if daemon.stopping.load(Ordering::SeqCst) {
             break;
@@ -228,22 +241,34 @@ fn shutdown(daemon: &Daemon, mut stream: UnixStream) -> Result<()> {
 /// Optional loopback listener for Orpheus Reach (`ssh -L <port>:127.0.0.1:<port>`).
 /// Requires a matching Bearer pairing token configured in `Settings::reach`.
 fn spawn_reach_listener(daemon: &Arc<Daemon>) {
-    let reach = daemon.hub.settings().reach;
-    if !reach.enabled || reach.token_hash.is_none() {
-        return;
-    }
     let daemon = daemon.clone();
     std::thread::spawn(move || {
-        let addr = format!("127.0.0.1:{}", reach.port);
-        let Ok(listener) = std::net::TcpListener::bind(&addr) else {
-            eprintln!("orpheus reach: could not bind {addr}");
-            return;
-        };
-        for stream in listener.incoming() {
-            if daemon.stopping.load(Ordering::SeqCst) {
-                break;
+        let mut open: Option<(u16, std::net::TcpListener)> = None;
+        let mut failed = None;
+        while !daemon.stopping.load(Ordering::SeqCst) {
+            // Followed as it changes, so turning it on needs no restart.
+            let reach = daemon.hub.settings().reach;
+            let wanted = (reach.enabled && reach.token_hash.is_some()).then_some(reach.port);
+            if open.as_ref().map(|(port, _)| *port) != wanted {
+                open = None;
+                if let Some(port) = wanted.filter(|p| failed != Some(*p)) {
+                    let bound = std::net::TcpListener::bind(("127.0.0.1", port))
+                        .and_then(|l| l.set_nonblocking(true).map(|()| l));
+                    match bound {
+                        Ok(listener) => open = Some((port, listener)),
+                        Err(e) => {
+                            eprintln!("orpheus reach: port {port}: {e}");
+                            failed = Some(port);
+                        }
+                    }
+                }
             }
-            let Ok(mut stream) = stream else { continue };
+            let accepted = open.as_ref().map(|(_, l)| l.accept());
+            let Some(Ok((mut stream, _))) = accepted else {
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            };
+            let _ = stream.set_nonblocking(false);
             let daemon = daemon.clone();
             std::thread::spawn(move || {
                 let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));

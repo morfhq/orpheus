@@ -43,7 +43,7 @@ fn main() {
     }
     if args.get(1).is_some_and(|a| a == "daemon") {
         env::prepare_daemon();
-        if let Err(e) = config().and_then(daemon::serve) {
+        if let Err(e) = config().and_then(|c| daemon::serve(c, client_files())) {
             eprintln!("orpheus daemon: {e:#}");
             std::process::exit(1);
         }
@@ -93,7 +93,7 @@ fn main() {
             update::watch(app.handle().clone());
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("failed to start Orpheus")
         .run(|app, event| {
             // The web editors belong to the app, unlike the agents.
@@ -103,6 +103,24 @@ fn main() {
                 editors.stop_all();
             }
         });
+}
+
+/// Once in the program: it carries the whole interface.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
+/// The pages the daemon gives to a phone, from the interface in this program.
+fn client_files() -> orpheus_core::web::Files {
+    if cfg!(dev) {
+        let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist");
+        return orpheus_core::web::files_in(dist);
+    }
+    let context = context();
+    std::sync::Arc::new(move |path| {
+        let found = context.assets().get(&path.into())?;
+        Some(found.into_owned())
+    })
 }
 
 /// `ORPHEUS_HOME` keeps everything inside a single folder, for tests.

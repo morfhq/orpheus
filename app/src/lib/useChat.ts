@@ -73,8 +73,9 @@ export function useConversation(read: Fetch, key: string, active: boolean, onRes
         if (!stale) setState((s) => ({ ...s, error: String(e) }));
       }
       reading = false;
+      // The daemon says when one of its streams changes; another machine's is asked.
       const native = cursor.current?.file.startsWith("native:");
-      if (!stale) timer = setTimeout(poll, dirty ? 24 : native ? 15000 : interval);
+      if (!stale) timer = setTimeout(poll, dirty ? 24 : native && interval === EVERY ? 15000 : interval);
     };
     void poll();
     return () => {
