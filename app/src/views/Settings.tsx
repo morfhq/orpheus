@@ -1,12 +1,13 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, LogIn, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, UserRound, Wrench, X } from "lucide-react";
+import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, Laptop, LogIn, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, Upload, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { EditorIcon } from "../components/EditorIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
-import { ToolsStatus } from "../components/ToolsStatus";
-import { type AccountProfile, type AgentKind, api, type CustomAgentDef, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ReachHost, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
+import { ProvidersSettings } from "../components/ProvidersSettings";
+import { type AccountProfile, type AgentKind, api, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ReachHost, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
+import { defaultEditorPrefs } from "../store/settingsUtils";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
@@ -55,8 +56,12 @@ function indexOf(t: Copy): Row[] {
     row("claude-effort", "agents"),
     row("codex-model", "agents"),
     row("codex-effort", "agents"),
+    row("opencode-model", "agents"),
     row("antigravity-model", "agents"),
     row("antigravity-effort", "agents"),
+    row("custom-agents", "agents"),
+    row("accounts", "accounts"),
+    row("reach", "reach"),
     row("templates", "templates"),
     row("saving-default", "saving"),
     row("saving-brief", "saving"),
@@ -80,6 +85,10 @@ function indexOf(t: Copy): Row[] {
     row("workers-codex-model", "workers"),
     row("workers-codex-effort", "workers"),
     row("worktrees-folder", "worktrees"),
+    row("worktrees-cleanup", "worktrees"),
+    row("editor-import", "editor"),
+    row("editor-font", "editor"),
+    row("editor-vim", "editor"),
     row("editor-command", "editor"),
     row("editor-server", "editor"),
     row("language", "language"),
@@ -102,12 +111,35 @@ function matches(query: string, t: Copy) {
 export function SettingsView() {
   const t = useT();
   const settings = useApp((s) => s.settings);
+  const view = useApp((s) => s.view);
   const { fail, apply, open } = useApp.getState();
-  const [page, setPage] = useState<PageId>("agents");
+  const [page, setPage] = useState<PageId>(() => (view.name === "settings" && view.page ? view.page : "agents"));
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const [hit, setHit] = useState<string | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (view.name === "settings" && view.page) {
+      setPage(view.page);
+      setHit(null);
+      body.current?.scrollTo({ top: 0 });
+    }
+  }, [view]);
+
+  // Focus Settings search with `/` like T3 Code.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const save: Save = (change) =>
     api
@@ -171,12 +203,14 @@ export function SettingsView() {
         <div role="search" className="setsearch">
           <Search size={14} aria-hidden style={{ color: "var(--faint)" }} />
           <input
+            ref={searchRef}
             aria-label={t.settings.search}
             placeholder={t.settings.search}
             value={query}
             onChange={(e) => (setQuery(e.target.value), setCursor(0))}
             onKeyDown={onSearchKey}
           />
+          {!query && <span className="kbd" style={{ fontSize: 10 }}>/</span>}
           {query && (
             <button type="button" className="btn sm ghost" aria-label={t.settings.clearSearch} style={{ height: 24, padding: "0 4px" }} onClick={clear}>
               <X size={13} aria-hidden />
@@ -234,17 +268,25 @@ export function SettingsView() {
         ) : (
           <>
             <header className="sethead">
-              <div style={{ maxWidth: 760, margin: "0 auto" }}>
-                <div className="row">
-                  <h2 style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.02em" }}>{t.settings.pages[page].title}</h2>
-                  <span className="u-push"/>
+              <div style={{ maxWidth: 820, margin: "0 auto" }}>
+                <div className="row" style={{ gap: 10 }}>
+                  <span className="meta">{t.settings.title}</span>
+                  <span className="meta">/</span>
+                  <h2 style={{ fontSize: 17, fontWeight: 600, letterSpacing: "-.02em" }}>{t.settings.pages[page].title}</h2>
+                  <span className="u-push" />
+                  <span className="setscope">
+                    <span className="meta">All projects</span>
+                    <span className="meta">·</span>
+                    <Laptop size={12} />
+                    <span>{settings.reach?.device_name || "local"}</span>
+                  </span>
                   {!current.soon && <span className="meta">{t.settings.autosaved}</span>}
                 </div>
                 <p style={{ fontSize: 13, color: "var(--muted)", marginTop: 2 }}>{t.settings.pages[page].hint}</p>
               </div>
             </header>
             <div ref={body} className="setbody">
-              <div style={{ maxWidth: 760, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
+              <div style={{ maxWidth: 820, margin: "0 auto", display: "flex", flexDirection: "column", gap: 24 }}>
                 <PageBody page={page} {...ctx} />
               </div>
             </div>
@@ -275,25 +317,15 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               ))}
             </Item>
           </Card>
-          {(["claude", "codex", "antigravity"] as const).map((kind) => (
-            <AgentCard key={kind} kind={kind} settings={settings} save={save} hit={hit} prefix="" />
-          ))}
-          <Group title={t.tools.title}>
-            <Card>
-              <div className="setitem" style={{ padding: 16 }}>
-                <ToolsStatus />
-              </div>
-            </Card>
-          </Group>
-          <CustomAgentsSection />
+          <ProvidersSettings settings={settings} save={save} hit={hit} />
         </>
       );
     case "templates":
       return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":
-      return <AccountsPage settings={settings} save={save} />;
+      return <AccountsPage settings={settings} save={save} hit={hit} />;
     case "reach":
-      return <ReachPage settings={settings} save={save} />;
+      return <ReachPage settings={settings} save={save} hit={hit} />;
     case "saving":
       return (
         <>
@@ -310,7 +342,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               <Toggle label={s.cheapExplore} on={settings.cheap_explore} onClick={() => save({ cheap_explore: !settings.cheap_explore })} />
             </Item>
           </Card>
-          {(["claude", "codex", "antigravity"] as const).map((kind) => (
+          {(["claude", "codex", "opencode", "antigravity"] as const).map((kind) => (
             <AgentCard key={kind} kind={kind} settings={settings.saving} save={savingSave} hit={hit} prefix="saving-" note={s.whenSaving} />
           ))}
           <Group title={s.limits}>
@@ -378,21 +410,24 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               )}
             </Item>
           </Card>
-          <WorktreesCleanup />
+          <WorktreesCleanup hit={hit} />
         </>
       );
     case "editor":
       return <EditorPage {...ctx} />;
     case "language":
       return (
-        <Card>
-          <Item id="language" hit={hit} title={s.language} desc={s.languageDesc} stack>
-            {/* Each language is named in itself, so it can be found from the other one. */}
-            {([["auto", s.languageAuto], ["en", "English"], ["pt-BR", "Português (Brasil)"]] as const).map(([value, label]) => (
-              <Option key={value} on={(settings.language ?? "auto") === value} onClick={() => save({ language: value })}>{label}</Option>
-            ))}
-          </Item>
-        </Card>
+        <>
+          <Card>
+            <Item id="language" hit={hit} title={s.language} desc={s.languageDesc} stack>
+              {/* Each language is named in itself, so it can be found from the other one. */}
+              {([["auto", s.languageAuto], ["en", "English"], ["pt-BR", "Português (Brasil)"]] as const).map(([value, label]) => (
+                <Option key={value} on={(settings.language ?? "auto") === value} onClick={() => save({ language: value })}>{label}</Option>
+              ))}
+            </Item>
+          </Card>
+          <BackupSettings settings={settings} save={save} />
+        </>
       );
     case "notifications":
       return (
@@ -407,11 +442,20 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
       );
     case "shortcuts":
       return (
-        <Card>
-          {ACTIONS.map((a) => (
-            <Shortcut key={a.id} action={a.id} label={t.shortcuts[a.id]} custom={settings.shortcuts} save={save} hit={hit} />
-          ))}
-        </Card>
+        <>
+          {Object.keys(settings.shortcuts ?? {}).length > 0 && (
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="btn sm" onClick={() => void save({ shortcuts: {} })}>
+                Reset all shortcuts
+              </button>
+            </div>
+          )}
+          <Card>
+            {ACTIONS.map((a) => (
+              <Shortcut key={a.id} action={a.id} label={t.shortcuts[a.id]} custom={settings.shortcuts} save={save} hit={hit} />
+            ))}
+          </Card>
+        </>
       );
     case "prices":
       return <Prices {...ctx} custom={settings.prices} />;
@@ -433,7 +477,20 @@ function Templates({ settings, save, hit }: Ctx) {
   return (
     <>
       <Card>
-        <Item id="templates" hit={hit} title={s.templatesTitle} desc={templates.length ? s.templatesDesc : s.noTemplates} />
+        <Item id="templates" hit={hit} title={s.templatesTitle} desc={templates.length ? s.templatesDesc : s.noTemplates}>
+          <button
+            type="button"
+            className="btn sm white"
+            onClick={() =>
+              void save({
+                templates: [...templates, { name: `Template ${templates.length + 1}`, text: "Describe the task...", project: null }],
+              })
+            }
+          >
+            <Plus size={13} />
+            New template
+          </button>
+        </Item>
         {templates.map((template, i) => (
           <div key={JSON.stringify([i, template])} className="setitem">
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -581,6 +638,8 @@ function EditorPage({ settings, save, hit }: Ctx) {
       <Group title="Import settings from another editor">
         <Card>
           <Item
+            id="editor-import"
+            hit={hit}
             title="Detected editors"
             desc="Import font, font size, tab width, spaces/tabs, word wrap, and line numbers from Zed, VS Code, Cursor, VSCodium, Windsurf, Antigravity, Sublime Text, or Helix."
             stack
@@ -657,6 +716,8 @@ function EditorPage({ settings, save, hit }: Ctx) {
       <Group title="Built-in Zed-style editor">
         <Card>
           <Item
+            id="editor-font"
+            hit={hit}
             title="Font family"
             desc={settings.editor.imported_from ? `Currently synced from ${settings.editor.imported_from}` : "Applied to the built-in editor tab."}
           >
@@ -731,7 +792,7 @@ function EditorPage({ settings, save, hit }: Ctx) {
               {settings.editor.format_on_save ? s.on : s.off}
             </Switch>
           </Item>
-          <Item title="Vim mode" desc="Enable modal Vim keybindings inside the built-in editor.">
+          <Item id="editor-vim" hit={hit} title="Vim mode" desc="Enable modal Vim keybindings inside the built-in editor.">
             <Switch
               label="Vim mode"
               on={Boolean(settings.editor.vim_mode)}
@@ -739,6 +800,15 @@ function EditorPage({ settings, save, hit }: Ctx) {
             >
               {settings.editor.vim_mode ? s.on : s.off}
             </Switch>
+          </Item>
+          <Item title="Reset editor defaults" desc="Restore built-in font, indentation, wrap, and Vim settings.">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => void editor(defaultEditorPrefs(settings.editor))}
+            >
+              {s.reset}
+            </button>
           </Item>
         </Card>
       </Group>
@@ -850,10 +920,10 @@ function Item({ id, hit, title, desc, stack, children }: { id?: string; hit?: st
   );
 }
 
-function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex" | "antigravity"; settings: Partial<Pick<Settings, "claude" | "codex" | "antigravity">>; save: Save; hit: string | null; prefix: string; note?: string }) {
+function AgentCard({ kind, settings, save, hit, prefix, note }: { kind: "claude" | "codex" | "opencode" | "antigravity"; settings: Partial<Pick<Settings, "claude" | "codex" | "opencode" | "antigravity">>; save: Save; hit: string | null; prefix: string; note?: string }) {
   const t = useT();
   const current = settings[kind] ?? { model: null, effort: null };
-  const name = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" }[kind];
+  const name = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", antigravity: "Antigravity" }[kind];
   const catalog = useCatalog(kind);
   const levels = effortsFor(catalog, kind, current.model ?? "");
   // A saved level stays in sight even if the model doesn't list it.
@@ -1065,31 +1135,53 @@ function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; labe
   );
 }
 
-function CustomAgentsSection() {
-  const [defs, setDefs] = useState<CustomAgentDef[]>([]);
-  useEffect(() => {
-    api.listCustomAgents().then(setDefs).catch(() => setDefs([]));
-  }, []);
+function BackupSettings({ settings, save }: { settings: Settings; save: Save }) {
+  const { fail, toast } = useApp.getState();
+  const exportSettings = () => {
+    const blob = new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "orpheus-settings.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ text: "Exported orpheus-settings.json" });
+  };
+  const importSettings = async () => {
+    try {
+      const chosen = await pickFolder({
+        directory: false,
+        multiple: false,
+        filters: [{ name: "Settings JSON", extensions: ["json"] }],
+      });
+      if (typeof chosen !== "string") return;
+      const res = await fetch(`file://${chosen}`);
+      const parsed = (await res.json()) as Partial<Settings>;
+      await save(parsed);
+      toast({ text: "Restored settings backup" });
+    } catch (e) {
+      fail(e, "Could not import settings backup");
+    }
+  };
   return (
-    <Group title="Custom agents (~/.orpheus/agents/*.toml)">
+    <Group title="Settings backup">
       <Card>
-        {defs.length === 0 ? (
-          <div className="setitem">
-            <span className="meta">No custom agent TOML files found in ~/.orpheus/agents/.</span>
-          </div>
-        ) : (
-          defs.map((d) => (
-            <Item key={d.id} title={d.name} desc={`${d.command} ${d.args.join(" ")}`.trim()}>
-              {d.models.length > 0 && <span className="meta">{d.models.length} models</span>}
-            </Item>
-          ))
-        )}
+        <Item title="Export or restore settings" desc="Download your Orpheus preferences as JSON or restore from a saved backup.">
+          <button type="button" className="btn sm" onClick={exportSettings}>
+            <Download size={13} />
+            Export JSON
+          </button>
+          <button type="button" className="btn sm" onClick={() => void importSettings()}>
+            <Upload size={13} />
+            Restore…
+          </button>
+        </Item>
       </Card>
     </Group>
   );
 }
 
-function AccountsPage({ settings, save }: { settings: Settings; save: Save }) {
+function AccountsPage({ settings, save, hit }: { settings: Settings; save: Save; hit: string | null }) {
   const t = useT();
   const s = t.settings;
   const accounts = settings.accounts ?? [];
@@ -1129,6 +1221,7 @@ function AccountsPage({ settings, save }: { settings: Settings; save: Save }) {
     <>
       <Group title="CLI Authentication">
         <Card>
+          <div data-setting="accounts" data-hit={hit === "accounts" ? "" : undefined}>
           {(["claude", "codex", "antigravity", "opencode"] as const).map((kind) => (
             <Item key={kind} title={KINDS.find(([k]) => k === kind)?.[1] ?? kind} desc={s.cliLogin} stack={false}>
               <button type="button" className="btn sm" onClick={() => signIn(kind)}>
@@ -1137,6 +1230,7 @@ function AccountsPage({ settings, save }: { settings: Settings; save: Save }) {
               </button>
             </Item>
           ))}
+          </div>
         </Card>
       </Group>
 
@@ -1195,7 +1289,7 @@ function AccountsPage({ settings, save }: { settings: Settings; save: Save }) {
   );
 }
 
-function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
+function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hit: string | null }) {
   const reach = settings.reach ?? { enabled: false, device_name: "local-machine", port: 4180, token_hash: null, hosts: [] };
   const [paired, setPaired] = useState<{ token: string; fingerprint: string; ssh_tunnel: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -1247,7 +1341,7 @@ function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
   return (
     <>
       <Card>
-        <Item title="Enable Orpheus Reach" desc="Expose an authenticated loopback listener for SSH tunnels and remote clients (requires daemon restart).">
+        <Item id="reach" hit={hit} title="Enable Orpheus Reach" desc="Expose an authenticated loopback listener for SSH tunnels and remote clients (requires daemon restart).">
           <Toggle label="Enable Orpheus Reach" on={reach.enabled} onClick={() => void updateReach({ enabled: !reach.enabled })} />
         </Item>
         <Item title="Device name" desc="Shown to paired clients.">
@@ -1350,7 +1444,7 @@ function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
   );
 }
 
-function WorktreesCleanup() {
+function WorktreesCleanup({ hit }: { hit: string | null }) {
   const pname = useProjectName();
   const [list, setList] = useState<WorktreeInfo[]>();
   const [busy, setBusy] = useState(false);
@@ -1378,7 +1472,7 @@ function WorktreesCleanup() {
   return (
     <Group title="Worktree cleanup">
       <Card>
-        <div className="setitem">
+        <div className="setitem" data-setting="worktrees-cleanup" data-hit={hit === "worktrees-cleanup" ? "" : undefined}>
           <div className="row">
             <span className="meta">Active and orphaned task worktrees across your projects. Unmerged branches are protected.</span>
             <button type="button" className="btn sm ghost u-push" disabled={busy} onClick={load}>

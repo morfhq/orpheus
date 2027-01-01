@@ -421,7 +421,18 @@ export interface Settings {
   /** Missing from a daemon that knows neither templates nor teams. */
   templates?: Template[];
   accounts?: AccountProfile[];
+  providers?: Record<string, ProviderConfig>;
   reach?: ReachConfig;
+}
+
+export interface ProviderConfig {
+  enabled: boolean;
+  display_name: string | null;
+  show_in_usage: boolean;
+  command: string | null;
+  config_dir: string | null;
+  args: string[];
+  env: Record<string, string>;
 }
 
 export interface AccountProfile {
@@ -736,6 +747,8 @@ export const api = {
   listWorktrees: () => rpc<WorktreeInfo[]>("list_worktrees"),
   pruneWorktree: (project: string, path: string, force?: boolean) => rpc<void>("prune_worktree", { project, path, force: !!force }),
   listCustomAgents: () => rpc<CustomAgentDef[]>("list_custom_agents"),
+  saveCustomAgent: (agent: CustomAgentDef) => rpc<CustomAgentDef>("save_custom_agent", { agent }),
+  deleteCustomAgent: (id: string) => rpc<void>("delete_custom_agent", { id }),
   onEvent: (handler: (event: HubEvent) => void) =>
     listen<HubEvent>("hub://event", (e) => handler(e.payload)),
   /** The daemon was restarted: everything has to be loaded again. */

@@ -293,7 +293,7 @@ export const en = {
     spendWarningDesc: "In dollars. One notification, and the check and Auto-fix CI stop resending until you write to the task.",
     groups: { agents: "Agents", tasks: "Tasks", app: "App" },
     pages: {
-      agents: { title: "Agents", hint: "Used by new tasks. A bot's own model and effort come first." },
+      agents: { title: "Providers", hint: "Default models, accounts, launch commands, environment variables, and custom CLIs." },
       accounts: { title: "Accounts", hint: "CLI authentication and named provider account profiles." },
       reach: { title: "Orpheus Reach", hint: "Remote SSH/VPS hosts and authenticated daemon pairing." },
       templates: { title: "Templates", hint: "Texts to start tasks from, for one project or all of them." },
@@ -301,7 +301,7 @@ export const en = {
       autofix: { title: "Auto-fix CI", hint: "Sends new failed checks and collaborators' review comments to the agent of a pull request, without being asked, up to 3 times. It spends tokens on its own." },
       workers: { title: "Workers", hint: "A worker runs the model and effort below, not its coordinator's. A model named in `orpheus worker start`, or Token saving, still wins. After a long time without moving, the coordinator is told." },
       worktrees: { title: "Worktrees", hint: "Where new worktrees are created. Existing worktrees stay where they are." },
-      editor: { title: "Editor", hint: "Edit a task's files by hand: in your own editor, or in VS Code inside Orpheus." },
+      editor: { title: "Editor", hint: "Built-in Zed-style editor, imported preferences, and external editor launch." },
       language: { title: "Language", hint: "The language of the interface. What the agents write does not change." },
       notifications: { title: "Notifications", hint: "Shown while Orpheus is open." },
       shortcuts: { title: "Shortcuts", hint: "Click one and press the new combination. Esc cancels." },
@@ -309,13 +309,17 @@ export const en = {
     },
     // Label, then other words the search finds the row by.
     index: {
-      "default-agent": ["Default agent", "claude codex terminal"],
+      "default-agent": ["Default agent & providers", "claude codex opencode antigravity terminal provider"],
       "claude-model": ["Model, Claude Code", "opus sonnet haiku"],
       "claude-effort": ["Effort, Claude Code", "reasoning"],
       "codex-model": ["Model, Codex", "gpt"],
+      "opencode-model": ["Model, OpenCode", "opencode"],
       "antigravity-model": ["Model, Antigravity", "gemini"],
       "antigravity-effort": ["Effort, Antigravity", "reasoning"],
       "codex-effort": ["Effort, Codex", "reasoning"],
+      "custom-agents": ["Custom CLI agents", "toml aider goose command args env"],
+      "accounts": ["Accounts & CLI login", "profile login auth config dir"],
+      "reach": ["Orpheus Reach remote hosts", "ssh tcp vps pairing token remote"],
       "saving-default": ["Save tokens by default", "tokens"],
       "saving-brief": ["Ask for short answers", "brief"],
       "cheap-explore": ["Searches on a cheaper model", "explore subagent haiku claude search read"],
@@ -338,19 +342,23 @@ export const en = {
       "workers-codex-model": ["Model, Codex, workers", "cheaper coordinator"],
       "workers-codex-effort": ["Effort, Codex, workers", ""],
       "worktrees-folder": ["Folder", "directory path"],
+      "worktrees-cleanup": ["Worktree cleanup", "prune clean merged archived disk"],
+      "editor-import": ["Import editor settings", "zed vscode cursor windsurf sublime helix import"],
+      "editor-font": ["Editor font, tabs & wrap", "font family size tab spaces word wrap relative lines"],
+      "editor-vim": ["Vim mode & Format on save", "vim modal format rustfmt prettier ruff"],
       "editor-command": ["Editor command", "zed code vscode cursor open external"],
       "editor-server": ["VS Code inside Orpheus", "download code-server web install remove"],
-      language: ["Language", "idioma english português portuguese"],
+      language: ["Language & backup", "idioma english português portuguese export import reset"],
       "notify-needs": ["When an agent needs me", "question permission"],
       "notify-done": ["When an agent finishes", ""],
       templates: ["Prompt templates", "template snippet text modelo"],
       "prices-custom": ["Set a price", "usd million tokens cost spend input output cache"],
     } as Record<
-      | "default-agent" | "claude-model" | "claude-effort" | "antigravity-model" | "antigravity-effort" | "codex-model" | "codex-effort"
+      | "default-agent" | "claude-model" | "claude-effort" | "codex-model" | "opencode-model" | "antigravity-model" | "antigravity-effort" | "codex-effort" | "custom-agents" | "accounts" | "reach"
       | "saving-default" | "saving-brief" | "cheap-explore" | "saving-claude-model" | "saving-claude-effort" | "saving-antigravity-model" | "saving-antigravity-effort" | "saving-codex-model" | "saving-codex-effort"
       | "saving-messages" | "saving-agents" | "compact-at" | "spend-warning" | "autofix-default" | "autofix-minutes" | "workers-waiting" | "workers-quiet"
       | "workers-claude-model" | "workers-claude-effort" | "workers-codex-model" | "workers-codex-effort"
-      | "worktrees-folder" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom" | "templates",
+      | "worktrees-folder" | "worktrees-cleanup" | "editor-import" | "editor-font" | "editor-vim" | "editor-command" | "editor-server" | "language" | "notify-needs" | "notify-done" | "prices-custom" | "templates",
       [label: string, words: string]
     >,
     shortcutWords: "keys combination",

@@ -474,11 +474,25 @@ impl Hub {
         crate::tools::check(&self.config.programs)
     }
 
-    pub fn list_custom_agents(&self) -> Vec<crate::custom_agents::CustomAgentDef> {
-        let dir = crate::ai_info::Homes::from_env()
+    fn custom_agents_dir(&self) -> PathBuf {
+        crate::ai_info::Homes::from_env()
             .user
-            .join(".orpheus/agents");
-        crate::custom_agents::load_all(&dir)
+            .join(".orpheus/agents")
+    }
+
+    pub fn list_custom_agents(&self) -> Vec<crate::custom_agents::CustomAgentDef> {
+        crate::custom_agents::load_all(&self.custom_agents_dir())
+    }
+
+    pub fn save_custom_agent(
+        &self,
+        def: crate::custom_agents::CustomAgentDef,
+    ) -> Result<crate::custom_agents::CustomAgentDef> {
+        crate::custom_agents::save(&self.custom_agents_dir(), def)
+    }
+
+    pub fn delete_custom_agent(&self, id: &str) -> Result<()> {
+        crate::custom_agents::delete(&self.custom_agents_dir(), id)
     }
 
     pub fn list_worktrees(&self) -> Result<Vec<WorktreeInfo>> {
@@ -987,7 +1001,7 @@ impl Hub {
         };
         let custom_def = match req.custom_agent.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             Some(cid) => Some(crate::custom_agents::load_one(
-                &self.config.data_dir.join("agents"),
+                &self.custom_agents_dir(),
                 cid,
             )?),
             None => None,
@@ -1388,13 +1402,37 @@ impl Hub {
             .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
             .flatten();
         let settings = self.settings();
-        let account_dir = agent.account.as_deref().and_then(|id| {
-            settings
-                .accounts
-                .iter()
-                .find(|p| p.id == id && p.provider == kind)
-                .map(|p| PathBuf::from(&p.config_dir))
-        });
+        let kind_key = match kind {
+            AgentKind::Claude => "claude",
+            AgentKind::Codex => "codex",
+            AgentKind::OpenCode => "opencode",
+            AgentKind::Antigravity => "antigravity",
+            AgentKind::Shell => "shell",
+        };
+        let base_cfg = settings.providers.get(kind_key);
+        let profile_cfg = agent
+            .account
+            .as_deref()
+            .or(agent.custom_agent.as_deref())
+            .and_then(|k| settings.providers.get(k));
+        let override_cfg = profile_cfg.or(base_cfg);
+
+        let account_dir = agent
+            .account
+            .as_deref()
+            .and_then(|id| {
+                settings
+                    .accounts
+                    .iter()
+                    .find(|p| p.id == id && p.provider == kind)
+                    .map(|p| PathBuf::from(&p.config_dir))
+            })
+            .or_else(|| {
+                override_cfg
+                    .and_then(|c| c.config_dir.as_deref())
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from)
+            });
         let launch = Launch {
             kind,
             agent_id: &id,
@@ -1418,12 +1456,25 @@ impl Hub {
             cwd: Path::new(&agent.cwd),
             data_dir: &self.config.data_dir,
         };
-        let (program, args) = if let Some(cid) = agent.custom_agent.as_deref() {
-            let def = crate::custom_agents::load_one(&self.config.data_dir.join("agents"), cid)?;
+        let (mut program, mut args) = if let Some(cid) = agent.custom_agent.as_deref() {
+            let def = crate::custom_agents::load_one(&self.custom_agents_dir(), cid)?;
             crate::custom_agents::command_and_args(&def, prompt, agent.model.as_deref())
         } else {
             launch::command(&self.config.programs, launch)?
         };
+        if let Some(cfg) = override_cfg {
+            if let Some(cmd) = cfg.command.as_deref().filter(|s| !s.trim().is_empty()) {
+                program = cmd.to_string();
+            }
+            if !cfg.args.is_empty() {
+                let extra = cfg.args.clone();
+                if let Some(pos) = args.iter().position(|a| a == "--") {
+                    args.splice(pos..pos, extra);
+                } else {
+                    args.extend(extra);
+                }
+            }
+        }
         let provider_env = launch::environment(&launch)?;
         let token = uuid::Uuid::new_v4().to_string();
         let path = agent_path(&self.config.data_dir.join("bin"));
@@ -1438,6 +1489,16 @@ impl Hub {
             ("PATH".to_string(), path),
         ];
         env.extend(provider_env);
+        if let Some(cfg) = base_cfg {
+            for (k, v) in &cfg.env {
+                env.push((k.clone(), v.clone()));
+            }
+        }
+        if let Some(cfg) = profile_cfg {
+            for (k, v) in &cfg.env {
+                env.push((k.clone(), v.clone()));
+            }
+        }
         if let Some(command) = setup {
             env.push(("ORPHEUS_SETUP".into(), command.to_string()));
             env.push((

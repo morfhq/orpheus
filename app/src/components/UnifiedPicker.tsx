@@ -316,7 +316,7 @@ function UnifiedPanel({
           title="Agent settings & CLI status"
           onClick={() => {
             close();
-            useApp.getState().open({ name: "settings" });
+            useApp.getState().open({ name: "settings", page: "agents" });
           }}
         >
           <Plus size={16} />

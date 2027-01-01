@@ -9,7 +9,22 @@ import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
 
-export type View = { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" } | { name: "sessions" } | { name: "session"; session: ExternalSession };
+export type SettingsPage =
+  | "agents"
+  | "accounts"
+  | "reach"
+  | "templates"
+  | "saving"
+  | "autofix"
+  | "workers"
+  | "worktrees"
+  | "editor"
+  | "language"
+  | "notifications"
+  | "shortcuts"
+  | "prices";
+
+export type View = { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings"; page?: SettingsPage } | { name: "sessions" } | { name: "session"; session: ExternalSession };
 type Tab = "diff" | "pr";
 export type Modal = "new" | "palette" | null;
 
@@ -63,6 +78,7 @@ interface AppState extends Data {
   closeTerminal: (id: string) => Promise<void>;
   refresh: () => Promise<void>;
   reloadBots: () => Promise<void>;
+  reloadCustomAgents: () => Promise<void>;
   resume: (id: string) => Promise<void>;
   toast: (toast: Omit<Toast, "id">) => void;
   dismiss: (id: number) => void;
@@ -100,6 +116,7 @@ const DEFAULT_SETTINGS: Settings = {
   workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
   saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: "gpt-6-luna", effort: "low" }, opencode: { model: null, effort: null }, antigravity: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
   accounts: [],
+  providers: {},
   reach: { enabled: false, device_name: "local-machine", port: 4180, token_hash: null, hosts: [] },
 };
 
@@ -226,6 +243,7 @@ export const useApp = create<AppState>((set, get) => ({
     }));
   },
   reloadBots: async () => set({ bots: await api.bots() }),
+  reloadCustomAgents: async () => set({ customAgents: await api.listCustomAgents().catch(() => []) }),
   resume: (id) =>
     api
       .resume(id)

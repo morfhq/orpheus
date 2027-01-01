@@ -44,7 +44,7 @@ export function OpenInEditor({ agent, narrow }: { agent: string; narrow: boolean
               </button>
             ))}
             <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "4px 0" }} />
-            <button type="button" className="item" data-item onClick={() => (close(), open({ name: "settings" }))}>
+            <button type="button" className="item" data-item onClick={() => (close(), open({ name: "settings", page: "editor" }))}>
               {t.openIn.settings}
             </button>
           </div>

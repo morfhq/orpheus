@@ -56,6 +56,61 @@ pub fn load_one(dir: &Path, id: &str) -> Result<CustomAgentDef> {
         .with_context(|| format!("unknown custom agent: {id}"))
 }
 
+pub fn save(dir: &Path, mut def: CustomAgentDef) -> Result<CustomAgentDef> {
+    let raw_id = if def.id.trim().is_empty() {
+        &def.name
+    } else {
+        &def.id
+    };
+    let clean_id: String = raw_id
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+        .collect::<String>()
+        .trim_matches('-')
+        .to_string();
+    anyhow::ensure!(!clean_id.is_empty(), "custom agent id is required");
+    anyhow::ensure!(!def.command.trim().is_empty(), "custom agent command is required");
+
+    def.id = clean_id.clone();
+    def.command = def.command.trim().to_string();
+    if def.name.trim().is_empty() {
+        def.name = clean_id.clone();
+    } else {
+        def.name = def.name.trim().to_string();
+    }
+    def.args.retain(|a| !a.trim().is_empty());
+    def.models = def
+        .models
+        .into_iter()
+        .map(|m| m.trim().to_string())
+        .filter(|m| !m.is_empty())
+        .collect();
+    def.model_flag = def.model_flag.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    def.prompt_flag = def.prompt_flag.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let toml_text = toml::to_string_pretty(&def).context("serializing custom agent TOML")?;
+    std::fs::write(dir.join(format!("{clean_id}.toml")), toml_text)
+        .with_context(|| format!("saving custom agent {clean_id}"))?;
+    Ok(def)
+}
+
+pub fn delete(dir: &Path, id: &str) -> Result<()> {
+    let clean: String = id
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    anyhow::ensure!(!clean.is_empty(), "invalid custom agent id");
+    let path = dir.join(format!("{clean}.toml"));
+    if path.is_file() {
+        std::fs::remove_file(&path).with_context(|| format!("deleting {}", path.display()))?;
+    }
+    Ok(())
+}
+
 pub fn command_and_args(
     def: &CustomAgentDef,
     prompt: &str,
@@ -126,5 +181,30 @@ models = ["sonnet", "gpt-4o"]
         let (prog, argv) = command_and_args(&def, "Refactor auth", None);
         assert_eq!(prog, "qwen");
         assert_eq!(argv, ["--yolo", "-p", "Refactor auth"]);
+    }
+
+    #[test]
+    fn saves_and_deletes_custom_agent_toml() {
+        let dir = tempfile::tempdir().unwrap();
+        let saved = save(
+            dir.path(),
+            CustomAgentDef {
+                id: "My Goose!".into(),
+                name: "Goose CLI".into(),
+                command: "goose".into(),
+                args: vec!["session".into(), " ".into()],
+                model_flag: Some("--model".into()),
+                prompt_flag: Some("-p".into()),
+                models: vec!["claude-sonnet-4-6".into(), "".into()],
+            },
+        )
+        .unwrap();
+        assert_eq!(saved.id, "my-goose");
+        assert_eq!(saved.args, ["session"]);
+        assert_eq!(saved.models, ["claude-sonnet-4-6"]);
+        assert_eq!(load_all(dir.path()).len(), 1);
+
+        delete(dir.path(), "my-goose").unwrap();
+        assert!(load_all(dir.path()).is_empty());
     }
 }

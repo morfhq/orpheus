@@ -106,6 +106,33 @@ impl Saving {
     }
 }
 
+/// Per-provider launch, appearance, and account overrides configured in Settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderConfig {
+    pub enabled: bool,
+    pub display_name: Option<String>,
+    pub show_in_usage: bool,
+    pub command: Option<String>,
+    pub config_dir: Option<String>,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+}
+
+impl Default for ProviderConfig {
+    fn default() -> Self {
+        ProviderConfig {
+            enabled: true,
+            display_name: None,
+            show_in_usage: true,
+            command: None,
+            config_dir: None,
+            args: Vec::new(),
+            env: BTreeMap::new(),
+        }
+    }
+}
+
 /// A named provider account profile, backed by an isolated config directory.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -209,6 +236,8 @@ pub struct Settings {
     #[serde(default)]
     pub accounts: Vec<AccountProfile>,
     #[serde(default)]
+    pub providers: BTreeMap<String, ProviderConfig>,
+    #[serde(default)]
     pub reach: ReachConfig,
 }
 
@@ -235,6 +264,7 @@ impl Default for Settings {
             compact_at: None,
             spend_warning: None,
             accounts: Vec::new(),
+            providers: BTreeMap::new(),
             reach: ReachConfig::default(),
         }
     }
@@ -423,6 +453,13 @@ impl Settings {
         self.editor.imported_from = text(&self.editor.imported_from);
         self.editor.font_size = self.editor.font_size.clamp(10, 28);
         self.editor.tab_size = self.editor.tab_size.clamp(1, 8);
+        for cfg in self.providers.values_mut() {
+            cfg.display_name = text(&cfg.display_name);
+            cfg.command = text(&cfg.command);
+            cfg.config_dir = text(&cfg.config_dir);
+            cfg.args.retain(|a| !a.trim().is_empty());
+            cfg.env.retain(|k, _| !k.trim().is_empty());
+        }
         if let Some(dir) = &self.worktrees_dir {
             ensure!(
                 Path::new(dir).is_absolute(),
@@ -555,5 +592,32 @@ mod tests {
         let saved = settings.save(dir.path()).unwrap();
         assert_eq!(saved.editor.open_command.as_deref(), Some("zed"));
         assert_eq!(saved.editor.server_path, None);
+    }
+
+    #[test]
+    fn provider_configs_trim_blank_fields_and_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        settings.providers.insert(
+            "codex".into(),
+            ProviderConfig {
+                enabled: true,
+                display_name: Some("  Personal  ".into()),
+                show_in_usage: false,
+                command: Some("  /usr/local/bin/codex  ".into()),
+                config_dir: Some("   ".into()),
+                args: vec!["--yolo".into(), "  ".into()],
+                env: BTreeMap::from([("OPENAI_BASE_URL".into(), "https://api.example.com".into()), (" ".into(), "x".into())]),
+            },
+        );
+        let saved = settings.save(dir.path()).unwrap();
+        let codex = &saved.providers["codex"];
+        assert_eq!(codex.display_name.as_deref(), Some("Personal"));
+        assert_eq!(codex.command.as_deref(), Some("/usr/local/bin/codex"));
+        assert_eq!(codex.config_dir, None);
+        assert_eq!(codex.args, ["--yolo"]);
+        assert_eq!(codex.env.len(), 1);
+        assert!(!codex.show_in_usage);
+        assert_eq!(Settings::load(dir.path()).providers["codex"], *codex);
     }
 }

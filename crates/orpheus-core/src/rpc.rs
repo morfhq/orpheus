@@ -200,6 +200,11 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(())
         }
         "list_custom_agents" => reply(hub.list_custom_agents()),
+        "save_custom_agent" => reply(hub.save_custom_agent(arg(p, "agent")?)?),
+        "delete_custom_agent" => {
+            hub.delete_custom_agent(&id()?)?;
+            reply(())
+        }
         _ => bail!("unknown method: {method}"),
     }
 }
