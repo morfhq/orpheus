@@ -1,3 +1,4 @@
+import type { AgentKind } from "../lib/ipc";
 import { Check, Shield } from "lucide-react";
 import { Popover } from "./Popover";
 
@@ -10,13 +11,29 @@ const MODES: { id: PermissionMode; label: string; hint: string }[] = [
   { id: "plan", label: "Plan", hint: "Draft a plan before editing files" },
 ];
 
-export function ModeSelector({ value, onPick, disabled }: {
+export function modesFor(kind: AgentKind) {
+  if (kind === "shell") return [];
+  if (kind === "codex") return [
+    { id: "default" as const, label: "Read only", hint: "Read-only sandbox with approval on request" },
+    { id: "accept-edits" as const, label: "Workspace write", hint: "Allow workspace writes with approval on request" },
+    { id: "auto" as const, label: "Automatic", hint: "Workspace writes without approval prompts" },
+  ];
+  if (kind === "opencode") return [
+    { id: "default" as const, label: "CLI default", hint: "Follow OpenCode permissions" },
+    { id: "auto" as const, label: "Automatic", hint: "Use OpenCode auto mode" },
+  ];
+  return MODES;
+}
+
+export function ModeSelector({ kind, value, onPick, disabled }: {
+  kind: AgentKind;
   value: string | null | undefined;
   onPick: (mode: PermissionMode) => void;
   disabled?: boolean;
 }) {
-  const current = MODES.find((m) => m.id === value) ?? MODES[0];
-  if (disabled) return null;
+  const modes = modesFor(kind);
+  const current = modes.find((m) => m.id === (value ?? "default")) ?? modes[0];
+  if (disabled || !current) return null;
   return (
     <Popover
       label="Execution mode"
@@ -32,7 +49,7 @@ export function ModeSelector({ value, onPick, disabled }: {
       {(close) => (
         <div className="popbody">
           <span className="pophead">Execution mode</span>
-          {MODES.map((m) => (
+          {modes.map((m) => (
             <button
               key={m.id}
               type="button"

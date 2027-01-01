@@ -2302,3 +2302,15 @@ fn sending_to_exited_codex_relaunches_the_original_conversation() {
     assert!(second.contains("resume") && second.contains("session-42 please continue"), "{second}");
     f.hub.shutdown();
 }
+
+#[test]
+fn live_launch_settings_cannot_be_changed_by_typing_into_a_terminal() {
+    let f = fixture();
+    let a = new_dev(&f, false);
+    let change = || f.hub.update_agent_config(&a.id, Some("different".into()), None, Some("default".into()));
+    assert!(change().is_err());
+    assert_eq!(f.hub.agent(&a.id).unwrap().model, a.model);
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    assert_eq!(change().unwrap().permission_mode.as_deref(), Some("default"));
+}

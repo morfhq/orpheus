@@ -1008,6 +1008,7 @@ impl Hub {
                 .or(req.kind)
                 .unwrap_or(settings.default_agent)
         };
+        launch::validate_mode(kind, req.permission_mode.as_deref())?;
         let account = chosen(req.account);
         settings.account_dir(kind, account.as_deref())?;
         let defaults = if req.parent.is_some() {
@@ -1280,9 +1281,7 @@ impl Hub {
         self.resume_with(id, "")
     }
 
-    /// Updates model, reasoning effort, or permission mode on an existing thread.
-    /// Sends `/model` to an idle live PTY when supported, and persists the
-    /// choices for future turns / resumes.
+    /// An exited conversation uses these choices on its next launch.
     pub fn update_agent_config(
         self: &Arc<Self>,
         id: &str,
@@ -1295,19 +1294,9 @@ impl Hub {
         let next_effort = effort.and_then(|s| (!s.trim().is_empty()).then_some(s));
         let next_mode = permission_mode.and_then(|s| (!s.trim().is_empty()).then_some(s));
 
-        if before.state != AgentState::Exited
-            && before.state != AgentState::Working
-            && next_model != before.model
-            && let Some(ref m) = next_model
-            && matches!(
-                before.kind,
-                AgentKind::Claude | AgentKind::OpenCode | AgentKind::Antigravity
-            )
-            && let Some(pty) = self.inner.lock().unwrap().live.get(id).map(|l| l.pty.clone())
-        {
-            let _ = pty.write(format!("/model {m}\r").as_bytes());
-        }
-
+        anyhow::ensure!(before.state == AgentState::Exited && before.question.is_none(),
+            "End the current process before changing launch settings");
+        launch::validate_mode(before.kind, next_mode.as_deref())?;
         self.update(id, |a| {
             a.model = next_model.clone();
             a.effort = next_effort.clone();

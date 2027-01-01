@@ -41,7 +41,7 @@ function useAgent(who: string, saving: boolean) {
   const bots = useApp((s) => s.bots);
   const settings = useApp((s) => s.settings);
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
-  const kind = bot?.agent ?? (who as AgentKind);
+  const kind = bot?.agent ?? (who.startsWith("custom:") ? "shell" : who as AgentKind);
   // Unused where the kind takes no model.
   const family: Family = kind === "shell" ? "claude" : kind;
   // An older daemon may not have the newer kinds in its settings.
@@ -93,7 +93,9 @@ export function NewTask() {
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(settings.saving.enabled);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
+  useEffect(() => setPermissionMode("default"), [who]);
   const [account, setAccount] = useState("");
+  useEffect(() => setAccount(""), [who]);
   const [mode, setMode] = useState<Mode>(first.mode);
   const [unchecked, setUnchecked] = useState(first.unchecked);
   const pickProject = (next: string) => {
@@ -231,7 +233,7 @@ export function NewTask() {
         kind: botName || isCustom ? undefined : (who as AgentKind),
         model: shell && !isCustom ? undefined : model,
         effort: shell ? undefined : effort,
-        permission_mode: shell || permissionMode === "default" ? undefined : permissionMode,
+        permission_mode: shell || isCustom ? undefined : permissionMode,
         account: shell || !account ? undefined : account,
         saving: shell ? undefined : saving,
         coordinator: coordinating,
@@ -356,7 +358,7 @@ export function NewTask() {
                   setEffort(next.effort);
                 }}
               />
-              {!shell && <ModeSelector value={permissionMode} onPick={setPermissionMode} />}
+              {!shell && <ModeSelector kind={agent.kind} value={permissionMode} onPick={setPermissionMode} />}
               {!shell && accounts.length > 0 && (
                 <Popover
                   label="Account"

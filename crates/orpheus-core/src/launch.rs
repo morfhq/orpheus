@@ -357,7 +357,20 @@ pub fn after_setup(program: String, args: Vec<String>) -> (String, Vec<String>) 
     (shell, wrapper.into_iter().chain(args).collect())
 }
 
+pub fn validate_mode(kind: AgentKind, mode: Option<&str>) -> Result<()> {
+    let Some(mode) = mode else { return Ok(()) };
+    let allowed = match kind {
+        AgentKind::Shell => false,
+        AgentKind::OpenCode => matches!(mode, "default" | "auto"),
+        AgentKind::Codex => matches!(mode, "default" | "accept-edits" | "auto"),
+        _ => matches!(mode, "default" | "accept-edits" | "auto" | "plan"),
+    };
+    anyhow::ensure!(allowed, "Unsupported execution mode for {}", kind.key());
+    Ok(())
+}
+
 pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String>)> {
+    validate_mode(l.kind, l.permission_mode)?;
     let mut args = Vec::new();
     let bot = l.system_prompt.is_some();
     let system = system_guide(&l);
@@ -424,18 +437,12 @@ pub fn command(programs: &Programs, l: Launch<'_>) -> Result<(String, Vec<String
                 args.push(format!("model_reasoning_effort={}", json!(e)));
             }
             if let Some(pm) = l.permission_mode {
-                match pm {
-                    "auto" => args.push("--full-auto".into()),
-                    "accept-edits" => {
-                        args.push("--ask-for-approval".into());
-                        args.push("on-request".into());
-                    }
-                    "default" => {
-                        args.push("--ask-for-approval".into());
-                        args.push("untrusted".into());
-                    }
-                    _ => {}
-                }
+                let (sandbox, approval) = match pm {
+                    "auto" => ("workspace-write", "never"),
+                    "accept-edits" => ("workspace-write", "on-request"),
+                    _ => ("read-only", "on-request"),
+                };
+                args.extend(["--sandbox", sandbox, "--ask-for-approval", approval].map(String::from));
             }
             if let Some(s) = system {
                 args.push("-c".into());
@@ -1081,6 +1088,11 @@ mod new_provider_tests {
             cwd: dir.path(),
             data_dir: dir.path(),
         };
+        assert!(command(&Programs::default(), Launch { permission_mode: Some("plan"), ..launch }).is_err());
+        for (mode, sandbox, approval) in [("default", "read-only", "on-request"), ("accept-edits", "workspace-write", "on-request"), ("auto", "workspace-write", "never")] {
+            let (_, flags) = command(&Programs::default(), Launch { kind: AgentKind::Codex, permission_mode: Some(mode), ..launch }).unwrap();
+            assert!(flags.windows(4).any(|w| w == ["--sandbox", sandbox, "--ask-for-approval", approval]));
+        }
         let (program, args) = command(&Programs::default(), launch).unwrap();
         assert_eq!(program, "opencode");
         assert!(args.contains(&"--standalone".to_string()));

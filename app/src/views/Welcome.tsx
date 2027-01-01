@@ -50,6 +50,7 @@ export function Welcome() {
   const [effort, setEffort] = useState(initial.effort);
   const [worktree, setWorktree] = useState(initial.worktree);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>("default");
+  useEffect(() => setPermissionMode("default"), [who]);
   const [saving, setSaving] = useState(settings.saving.enabled);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,7 +123,7 @@ export function Welcome() {
         kind: bot || isCustom ? undefined : kind,
         model: shell && !isCustom ? undefined : model,
         effort: shell ? undefined : effort,
-        permission_mode: shell || permissionMode === "default" ? undefined : permissionMode,
+        permission_mode: shell || isCustom ? undefined : permissionMode,
         saving: shell ? undefined : saving,
         coordinator: false,
         prompt: shell && !isCustom ? "" : prompt,
@@ -268,7 +269,7 @@ export function Welcome() {
               <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>
                 Worktree
               </Switch>
-              {who !== "shell" && <ModeSelector value={permissionMode} onPick={setPermissionMode} />}
+              {who !== "shell" && <ModeSelector kind={kind} value={permissionMode} onPick={setPermissionMode} />}
               <span className="u-push row" style={{ gap: 8 }}>
                 <UnifiedPicker
                   who={who}

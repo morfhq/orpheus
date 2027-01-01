@@ -238,8 +238,9 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                 disabled={blocked || (exited && !canResume(agent))}
                 onText={(spoken) => editChat(id, (box) => ({ draft: box.draft ? `${box.draft.trimEnd()} ${spoken}` : spoken }))}
               />
-              {agent.kind !== "shell" && (
+              {agent.kind !== "shell" && exited && !question && (
                 <ModeSelector
+                  kind={agent.kind}
                   value={agent.permission_mode}
                   onPick={(permission_mode: PermissionMode) => {
                     api
@@ -255,7 +256,9 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               )}
               <span className="meta ell">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
               <span className="u-push row" style={{ gap: 6 }}>
-                {agent.kind !== "shell" && (
+                {agent.kind !== "shell" && !exited && <span className="meta ell">{[agent.model, agent.effort, agent.permission_mode].filter(Boolean).join(" · ")}</span>}
+                {exited && agent.kind !== "shell" && <span className="meta">On resume</span>}
+                {agent.kind !== "shell" && exited && !question && (
                   <UnifiedPicker
                     lockWho
                     allowShell={false}
