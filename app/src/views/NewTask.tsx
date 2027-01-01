@@ -366,14 +366,14 @@ export function NewTask() {
               {!shell && <ModeSelector kind={agent.kind} value={permissionMode} onPick={setPermissionMode} />}
               {!shell && accounts.length > 0 && (
                 <Popover
-                  label="Account"
+                  label={t.execution.account}
                   width={260}
-                  chip={<span>{accounts.find((a) => a.id === account)?.label ?? "Default account"}</span>}
+                  chip={<span>{accounts.find((a) => a.id === account)?.label ?? t.execution.defaultAccount}</span>}
                 >
                   {(close) => (
                     <div className="popbody">
-                      <span className="pophead">Account</span>
-                      <Item on={!account} onClick={() => (setAccount(""), close())}>Default account</Item>
+                      <span className="pophead">{t.execution.account}</span>
+                      <Item on={!account} onClick={() => (setAccount(""), close())}>{t.execution.defaultAccount}</Item>
                       {accounts.map((a) => (
                         <Item key={a.id} on={account === a.id} onClick={() => (setAccount(a.id), close())}>
                           <span className="name">{a.label}</span>

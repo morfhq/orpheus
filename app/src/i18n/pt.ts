@@ -3,6 +3,33 @@ import type { Copy } from "./en";
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const pt: Copy = {
+  execution: {
+    execution: "Modo de execução",
+    supervised: "Supervisionado",
+    supervisedHint: "Pedir permissão antes de editar ou executar comandos",
+    accept: "Aceitar edições",
+    acceptHint: "Aprovar edições de arquivos e pedir permissão para comandos",
+    full: "Acesso total",
+    fullHint: "Ignorar pedidos de permissão",
+    plan: "Planejar",
+    planHint: "Criar um plano antes de editar arquivos",
+    readOnly: "Somente leitura",
+    readOnlyHint: "Ambiente somente leitura com aprovação sob demanda",
+    workspace: "Escrever na pasta de trabalho",
+    workspaceHint: "Permitir gravações na pasta com aprovação sob demanda",
+    automatic: "Automático",
+    automaticHint: "Gravar na pasta sem pedir aprovação",
+    cliDefault: "Padrão da CLI",
+    cliHint: "Usar as permissões definidas na CLI",
+    autoHint: "Usar o modo automático da CLI",
+    onResume: "Ao retomar",
+    account: "Conta",
+    defaultAccount: "Conta padrão",
+    splitEmpty: "Ainda não há outras tarefas para mostrar lado a lado.",
+    splitTask: "Tarefa ao lado",
+    chooseTask: "Escolher tarefa para o painel ao lado",
+    focus: "Focar",
+  },
   common: {
     remoteMissing: "Esta tarefa remota está indisponível.",
     unverifiedSession: "Somente leitura · uso da sessão desconhecido",

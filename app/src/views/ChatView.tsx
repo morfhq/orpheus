@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "luci
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileLinks } from "../components/FileLinks";
 import { Markdown } from "../components/Markdown";
-import { ModeSelector, type PermissionMode } from "../components/ModeSelector";
+import { modeLabel, ModeSelector, type PermissionMode } from "../components/ModeSelector";
 import { AgentQuestion } from "../components/QuestionActions";
 import { useSlashMenu } from "../components/SlashMenu";
 import { Filo } from "../components/Sprite";
@@ -256,8 +256,8 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               )}
               <span className="meta ell">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
               <span className="u-push row" style={{ gap: 6 }}>
-                {agent.kind !== "shell" && !exited && <span className="meta ell">{[agent.model, agent.effort, agent.permission_mode].filter(Boolean).join(" · ")}</span>}
-                {exited && agent.kind !== "shell" && <span className="meta">On resume</span>}
+                {agent.kind !== "shell" && !exited && <span className="meta ell">{[agent.model, agent.effort, modeLabel(agent.kind, agent.permission_mode, t.execution)].filter(Boolean).join(" · ")}</span>}
+                {exited && !question && agent.kind !== "shell" && <span className="meta">{t.execution.onResume}</span>}
                 {agent.kind !== "shell" && exited && !question && (
                   <UnifiedPicker
                     account={agent.account ?? undefined}

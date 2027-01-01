@@ -2,6 +2,33 @@
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const en = {
+  execution: {
+    execution: "Execution mode",
+    supervised: "Supervised",
+    supervisedHint: "Ask before edits and commands",
+    accept: "Accept edits",
+    acceptHint: "Auto-approve file edits, ask for shell",
+    full: "Full access",
+    fullHint: "Bypass permission prompts",
+    plan: "Plan",
+    planHint: "Draft a plan before editing files",
+    readOnly: "Read only",
+    readOnlyHint: "Read-only sandbox with approval on request",
+    workspace: "Workspace write",
+    workspaceHint: "Allow workspace writes with approval on request",
+    automatic: "Automatic",
+    automaticHint: "Workspace writes without approval prompts",
+    cliDefault: "CLI default",
+    cliHint: "Follow CLI permissions",
+    autoHint: "Use the CLI’s automatic mode",
+    onResume: "On resume",
+    account: "Account",
+    defaultAccount: "Default account",
+    splitEmpty: "No other tasks to show side-by-side yet.",
+    splitTask: "Split task",
+    chooseTask: "Choose task for split pane",
+    focus: "Focus",
+  },
   common: {
     remoteMissing: "This remote task is unavailable.",
     unverifiedSession: "Read only · session ownership unknown",

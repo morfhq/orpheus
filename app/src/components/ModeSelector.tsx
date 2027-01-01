@@ -1,28 +1,31 @@
+import { t as texts } from "../i18n";
+import { useT } from "../i18n/useT";
 import type { AgentKind } from "../lib/ipc";
 import { Check, Shield } from "lucide-react";
 import { Popover } from "./Popover";
 
 export type PermissionMode = "default" | "accept-edits" | "auto" | "plan";
 
-const MODES: { id: PermissionMode; label: string; hint: string }[] = [
-  { id: "default", label: "Supervised", hint: "Ask before edits and commands" },
-  { id: "accept-edits", label: "Accept edits", hint: "Auto-approve file edits, ask for shell" },
-  { id: "auto", label: "Full access", hint: "Auto-approve tools in this worktree" },
-  { id: "plan", label: "Plan", hint: "Draft a plan before editing files" },
-];
-
-export function modesFor(kind: AgentKind) {
+export function modesFor(kind: AgentKind, copy = texts().execution) {
+  const cli = { id: "default" as const, label: copy.cliDefault, hint: copy.cliHint };
+  const automatic = { id: "auto" as const, label: copy.automatic, hint: copy.autoHint };
   if (kind === "shell") return [];
   if (kind === "codex") return [
-    { id: "default" as const, label: "Read only", hint: "Read-only sandbox with approval on request" },
-    { id: "accept-edits" as const, label: "Workspace write", hint: "Allow workspace writes with approval on request" },
-    { id: "auto" as const, label: "Automatic", hint: "Workspace writes without approval prompts" },
+    { id: "default" as const, label: copy.readOnly, hint: copy.readOnlyHint },
+    { id: "accept-edits" as const, label: copy.workspace, hint: copy.workspaceHint },
+    { ...automatic, hint: copy.automaticHint },
   ];
-  if (kind === "opencode") return [
-    { id: "default" as const, label: "CLI default", hint: "Follow OpenCode permissions" },
-    { id: "auto" as const, label: "Automatic", hint: "Use OpenCode auto mode" },
+  if (kind === "opencode") return [cli, automatic];
+  return [
+    kind === "antigravity" ? cli : { id: "default" as const, label: copy.supervised, hint: copy.supervisedHint },
+    { id: "accept-edits" as const, label: copy.accept, hint: copy.acceptHint },
+    kind === "antigravity" ? automatic : { ...automatic, label: copy.full, hint: copy.fullHint },
+    { id: "plan" as const, label: copy.plan, hint: copy.planHint },
   ];
-  return MODES;
+}
+
+export function modeLabel(kind: AgentKind, value: string | null | undefined, copy = texts().execution) {
+  return modesFor(kind, copy).find((mode) => mode.id === value)?.label ?? copy.cliDefault;
 }
 
 export function ModeSelector({ kind, value, onPick, disabled }: {
@@ -31,31 +34,31 @@ export function ModeSelector({ kind, value, onPick, disabled }: {
   onPick: (mode: PermissionMode) => void;
   disabled?: boolean;
 }) {
-  const modes = modesFor(kind);
-  const current = modes.find((m) => m.id === (value ?? "default")) ?? modes[0];
-  if (disabled || !current) return null;
+  const t = useT();
+  const modes = modesFor(kind, t.execution);
+  if (disabled || !modes.length) return null;
   return (
     <Popover
-      label="Execution mode"
+      label={t.execution.execution}
       width={300}
       className="pick quiet"
       chip={
         <>
           <Shield size={13} />
-          <span>{current.label}</span>
+          <span>{modeLabel(kind, value, t.execution)}</span>
         </>
       }
     >
       {(close) => (
         <div className="popbody">
-          <span className="pophead">Execution mode</span>
+          <span className="pophead">{t.execution.execution}</span>
           {modes.map((m) => (
             <button
               key={m.id}
               type="button"
               data-item
               className="item tall"
-              aria-pressed={current.id === m.id}
+              aria-pressed={value === m.id}
               onClick={() => {
                 onPick(m.id);
                 close();
@@ -65,7 +68,7 @@ export function ModeSelector({ kind, value, onPick, disabled }: {
                 <span>{m.label}</span>
                 <span className="meta">{m.hint}</span>
               </span>
-              {current.id === m.id && <Check size={14} className="tick" />}
+              {value === m.id && <Check size={14} className="tick" />}
             </button>
           ))}
         </div>

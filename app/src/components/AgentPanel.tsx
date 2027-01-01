@@ -115,6 +115,7 @@ export function AgentPanel({ agent, box, tabs, tab, onTab, floating, expanded, o
 }
 
 export function SplitAgentPane({ currentId }: { currentId: string }) {
+  const t = useT();
   const all = useApp((s) => s.agents);
   const agents = Object.values(all).filter((a) => a.id !== currentId && hasChat(a.kind));
   const [selectedId, setSelectedId] = useState<string>(() => agents[0]?.id ?? "");
@@ -124,7 +125,7 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
   if (agents.length === 0) {
     return (
       <div className="empty" style={{ margin: 16 }}>
-        <span>No other tasks to show side-by-side yet.</span>
+        <span>{t.execution.splitEmpty}</span>
       </div>
     );
   }
@@ -132,9 +133,9 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <div className="row" style={{ padding: "8px 12px", gap: 8, borderBottom: "1px solid var(--line)" }}>
-        <span className="meta">Split task:</span>
+        <span className="meta">{t.execution.splitTask}</span>
         <select
-          aria-label="Choose task for split pane"
+          aria-label={t.execution.chooseTask}
           className="field"
           style={{ flex: 1, height: 28, fontSize: 12 }}
           value={target?.id ?? ""}
@@ -152,7 +153,7 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
             className="btn sm ghost"
             onClick={() => useApp.getState().open({ name: "agent", id: target.id })}
           >
-            Focus
+            {t.execution.focus}
           </button>
         )}
       </div>
