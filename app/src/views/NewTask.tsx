@@ -41,6 +41,7 @@ const MOD = /Mac/.test(navigator.userAgent) ? "Cmd" : "Ctrl";
 /** What an agent choice (`claude`, `shell` or `bot:name`) runs, and what it gets when nothing is picked. */
 function useAgent(who: string, saving: boolean, project?: string) {
   const bots = useApp((s) => s.bots);
+  const custom = useApp(s => s.customAgents.find(c => who === `custom:${c.id}`));
   const rawSettings = useApp((s) => s.settings);
   const settings = settingsForProject(rawSettings, project);
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
@@ -55,8 +56,8 @@ function useAgent(who: string, saving: boolean, project?: string) {
     bot,
     kind,
     family,
-    name: bot?.name ?? KINDS.find(([k]) => k === who)?.[1] ?? who.replace("bot:", ""),
-    model: cheap.model ?? bot?.model ?? own.model,
+    name: bot?.name ?? custom?.name ?? settings.providers?.[kind]?.display_name ?? KINDS.find(([k]) => k === who)?.[1] ?? who.replace("bot:", ""),
+    model: custom ? undefined : cheap.model ?? bot?.model ?? own.model,
     effort: cheap.effort ?? bot?.effort ?? own.effort,
   };
 }
@@ -171,7 +172,12 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   const status = availability(effectiveSettings, checks.tools, agent.kind, account);
   const gitMissing = isolated && checks.tools?.some(tool => tool.name === "git" && !tool.found) === true;
   const checkingBranch = !!project && branches === undefined;
-  const needsSetup = gitMissing || (racing ? runners.some(r => !r.who) : status.blocked);
+  const unavailableRunner = (runner: Entry) => {
+    if (runner.who.startsWith("custom:")) return effectiveSettings.providers?.[runner.who.slice(7)]?.enabled === false;
+    const provider = runner.who.startsWith("bot:") ? bots.find(bot => bot.name === runner.who.slice(4))?.agent : runner.who as AgentKind;
+    return !provider || availability(effectiveSettings, checks.tools, provider).blocked;
+  };
+  const needsSetup = gitMissing || (racing ? runners.some(unavailableRunner) : status.blocked);
   const blocked = needsSetup || (isolated && checkingBranch);
   const field = useRef<HTMLTextAreaElement>(null);
   const drop = useFileDrop(field, write, !terminal && !!project && modal !== "palette");
@@ -311,15 +317,17 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     <BaseChip branches={branches} value={baseBranch} onPick={setBase} />
   );
 
-  const readiness = status.disabled ? t.providerSettings.disabled
+  const providerState = (status: ReturnType<typeof availability>, named: boolean) => status.disabled ? t.providerSettings.disabled
     : status.missing ? t.tools.notFound : status.signedOut ? t.tools.notSignedIn
-    : status.custom || account ? t.welcome.configured
+    : status.custom || named ? t.welcome.configured
     : status.tool?.signed_in === true ? t.providerSettings.ready
     : status.tool?.found ? t.welcome.unchecked : checks.busy ? t.welcome.checking : t.welcome.checkAgents;
+  const readiness = providerState(status, !!account || who.startsWith("custom:"));
   const providerControls = <>
     <UnifiedPicker
       project={project}
       account={account || undefined}
+      statusFor={(kind, profile) => providerState(availability(effectiveSettings, checks.tools, kind, profile), !!profile)}
       who={who}
       model={model}
       effort={effort}
@@ -583,6 +591,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
       )}
 
       {checkingBranch && isolated && <span className="meta" role="status" style={{padding: "0 18px 10px"}}>{t.welcome.checkingBranch}</span>}
+      {!racing && !terminal && !needsSetup && <div className="meta" style={{padding: "0 18px 10px"}}>{agent.name} · {readiness}</div>}
       {needsSetup && <div role="status" className="row launch-controls" style={{padding: "0 18px 10px"}}>
         <span className="meta">{gitMissing ? t.welcome.gitMissing : t.welcome.setupHint}</span>
         <button className="btn sm" onClick={() => useApp.getState().open({name:"settings", page:"agents"})}>{t.welcome.openSettings}</button>

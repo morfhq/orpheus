@@ -11,13 +11,14 @@ const families = new Set(["codex", "claude", "antigravity", "opencode"]);
 
 export function availability(settings: Preferences, tools: Tool[] | undefined, kind: AgentKind, account = "") {
   const enabled = (name: string) => settings.providers?.[name]?.enabled !== false;
+  const disabledNames = Array.from(families).filter(name => !enabled(name));
   const installed = tools?.filter(tool => families.has(tool.name) && tool.found && enabled(tool.name) && tool.signed_in !== false).length;
   const tool = tools?.find(item => item.name === kind);
   const custom = !!(settings.providers?.[account]?.command || settings.providers?.[kind]?.command);
   const disabled = !enabled(kind) || (!!account && !enabled(account));
   const missing = kind !== "shell" && !custom && !!tool && !tool.found;
   const signedOut = !custom && !account && tool?.signed_in === false;
-  return { installed, tool, custom, disabled, missing, signedOut, blocked: disabled || missing || signedOut };
+  return { installed, tool, custom, disabled, disabledNames, missing, signedOut, blocked: disabled || missing || signedOut };
 }
 
 /** The first screen hosts the same draft, provider controls and submit action as New task. */
@@ -30,7 +31,7 @@ export function Welcome({ project, choose, projectPicker, status, checks, termin
   const sessions = useApp(s => s.sessions);
   const { open } = useApp.getState();
   const icons = [FlaskConical, GitCompareArrows, Sparkles];
-  const setup = status.blocked || gitMissing;
+  const setup = status.blocked || gitMissing || (terminal && status.disabledNames.length === families.size);
   const settings = () => open({ name: "settings", page: "agents" });
   return (
     <main className="shell">
@@ -45,7 +46,7 @@ export function Welcome({ project, choose, projectPicker, status, checks, termin
                 <Settings size={13} />{t.welcome.openSettings}
               </button>
             </div>
-            <ToolsStatus {...checks} />
+            <ToolsStatus {...checks} disabled={status.disabledNames} />
           </div>}
         </Popover>
       </header>

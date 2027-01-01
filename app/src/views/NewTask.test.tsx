@@ -107,3 +107,19 @@ it("waits for the displayed worktree base and sends the same named account from 
   expect(vi.mocked(api.createAgent).mock.calls[1]).toEqual(vi.mocked(api.createAgent).mock.calls[0]);
   expect(api.branches).toHaveBeenCalledOnce();
 });
+
+it("refreshes readiness and the picker together while preserving the original prompt", async () => {
+  useApp.setState({ projects: ["/new"] });
+  vi.mocked(api.checkTools).mockResolvedValueOnce([tools[0], { ...tools[1], signed_in: false }])
+    .mockResolvedValueOnce([tools[0], { ...tools[1], signed_in: true }]);
+  await act(async () => root.render(<NewTask inline />));
+  await act(() => type("Check after signing in"));
+  expect(el.textContent).toContain("Set up a provider");
+  expect(button("Start task").disabled).toBe(true);
+  await act(async () => button("Check again").click());
+  expect(el.textContent).toContain("1 enabled and installed");
+  expect(el.querySelector("textarea")!.value).toBe("Check after signing in");
+  expect(button("Start task").disabled).toBe(false);
+  await act(() => el.querySelector<HTMLButtonElement>(".upick-trigger")!.click());
+  expect(document.querySelector(".upick-mid .popfoot")?.textContent).toContain("Ready");
+});

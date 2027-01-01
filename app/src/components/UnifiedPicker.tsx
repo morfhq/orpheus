@@ -26,6 +26,7 @@ function effortLabel(level: string, t: ReturnType<typeof useT>) {
 export interface UnifiedPickerProps {
   project?: string;
   account?: string;
+  statusFor?: (kind: Family, profile?: string) => string;
   who: string;
   model: string;
   effort: string;
@@ -114,6 +115,7 @@ type RailTab = "favorites" | AgentKind | `bot:${string}` | `custom:${string}`;
 
 function UnifiedPanel({
   project,
+  statusFor,
   account,
   who,
   model,
@@ -574,7 +576,7 @@ function UnifiedPanel({
 
         {rail !== "shell" && rail !== "favorites" && (
           <div className="popfoot">
-            <span className="meta ell">{sourceLabel}</span>
+            <span className="meta ell" title={sourceLabel}>{statusFor && !activeCustom ? statusFor(family, currentAccount) : sourceLabel}</span>
             <button
               type="button"
               className="btn sm ghost"

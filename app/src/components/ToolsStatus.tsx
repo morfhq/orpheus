@@ -1,5 +1,5 @@
 import { Check, LogIn, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Tool } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
@@ -19,21 +19,26 @@ const SIGN_IN_TOOLS = new Set(["gh", "antigravity", "claude", "codex", "opencode
 /** The programs Orpheus needs, and which of them this machine has. */
 export function useToolCheck() {
   const [tools, setTools] = useState<Tool[]>();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const revision = useRef(0);
   const check = useCallback(() => {
+    const request = ++revision.current;
     setBusy(true);
     api
       .checkTools()
-      .then(setTools)
-      .catch((e) => useApp.getState().fail(e))
-      .finally(() => setBusy(false));
+      .then((result) => { if (revision.current === request) setTools(result); })
+      .catch((e) => { if (revision.current === request) useApp.getState().fail(e); })
+      .finally(() => { if (revision.current === request) setBusy(false); });
   }, []);
-  useEffect(check, [check]);
+  useEffect(() => {
+    check();
+    return () => { revision.current++; };
+  }, [check]);
 
   return { tools, busy, check };
 }
 
-export function ToolsStatus({ tools, busy, check }: ReturnType<typeof useToolCheck>) {
+export function ToolsStatus({ tools, busy, check, disabled }: ReturnType<typeof useToolCheck> & { disabled: string[] }) {
   const t = useT();
   const signIn = (tool: string) => {
     api
@@ -49,21 +54,24 @@ export function ToolsStatus({ tools, busy, check }: ReturnType<typeof useToolChe
   return (
     <div className="tools" style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", textAlign: "left" }}>
       {tools?.map((tool) => {
-        const ok = tool.found && tool.signed_in !== false;
+        const off = disabled.includes(tool.name);
+        const unknown = SIGN_IN_TOOLS.has(tool.name) && tool.found && tool.signed_in == null;
+        const ok = tool.found && tool.signed_in !== false && !off;
         return (
           <div key={tool.name} className="row" style={{ gap: 10, alignItems: "flex-start" }}>
             {ok ? <Check size={16} color="var(--done)" aria-label={t.tools.found} /> : <X size={16} color="var(--del)" aria-label={t.tools.missing} />}
             <div className="u-grow">
               <span className="mono">{tool.name}</span>{" "}
               <span className="meta">
-                {!tool.found ? t.tools.notFound : tool.signed_in === false ? t.tools.notSignedIn : (tool.version ?? t.tools.found)}
+                {off ? t.providerSettings.disabled : !tool.found ? t.tools.notFound : tool.signed_in === false
+                  ? t.tools.notSignedIn : unknown ? t.welcome.unchecked : (tool.version ?? t.tools.found)}
               </span>
-              {!tool.found && <div className="meta">{t.tools.install(INSTALL[tool.name] ?? tool.name)}</div>}
-              {tool.found && tool.signed_in === false && (
+              {!off && !tool.found && <div className="meta">{t.tools.install(INSTALL[tool.name] ?? tool.name)}</div>}
+              {!off && tool.found && tool.signed_in === false && (
                 <div className="meta">{tool.name === "antigravity" ? "agy login" : tool.name === "gh" ? "gh auth login" : t.providerSettings.signIn}</div>
               )}
             </div>
-            {tool.found && SIGN_IN_TOOLS.has(tool.name) && (
+            {!off && tool.found && SIGN_IN_TOOLS.has(tool.name) && (
               <button
                 type="button"
                 className={`btn sm ${tool.signed_in === false ? "white" : "ghost"}`}
