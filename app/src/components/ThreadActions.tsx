@@ -5,7 +5,7 @@ import { api, type Agent, type AgentKind } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { settingsForProject } from "../store/task";
 import { KINDS } from "../store/board";
-import { Dialog } from "./ui";
+import { CloseButton, Dialog } from "./ui";
 
 export async function replay(agent: Agent, before: string, text: string, retry: boolean) {
   const { fail, apply, editChat } = useApp.getState();
@@ -50,7 +50,11 @@ export function ThreadActions({ agent }: { agent: Agent }) {
     <button className="btn sm ghost" title="Continue with another provider or fork" aria-label="Continue conversation" onClick={() => show(true)}><GitFork size={15}/></button>
     {dialog && <Dialog width={500} label="Continue conversation" onClose={() => show(false)}>
       <div className="task-sheet">
-        <strong>Continue conversation</strong>
+        <div className="row">
+          <strong>Continue conversation</strong>
+          <span className="u-push" />
+          <CloseButton onClick={() => show(false)} />
+        </div>
         <select className="field" aria-label="Provider" value={kind} onChange={e => {pick(e.target.value as AgentKind); setModel("");}}>
           {!enabled && <option disabled value={kind}>{kind}</option>}
           {choices.map(([id,name]) =>

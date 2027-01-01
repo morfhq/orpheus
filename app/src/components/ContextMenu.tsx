@@ -12,6 +12,7 @@ export function showMenu(e: Pick<MouseEvent, "preventDefault" | "stopPropagation
   if (!shown.length) return;
   e.preventDefault();
   e.stopPropagation();
+  if ("currentTarget" in e && e.currentTarget instanceof HTMLElement) e.currentTarget.focus({ preventScroll: true });
   useApp.setState({ menu: { x: e.clientX, y: e.clientY, items: shown } });
 }
 
@@ -22,13 +23,15 @@ export function MenuHost() {
   const renaming = useApp((s) => s.renaming);
   const close = () => useApp.setState({ menu: null });
   const box = useRef<HTMLDivElement>(null);
+  const origin = useRef<HTMLElement | null>(null);
   const [place, setPlace] = useState({ left: 0, top: 0 });
 
   useLayoutEffect(() => {
     if (!menu || !box.current) return;
     const { width, height } = box.current.getBoundingClientRect();
     setPlace(placeMenu(menu.x, menu.y, width, height, window.innerWidth, window.innerHeight));
-    box.current.querySelector<HTMLElement>("[data-item]:not(:disabled)")?.focus();
+    if (!box.current.contains(document.activeElement)) origin.current = document.activeElement as HTMLElement;
+    (box.current.querySelector<HTMLElement>("[data-item]:not(:disabled)") ?? box.current).focus();
     const outside = (e: PointerEvent) => !box.current?.contains(e.target as Node) && close();
     const leave = () => close();
     document.addEventListener("pointerdown", outside, true);
@@ -51,12 +54,13 @@ export function MenuHost() {
             ref={box}
             className="pop ctxmenu"
             role="menu"
+            tabIndex={-1}
             style={{ ...place, minWidth: 200 }}
             onContextMenu={(e) => e.preventDefault()}
             onKeyDown={(e) => {
               const items = [...(box.current?.querySelectorAll<HTMLElement>("[data-item]:not(:disabled)") ?? [])];
               const at = items.indexOf(document.activeElement as HTMLElement);
-              if (e.key === "Escape") close();
+              if (e.key === "Escape") { close(); origin.current?.focus({ preventScroll: true }); }
               else if (e.key === "ArrowDown") items[(at + 1) % items.length]?.focus();
               else if (e.key === "ArrowUp") items[(at - 1 + items.length) % items.length]?.focus();
               else if (e.key === "Tab") close();

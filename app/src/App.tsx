@@ -84,7 +84,8 @@ export default function App() {
         // In the terminal and in fields, Esc is theirs.
         if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
         // A dialog, or the agent's sidebar while it covers the terminal, takes it.
-        if (document.querySelector(".scrim, [data-esc]")) return;
+        if (useApp.getState().menu || (e.target as HTMLElement).closest?.(".pop, [role=menu]") ||
+            document.querySelector(".scrim, [data-esc]")) return;
         open({ name: "board" });
       } else return;
       e.preventDefault();

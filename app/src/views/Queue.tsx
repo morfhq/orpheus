@@ -8,7 +8,7 @@ import { useMedia } from "../lib/useMedia";
 import { useProjectName } from "../lib/useProjectName";
 import { useApp } from "../store/app";
 import { elapsed, type QueueItem } from "../store/board";
-import { NARROW } from "../store/panel";
+import { NARROW, type PanelTab } from "../store/panel";
 import { answerKeyAllowed } from "../store/queue";
 import { acted, goNext, useQueue, waitingIn } from "../store/queueState";
 import { actionFor, bindings } from "../store/shortcuts";
@@ -16,7 +16,7 @@ import { AgentView } from "./AgentView";
 import { RaceView } from "./Race";
 
 /** Everything that waits for the user, one item after another. */
-export function QueueView({ id, tab }: { id?: string; tab?: "diff" | "pr" }) {
+export function QueueView({ id, tab }: { id?: string; tab?: PanelTab }) {
   const t = useT();
   const pname = useProjectName();
   const narrow = useMedia(NARROW);

@@ -6,6 +6,7 @@ import { goNext } from "./queueState";
 import type { MenuItem } from "../lib/menu";
 import { loadDrafts, saveDraft } from "./drafts";
 import { type ChatBox, EMPTY_BOX } from "./chat";
+import type { PanelTab } from "./panel";
 import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
@@ -13,6 +14,7 @@ import { addToast, describeError, type Toast } from "./toasts";
 export type SettingsPage =
   | "agents"
   | "accounts"
+  | "tools"
   | "reach"
   | "templates"
   | "saving"
@@ -26,10 +28,12 @@ export type SettingsPage =
   | "prices";
 
 export type View = { name: "remote"; host: string; id: string } | { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings"; page?: SettingsPage } | { name: "sessions" } | { name: "session"; session: ExternalSession };
-type Tab = "diff" | "pr";
+type Tab = PanelTab;
 export type Modal = "new" | "palette" | null;
 
 interface AppState extends Data {
+  settingsReturn?: View;
+  closeSettings: () => void;
   searchTarget?: {agentId:string; message:string};
   sideThread?: string;
   loaded: boolean;
@@ -215,11 +219,22 @@ export const useApp = create<AppState>((set, get) => ({
       return { ...data, view: standing(s.view, data.terminals) };
     });
   },
+  closeSettings: () => {
+    const { settingsReturn, agents, terminals, open } = get();
+    const previous = settingsReturn ?? { name: "board" };
+    open(previous.name === "agent" && !agents[previous.id] ? { name: "board" } : standing(previous, terminals));
+  },
   open: (view) => {
+    if (view.name === "settings") {
+      const current = get().view;
+      set({ settingsReturn: current.name === "settings" ? get().settingsReturn : current,
+        view, modal: null, menu: null, proposing: null });
+      return;
+    }
     // Leaving a finished agent counts as "seen".
     const left = agentLeft(get().view, view);
     if (left) void api.markSeen(left);
-    set({ view, modal: null, menu: null, proposing: null });
+    set({ view, settingsReturn: undefined, modal: null, menu: null, proposing: null });
   },
   jumpOldest: () => {
     // Pressed again in the queue, it goes to the next item.

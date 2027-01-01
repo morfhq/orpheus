@@ -36,7 +36,7 @@ const CHIP = {
 
 export function AgentView({ id, initialTab, quiet }: {
   id: string;
-  initialTab?: "diff" | "pr";
+  initialTab?: PanelTab;
   /** Leaves the focus alone, so keys answer and review instead of being typed. */
   quiet?: boolean;
 }) {
@@ -159,7 +159,7 @@ export function AgentView({ id, initialTab, quiet }: {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const { modal, settings } = useApp.getState();
-      if (target.dataset.recording !== undefined || modal || document.querySelector(".scrim")) return;
+      if (target.dataset.recording !== undefined || modal || document.querySelector(".scrim") || target.closest(".pop, [role=menu]")) return;
       const { shown, wide, show } = latest.current;
       if (actionFor(e, settings.shortcuts) === "toggle_panel") show(!shown);
       // In the terminal and in fields, Esc is theirs.
@@ -359,6 +359,8 @@ export function AgentView({ id, initialTab, quiet }: {
             tab={current}
             onTab={(next) => {
               setTab(next);
+              if ((view.name === "agent" || view.name === "queue") && view.id === id)
+                useApp.setState({ view: { ...view, tab: next } });
               if (next !== "diff") setExpanded(false);
             }}
             floating={narrow}

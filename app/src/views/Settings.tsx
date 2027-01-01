@@ -129,7 +129,7 @@ export function SettingsView() {
   const filter = useApp((s) => s.filter);
   const pname = useProjectName();
   const view = useApp((s) => s.view);
-  const { fail, apply, open } = useApp.getState();
+  const { fail, apply, closeSettings } = useApp.getState();
   const [page, setPage] = useState<PageId>(() => (view.name === "settings" && view.page ? view.page : "agents"));
   const [scope, setScope] = useState<string>(() => (filter && projects.includes(filter) ? filter : ""));
   const [query, setQuery] = useState("");
@@ -224,7 +224,7 @@ export function SettingsView() {
   return (
     <div className="page" style={{ flex: 1, minWidth: 0 }}>
       <nav aria-label={t.settings.title} className="setnav">
-        <button type="button" className="btn ghost" style={{ justifyContent: "flex-start", padding: "0 8px", alignSelf: "flex-start" }} onClick={() => open({ name: "board" })}>
+        <button type="button" className="btn ghost" style={{ justifyContent: "flex-start", padding: "0 8px", alignSelf: "flex-start" }} onClick={closeSettings}>
           <ArrowLeft size={14} aria-hidden />{t.settings.back}
         </button>
         <h1 style={{ fontSize: 18, fontWeight: 600, padding: "0 8px" }}>{t.settings.title}</h1>
