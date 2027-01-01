@@ -3,19 +3,24 @@
 use super::workers::at_work;
 use super::*;
 
-/// What Claude Code takes to sum up its conversation.
+/// What sums up a conversation.
 pub(super) const COMPACT: &str = "/compact";
+
+/// Every streaming agent can; a terminal is only known to with Claude Code.
+fn compacts(agent: &Agent) -> bool {
+    agent.kind == AgentKind::Claude || agent.native
+}
 
 impl Hub {
     /// Sends `/compact`. It asks for no work, so the agent stays as it was.
     pub(super) fn compact(self: &Arc<Self>, id: &str) -> Result<()> {
         let agent = self.agent(id)?;
-        if agent.kind != AgentKind::Claude || !is_free(agent.state) || agent.question.is_some() {
-            bail!("only a Claude agent that is free can compact");
+        if !compacts(&agent) || !is_free(agent.state) || agent.question.is_some() {
+            bail!("only an agent that is free can compact");
         }
-        let pty = self.pty(id)?;
+        anyhow::ensure!(self.listens(id), "the agent is not running");
         self.inner.lock().unwrap().compacting.insert(id.to_string());
-        paste(pty, COMPACT.into(), true);
+        self.hand_over(id, COMPACT.into());
         Ok(())
     }
 
@@ -66,7 +71,7 @@ impl Hub {
             return;
         }
         let ready = !agent.compacted
-            && agent.kind == AgentKind::Claude
+            && compacts(&agent)
             && is_free(agent.state)
             && agent.waiting_on.is_none()
             && agent.question.is_none()

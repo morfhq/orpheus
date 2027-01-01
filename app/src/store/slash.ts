@@ -2,7 +2,7 @@
 
 import type { AgentKind } from "../lib/ipc";
 
-export type BasicCommand = "clear" | "compact" | "init" | "redo" | "undo";
+export type BasicCommand = "clear" | "compact" | "goal" | "init" | "redo" | "undo";
 
 export interface SlashCommand {
   name: string;
@@ -12,10 +12,10 @@ export interface SlashCommand {
 
 /** Only commands that need no dialog: the chat could not show one. */
 const BASIC: Record<AgentKind, BasicCommand[]> = {
-  claude: ["clear", "compact", "init"],
-  opencode: ["compact", "init", "redo", "undo"],
-  antigravity: ["clear"],
-  codex: [],
+  claude: ["clear", "compact", "goal", "init"],
+  opencode: ["compact", "goal", "init", "redo", "undo"],
+  antigravity: ["compact", "goal"],
+  codex: ["compact", "goal"],
   shell: [],
 };
 

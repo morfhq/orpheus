@@ -31,6 +31,8 @@ pub struct Automation {
     /// Run first in the project; when it fails, the run is skipped.
     pub precheck: Option<String>,
     pub worktree: bool,
+    #[serde(default)]
+    pub native: bool,
     pub enabled: bool,
     /// Occurrences count from here: when it was last saved.
     pub since: u64,

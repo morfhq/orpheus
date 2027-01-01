@@ -169,6 +169,7 @@ impl Hub {
         }
         let agent = self.create_agent(CreateAgent {
             project: a.project.clone(),
+            native: a.native,
             kind: a.kind,
             bot: a.bot.clone(),
             model: a.model.clone(),

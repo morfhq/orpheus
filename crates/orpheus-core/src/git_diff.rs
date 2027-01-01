@@ -15,6 +15,36 @@ pub struct FileStat {
     pub untracked: bool,
 }
 
+/// Lines added and removed between two versions of a text.
+pub(crate) fn changed_lines(old: &str, new: &str) -> (u32, u32) {
+    let (old, new): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    let same =
+        |pairs: &mut dyn Iterator<Item = (&&str, &&str)>| pairs.take_while(|(a, b)| a == b).count();
+    let head = same(&mut old.iter().zip(&new));
+    let (old, new) = (&old[head..], &new[head..]);
+    let tail = same(&mut old.iter().rev().zip(new.iter().rev()));
+    let (old, new) = (&old[..old.len() - tail], &new[..new.len() - tail]);
+    // The longest common part of what is left; a huge rewrite counts whole.
+    let mut common = 0;
+    if old.len() * new.len() <= 4_000_000 {
+        let mut row = vec![0u32; new.len() + 1];
+        for a in old {
+            let mut corner = 0;
+            for (i, b) in new.iter().enumerate() {
+                let above = row[i + 1];
+                row[i + 1] = if a == b {
+                    corner + 1
+                } else {
+                    above.max(row[i])
+                };
+                corner = above;
+            }
+        }
+        common = row[new.len()];
+    }
+    (new.len() as u32 - common, old.len() as u32 - common)
+}
+
 const MAX_COUNT_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_PATCH_BYTES: usize = 1024 * 1024;
 
@@ -110,4 +140,17 @@ pub fn patch(dir: &Path, base: &str) -> Result<String> {
         text.push_str("\n… diff truncated (larger than 1 MiB)\n");
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_changed_lines() {
+        assert_eq!(changed_lines("", "a\nb\n"), (2, 0));
+        assert_eq!(changed_lines("a\nb\nc\n", "a\nx\nc\n"), (1, 1));
+        assert_eq!(changed_lines("a\nb\nc\nd", "x\nb\ny\nd"), (2, 2));
+        assert_eq!(changed_lines("same", "same"), (0, 0));
+    }
 }

@@ -120,6 +120,9 @@ pub struct Agent {
     /// Structured provider session, without a terminal emulator.
     #[serde(default)]
     pub native: bool,
+    /// What the agent keeps working towards, set with `/goal`.
+    #[serde(default)]
+    pub goal: Option<String>,
     #[serde(default)]
     pub continuation: Option<String>,
     #[serde(default)]

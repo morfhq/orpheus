@@ -1,5 +1,5 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, ChevronDown, ChevronRight, KeyRound, Paperclip, Square, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, KeyRound, Paperclip, Square, Target, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { saveSecret } from "../lib/projectSecrets";
 import { extractSecret, quote, sensitive } from "../store/drafts";
@@ -77,7 +77,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
   const exited = agent.state === "exited";
   const working = agent.state === "working";
   const question = exited ? null : agent.question;
-  const blocked = !exited && !question && (agent.state === "needs_you" || !!agent.setup);
+  const blocked = !exited && !question && (agent.native ? !!agent.setup : agent.state === "needs_you" || !!agent.setup);
   const starting = agent.state === "starting";
   const limit = limitNote(agent, usage, now);
   const disabled = blocked || starting || (exited && !canResume(agent));
@@ -164,7 +164,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
           {(working || starting) && (
             <div className="row" role="status">
               <span className="dot working" />
-              <span className="u-sm">{starting ? t.chat.starting : t.columns.working.title}</span>
+              <span className="u-sm">{agent.setup === "running" ? t.chat.settingUp : starting ? t.chat.starting : t.columns.working.title}</span>
               {running?.type === "tool" && <span className="meta ell">{relative(running.summary, agent.cwd)}</span>}
             </div>
           )}
@@ -186,12 +186,27 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               </div>
             </Turn>
           )}
-          {blocked && <Waiting who={who} setup={!!agent.setup} screen={screen} onTerminal={onTerminal} />}
+          {blocked && agent.native && agent.setup === "failed" && (
+            <Turn title={t.card.setupFailed}>
+              <div className="row">
+                <button className="btn sm turn" onClick={() => void api.continueSetup(id, true).catch((e) => fail(e))}>{t.chat.setupAgain}</button>
+                <button className="btn sm" onClick={() => void api.continueSetup(id, false).catch((e) => fail(e))}>{t.chat.setupSkip}</button>
+              </div>
+            </Turn>
+          )}
+          {blocked && !agent.native && <Waiting who={who} setup={!!agent.setup} screen={screen} onTerminal={onTerminal} />}
         </Scroll>
       )}
       {footer}
       {composing && (
         <div className="chat-foot">
+          {agent.goal && (
+            <div className="pending">
+              <Target size={14} style={{ flex: "none" }} />
+              <span className="ell" title={agent.goal}>{agent.goal}</span>
+              <button className="btn sm ghost u-push" onClick={() => void api.instruct(id, "/goal clear").catch((e) => fail(e, t.chat.notSent))}>{t.chat.clearGoal}</button>
+            </div>
+          )}
           <Outbox agent={agent} revision={queueRevision}/>
           {waiting.map((p) => (
             <div key={p.id} className="pending">
@@ -202,7 +217,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               </button>
             </div>
           ))}
-          {contextIsFull(agent) && !exited && agent.kind === "claude" && (
+          {contextIsFull(agent) && !exited && (agent.kind === "claude" || agent.native) && (
             <div className="pending">
               <span className="ell">{t.chat.contextFull(agent.context_percent ?? 0)}</span>
               <button
@@ -260,7 +275,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               value={draft}
               disabled={blocked || (exited && !canResume(agent))}
               placeholder={
-                blocked ? t.chat.answerInTerminal
+                blocked ? (agent.native ? t.card.setupFailed : t.chat.answerInTerminal)
                 : question?.kind === "permission" ? t.chat.denies(who)
                 : question?.kind === "plan" ? t.chat.asksChanges(who)
                 : question ? t.chat.asAnswer

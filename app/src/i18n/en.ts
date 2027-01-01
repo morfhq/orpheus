@@ -888,6 +888,7 @@ export const en = {
     discardAndRemove: "Discard and remove",
   },
   slash: {
+    goal: "Keeps working until this is done",
     label: "Commands",
     clear: "Starts a new conversation",
     compact: "Sums up the conversation to free context",
@@ -896,6 +897,10 @@ export const en = {
     undo: "Undoes the last message",
   },
   chat: {
+    setupAgain: "Run it again",
+    setupSkip: "Start without it",
+    clearGoal: "Clear goal",
+    settingUp: "Running the setup",
     notSent: "The message was not sent",
     contextFull: (n: number) => `The context is ${n}% full. Every message re-reads all of it.`,
     compact: "Compact",

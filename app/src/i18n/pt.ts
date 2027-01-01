@@ -881,6 +881,7 @@ export const pt: Copy = {
     discardAndRemove: "Descartar e remover",
   },
   slash: {
+    goal: "Continua até isto estar pronto",
     label: "Comandos",
     clear: "Começa uma conversa nova",
     compact: "Resume a conversa para liberar contexto",
@@ -889,6 +890,10 @@ export const pt: Copy = {
     undo: "Desfaz a última mensagem",
   },
   chat: {
+    setupAgain: "Rodar de novo",
+    setupSkip: "Começar sem ele",
+    clearGoal: "Limpar objetivo",
+    settingUp: "Rodando o setup",
     notSent: "A mensagem não foi enviada",
     contextFull: (n: number) => `O contexto está ${n}% cheio. Cada mensagem relê tudo.`,
     compact: "Compactar",

@@ -185,7 +185,7 @@ export function AgentQuestion({ agent, keys }: { agent: Agent; keys: boolean }) 
         )}
         {/* Codex shows its own dialog only after the request is released; a plan
             has more outcomes there. */}
-        {(agent.kind === "codex" || plan) && (
+        {!agent.native && (agent.kind === "codex" || plan) && (
           <button className="btn ghost" onClick={() => answer({ release: true })}>
             {t.question.answerInTerminal}
           </button>

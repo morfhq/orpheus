@@ -305,7 +305,7 @@ impl Hub {
         output: String,
         fingerprint: String,
     ) {
-        let pty = self.pty(id).ok();
+        let listens = self.listens(id);
         let mut send = None;
         self.update(id, |a| {
             // Read under the lock: a turn that started meanwhile has set it.
@@ -321,7 +321,7 @@ impl Hub {
                 && !a.spend_hold
                 && is_free(a.state)
                 && a.question.is_none()
-                && pty.is_some()
+                && listens
             {
                 round += 1;
                 a.state = AgentState::Working;
@@ -339,9 +339,9 @@ impl Hub {
                 fingerprint,
             });
         });
-        if let (Some(pty), Some(text)) = (pty, send) {
+        if let Some(text) = send {
             self.inner.lock().unwrap().compacting.remove(id);
-            paste(pty, sanitize(&text), true);
+            self.hand_over(id, sanitize(&text));
         }
     }
 

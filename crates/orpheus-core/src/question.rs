@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// Above this the detail is cut and the interface doesn't offer "Allow".
-const MAX_DETAIL: usize = 20_000;
+const MAX_DETAIL: usize = 200_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -58,7 +58,8 @@ pub fn from_request(id: String, tool: &str, input: &Value) -> Option<Question> {
             .iter()
             .filter_map(|o| o["label"].as_str().map(String::from))
             .collect();
-        if options.is_empty() {
+        // Without options only a session that takes free text can be answered here.
+        if options.is_empty() && input["freeText"] != true {
             return None;
         }
         return Some(Question {

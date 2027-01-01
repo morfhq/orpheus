@@ -96,6 +96,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             arg(p, "text")?,
         )?),
         "instruct" => reply(hub.instruct(&id()?, &arg::<String>(p, "message")?)?),
+        "continue_setup" => reply(hub.continue_setup(&id()?, arg(p, "retry")?)?),
         "pause" => reply(hub.pause(&id()?)?),
         "run_check" => reply(hub.rerun_check(&id()?)?),
         "list_automations" => reply(hub.automations()?),

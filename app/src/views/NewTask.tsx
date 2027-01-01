@@ -110,7 +110,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   /** `null` until a branch name is typed. */
   const [typed, setTyped] = useState<string | null>(null);
   const [saving, setSaving] = useState(effectiveSettings.saving.enabled);
-  const [native, setNative] = useState(false);
+  const [native, setNative] = useState(true);
   const agent = useAgent(who, saving, project);
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(() => projectPermissionMode(settings, project, agent.kind));
   useEffect(() => setPermissionMode(projectPermissionMode(settings, project, agent.kind)), [who, project, agent.kind]);
@@ -133,7 +133,6 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
     setModel(last.model);
     setEffort(last.effort);
     setMode(advanced ? last.mode : "one");
-    setNative(false);
     setWorktree(last.worktree);
     setUnchecked(last.unchecked);
     setSaving(eff.saving.enabled);
@@ -270,7 +269,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
       const from = isolated ? baseBranch || undefined : undefined;
       const { apply, open } = useApp.getState();
       if (racing) {
-        const agents = await api.createRace({ project, prompt, saving, base_branch: from, issue, runners: runners.map(toRunner) });
+        const agents = await api.createRace({ project, prompt, saving, native, base_branch: from, issue, runners: runners.map(toRunner) });
         saveChoices(project, { mode: "race" });
         agents.forEach((a) => apply({ type: "agent", agent: a }));
         done(texts().newTask.raceStarted(agents.length));
@@ -285,7 +284,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
         kind: botName || isCustom ? undefined : (who as AgentKind),
         model: shell && !isCustom ? undefined : model,
         effort: shell ? undefined : effort,
-        native: native && (who === "codex" || who === "claude"),
+        native: native && !shell && !isCustom,
         permission_mode: shell || isCustom ? undefined : permissionMode,
         account: shell || !account ? undefined : account,
         saving: shell ? undefined : saving,
@@ -356,7 +355,7 @@ export function NewTask({ inline = false }: { inline?: boolean }) {
   );
   const providerControls = <>
     {!shell && <ModeSelector kind={agent.kind} value={permissionMode} onPick={setPermissionMode} />}
-    {(advanced || native) && (who === "codex" || who === "claude") && <button type="button" className="btn sm" aria-pressed={native}
+    {advanced && !shell && agent.kind !== "shell" && <button type="button" className="btn sm" aria-pressed={native}
       title={t.welcome.executionHint}
       onClick={() => setNative(!native)}>{native ? t.welcome.stream : t.welcome.interactive}</button>}
     {!shell && accounts.length > 0 && (

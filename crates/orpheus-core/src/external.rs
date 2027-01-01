@@ -63,6 +63,24 @@ pub struct Finder {
     heads: HashMap<String, (u64, Head)>,
 }
 
+/// Where Claude Code keeps a conversation of a folder.
+pub(crate) fn claude_transcript(home: &Path, cwd: &str, id: &str) -> Option<PathBuf> {
+    let projects = home.join("projects");
+    let file = format!("{id}.jsonl");
+    let folder: String = cwd
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let usual = projects.join(folder).join(&file);
+    if usual.is_file() {
+        return Some(usual);
+    }
+    // The folder's name is lossy and long ones are cut.
+    folders(&projects)
+        .map(|dir| dir.join(&file))
+        .find(|path| path.is_file())
+}
+
 /// Ids name files, so nothing that could leave a folder is one.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 128 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
@@ -234,21 +252,7 @@ impl Finder {
         if !valid_id(id) {
             return None;
         }
-        let projects = self.home.join("projects");
-        let file = format!("{id}.jsonl");
-        let folder: String = cwd
-            .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
-            .collect();
-        let usual = projects.join(folder).join(&file);
-        if usual.is_file() {
-            return Some(usual);
-        }
-        // The folder's name is lossy and long ones are cut.
-        if let Some(found) = folders(&projects)
-            .map(|dir| dir.join(&file))
-            .find(|path| path.is_file())
-        {
+        if let Some(found) = claude_transcript(&self.home, cwd, id) {
             return Some(found);
         }
         if let Some(codex) = &self.codex_home

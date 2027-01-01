@@ -81,6 +81,13 @@ describe("chat by kind", () => {
   });
 });
 
+it("shows what a call is about once the provider says it, and keeps its result", () => {
+  const call = (summary: string) => ({ type: "tool" as const, id: "c", name: "Bash", summary, file: null });
+  const done = { type: "result" as const, id: "c", ok: true, output: "x", note: null, added: 0, removed: 0 };
+  const items = append(append([], [call("shell"), done]), [call("ls")]);
+  expect(items).toEqual([{ ...call("ls"), result: done }]);
+});
+
 it("replaces a streaming message in place without duplicating text", () => {
   const prior = append([], [{ type: "agent", id: "a", text: "part" }, tool]);
   const next = append(prior, [{ type: "agent", id: "a", text: "partial" }]);

@@ -3105,3 +3105,293 @@ fn preview_navigation_and_reload_clear_agent_evidence() {
     let cleared = f.hub.preview_report(None, None);
     assert!(cleared.selected.is_none() && cleared.snapshot.is_none());
 }
+
+/// Starts a streaming task of a provider played by `body`, a script for `sh`.
+fn stream(f: &Fixture, kind: &str, body: &str, prompt: &str) -> Agent {
+    let cli = f.dir.path().join(format!("{kind}-stream"));
+    script(&cli, body);
+    let mut settings = f.hub.settings();
+    settings.providers.entry(kind.into()).or_default().command = Some(cli.to_string_lossy().into());
+    f.hub.save_settings(settings).unwrap();
+    f.hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into(),
+            kind: Some(serde_json::from_value(json!(kind)).unwrap()),
+            native: true,
+            prompt: prompt.into(),
+            ..Default::default()
+        })
+        .unwrap()
+}
+
+fn said(f: &Fixture, id: &str) -> Vec<String> {
+    use orpheus_core::chat::Entry;
+    f.hub
+        .chat(id, None, None)
+        .unwrap()
+        .entries
+        .iter()
+        .map(|e| match e {
+            Entry::User { text, .. } => format!("user: {text}"),
+            Entry::Agent { text, .. } => format!("agent: {text}"),
+            Entry::Tool { name, summary, .. } => format!("{name}: {summary}"),
+            Entry::Result { ok, output, .. } => format!("{ok}: {output}"),
+            Entry::Subagent { description, .. } => description.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn acp_agents_stream_ask_and_take_the_reason_of_a_refusal_as_the_next_message() {
+    let f = fixture();
+    let a = stream(
+        &f,
+        "antigravity",
+        r#"#!/bin/sh
+set -eu
+[ "$1" = acp ] && [ -n "$ORPHEUS_TOKEN" ]
+say() { printf '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}\n' "$1"; }
+read -r init
+echo '{"id":1,"result":{"agentCapabilities":{"sessionCapabilities":{"resume":{}}}}}'
+read -r open
+case "$open" in
+  *session/resume*'"s1"'*) again=1 ;;
+  *session/new*) again= ;;
+  *) exit 3 ;;
+esac
+echo '{"id":2,"result":{"sessionId":"s1","configOptions":[]}}'
+read -r prompt
+[ -z "$again" ] || { say again; echo '{"id":100,"result":{"stopReason":"end_turn"}}'; read -r end; exit; }
+say work; say ing
+echo '{"id":"p","method":"session/request_permission","params":{"toolCall":{"toolCallId":"c","title":"rm x","kind":"execute","rawInput":{"CommandLine":"rm x"}},"options":[{"optionId":"y","name":"Allow","kind":"allow_once"},{"optionId":"n","name":"Deny","kind":"reject_once"}]}}'
+read -r reply
+case "$reply" in *'"n"'*) ;; *) exit 4 ;; esac
+echo '{"id":100,"result":{"stopReason":"end_turn"}}'
+read -r second
+case "$second" in *'keep x'*) say kept ;; esac
+echo '{"id":102,"result":{"stopReason":"end_turn"}}'
+read -r rest
+"#,
+        "clean up",
+    );
+    until(|| f.hub.agent(&a.id).unwrap().question.is_some());
+    let question = f.hub.agent(&a.id).unwrap().question.unwrap();
+    assert_eq!(question.detail, "rm x");
+    f.hub
+        .answer(
+            &a.id,
+            Answer {
+                question_id: question.id,
+                allow: Some(false),
+                message: Some("keep x".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    until(|| said(&f, &a.id).contains(&"agent: kept".into()));
+    assert_eq!(
+        said(&f, &a.id),
+        [
+            "user: clean up",
+            "agent: working",
+            "user: keep x",
+            "agent: kept"
+        ]
+    );
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Done);
+    assert_eq!(f.hub.agent(&a.id).unwrap().last_message, "kept");
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    f.hub.instruct(&a.id, "go on").unwrap();
+    until(|| said(&f, &a.id).last().is_some_and(|l| l == "agent: again"));
+    f.hub.shutdown();
+}
+
+#[test]
+fn codex_questions_are_answered_one_by_one_and_a_goal_is_set_on_the_conversation() {
+    let f = fixture();
+    let log = f.dir.path().join("log");
+    let a = stream(
+        &f,
+        "codex",
+        &format!(
+            r#"#!/bin/sh
+set -eu
+read -r init; echo '{{"id":1,"result":{{}}}}'
+read -r ready; read -r start
+echo '{{"id":2,"result":{{"thread":{{"id":"t"}}}}}}'
+read -r goal; read -r turn
+printf '%s\n%s\n' "$goal" "$turn" > "{log}"
+echo '{{"method":"turn/started","params":{{"turn":{{"id":"1"}}}}}}'
+echo '{{"id":"q","method":"item/tool/requestUserInput","params":{{"questions":[{{"id":"a","question":"Color?","options":[{{"label":"Blue"}},{{"label":"Red"}}]}},{{"id":"b","question":"Why?","options":null}}]}}}}'
+read -r reply; printf '%s\n' "$reply" >> "{log}"
+echo '{{"method":"turn/completed","params":{{"turn":{{"status":"completed"}}}}}}'
+read -r end
+"#,
+            log = sh_path(&log)
+        ),
+        "/goal all tests pass",
+    );
+    let answer = |text: &str, choice: Option<usize>, message: Option<&str>| {
+        until(|| {
+            f.hub
+                .agent(&a.id)
+                .unwrap()
+                .question
+                .is_some_and(|q| q.text == text)
+        });
+        let question_id = f.hub.agent(&a.id).unwrap().question.unwrap().id;
+        let message = message.map(String::from);
+        f.hub
+            .answer(
+                &a.id,
+                Answer {
+                    question_id,
+                    choice,
+                    message,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+    };
+    answer("Color?", Some(1), None);
+    answer("Why?", None, Some("it is warm"));
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Done);
+    let sent: Vec<serde_json::Value> = std::fs::read_to_string(&log)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(sent[0]["method"], "thread/goal/set");
+    assert_eq!(sent[0]["params"]["objective"], "all tests pass");
+    assert_eq!(sent[1]["params"]["input"][0]["text"], "all tests pass");
+    assert_eq!(
+        sent[2]["result"]["answers"],
+        json!({ "a": { "answers": ["Red"] }, "b": { "answers": ["it is warm"] } })
+    );
+    assert_eq!(
+        f.hub.agent(&a.id).unwrap().goal.as_deref(),
+        Some("all tests pass")
+    );
+    f.hub.shutdown();
+}
+
+#[test]
+fn a_streaming_task_runs_the_setup_first_and_retries_it_from_the_chat() {
+    let f = fixture();
+    let project = f.repo.to_string_lossy().into_owned();
+    std::fs::write(
+        f.repo.join(".orpheus.toml"),
+        "setup = \"test -f ../ready || { echo not yet; exit 3; }\"\n",
+    )
+    .unwrap();
+    let commands = f.hub.project_setup(&project).unwrap().commands;
+    f.hub.trust_project(&project, &commands).unwrap();
+    let cli = f.dir.path().join("claude-stream");
+    script(
+        &cli,
+        "#!/bin/sh\nread -r m\necho '{\"type\":\"assistant\",\"session_id\":\"s\",\"message\":{\"id\":\"m\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}'\necho '{\"type\":\"result\"}'\nread -r end\n",
+    );
+    let mut settings = f.hub.settings();
+    settings
+        .providers
+        .entry("claude".into())
+        .or_default()
+        .command = Some(cli.to_string_lossy().into());
+    f.hub.save_settings(settings).unwrap();
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project,
+            kind: Some(orpheus_core::agent::AgentKind::Claude),
+            native: true,
+            worktree: true,
+            prompt: "hello".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::NeedsYou);
+    assert!(said(&f, &a.id).iter().any(|l| l == "false: not yet"));
+    assert!(f.hub.instruct(&a.id, "early").is_err());
+    let ready = Path::new(&a.cwd).parent().unwrap().join("ready");
+    std::fs::write(ready, "").unwrap();
+    f.hub.continue_setup(&a.id, true).unwrap();
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Done);
+    assert_eq!(said(&f, &a.id)[3..], ["true: ", "user: hello", "agent: hi"]);
+    f.hub.shutdown();
+}
+
+/// Against the CLIs installed here, which spends a little of the plan:
+/// `ORPHEUS_LIVE=antigravity=gemini-helium:low cargo test -- --ignored live`.
+#[test]
+#[ignore = "talks to a real provider"]
+fn live_provider_streams_asks_and_resumes() {
+    let Ok(which) = std::env::var("ORPHEUS_LIVE") else {
+        return;
+    };
+    let (kind, model) = which.split_once('=').unwrap();
+    let (model, effort) = model.split_once(':').unwrap_or((model, ""));
+    let f = fixture();
+    let slow = |what: &dyn Fn() -> bool| {
+        let start = Instant::now();
+        while !what() {
+            assert!(start.elapsed() < Duration::from_secs(120), "timed out");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let programs = Programs::default();
+    let mut settings = f.hub.settings();
+    settings.providers.entry(kind.into()).or_default().command = Some(
+        match kind {
+            "antigravity" => programs.antigravity,
+            "opencode" => programs.opencode,
+            "codex" => programs.codex,
+            _ => programs.claude,
+        }
+        .clone(),
+    );
+    f.hub.save_settings(settings).unwrap();
+    let a = f
+        .hub
+        .create_agent(CreateAgent {
+            project: f.repo.to_string_lossy().into(),
+            kind: Some(serde_json::from_value(json!(kind)).unwrap()),
+            native: true,
+            model: Some(model.into()),
+            effort: Some(effort.into()).filter(|e: &String| !e.is_empty()),
+            prompt: "Run the shell command `echo orpheus > made.txt`, then reply with one word."
+                .into(),
+            ..Default::default()
+        })
+        .unwrap();
+    let state = || f.hub.agent(&a.id).unwrap();
+    slow(&|| {
+        if let Some(q) = state().question {
+            println!("asked: {} {}", q.text, q.detail);
+            let _ = f.hub.answer(
+                &a.id,
+                Answer {
+                    question_id: q.id,
+                    allow: Some(true),
+                    ..Default::default()
+                },
+            );
+        }
+        matches!(state().state, AgentState::Done | AgentState::Exited)
+    });
+    println!("{:#?}\n{:?}", said(&f, &a.id), state().context_percent);
+    assert_eq!(state().state, AgentState::Done);
+    assert!(f.repo.join("made.txt").is_file());
+    f.hub.kill_agent(&a.id);
+    slow(&|| state().state == AgentState::Exited);
+    f.hub
+        .instruct(
+            &a.id,
+            "Which file did you just create? Reply with its name only.",
+        )
+        .unwrap();
+    slow(&|| matches!(state().state, AgentState::Done));
+    println!("{:?} spent {:?}", said(&f, &a.id).last(), state().total);
+    assert!(said(&f, &a.id).last().unwrap().contains("made.txt"));
+    f.hub.shutdown();
+}

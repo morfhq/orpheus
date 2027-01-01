@@ -97,6 +97,7 @@ export interface Automation {
   schedule: string;
   precheck: string | null;
   worktree: boolean;
+  native?: boolean;
   enabled: boolean;
   since: number;
   last_run_at: number | null;
@@ -123,6 +124,8 @@ export interface Agent {
   continuation?: string | null;
   forked_from?: string | null;
   native?: boolean;
+  /** What it keeps working towards. */
+  goal?: string | null;
   check?: Check | null;
   /** Spent more than the settings warn about. */
   over_spend?: boolean;
@@ -401,6 +404,7 @@ export interface RaceRequest {
   prompt: string;
   base_branch?: string;
   saving?: boolean;
+  native?: boolean;
   runners: Runner[];
 }
 
@@ -804,6 +808,7 @@ export const api = {
   closeTerminal: (id: string) => rpc<void>("close_terminal", { id }),
   projectSetup: (project: string) => rpc<ProjectSetup>("project_setup", { project }),
   trustProject: (project: string, commands: Commands) => rpc<void>("trust_project", { project, commands }),
+  continueSetup: (id: string, retry: boolean) => rpc<void>("continue_setup", { id, retry }),
   createAgent: (request: CreateAgent) => rpc<Agent>("create_agent", { request }),
   createRace: (request: RaceRequest) => rpc<Agent[]>("create_race", { request }),
   /** Keeps this runner and discards the others of its race. */

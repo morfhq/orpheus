@@ -17,7 +17,7 @@ describe("slash menu", () => {
   });
 
   it("filters by name, what starts with it first", () => {
-    expect(names("/")).toEqual(["clear", "compact", "init", "code-review", "review-docs"]);
+    expect(names("/")).toEqual(["clear", "compact", "goal", "init", "code-review", "review-docs"]);
     expect(names("/review")).toEqual(["review-docs", "code-review"]);
     expect(names("/zzz")).toEqual([]);
   });
@@ -27,7 +27,6 @@ describe("slash menu", () => {
   });
 
   it("offers nothing to the kinds without a chat", () => {
-    expect(commandsOf("codex", [])).toEqual([]);
     expect(commandsOf("shell", [])).toEqual([]);
   });
 });

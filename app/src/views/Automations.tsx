@@ -144,6 +144,7 @@ const blank = (): Automation => {
     schedule: "daily 09:00",
     precheck: null,
     worktree: true,
+    native: true,
     enabled: true,
     since: 0,
     last_run_at: null,

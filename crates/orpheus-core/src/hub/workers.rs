@@ -97,6 +97,7 @@ impl Hub {
                 let worker = self.start_worker(
                     caller,
                     CreateAgent {
+                        native: self.agent(caller)?.native,
                         prompt: spec,
                         worktree: new_worktree,
                         branch: name,
@@ -422,7 +423,20 @@ impl Hub {
             lines
         };
         let mut text = format!("Last message: {}", worker.last_message);
-        if lines > 0 {
+        if lines > 0 && worker.native {
+            let said = self.chat(&worker.id, None, None)?.entries;
+            let said: Vec<&str> = said
+                .iter()
+                .filter_map(|e| match e {
+                    crate::chat::Entry::Agent { text, .. } => Some(text.as_str()),
+                    crate::chat::Entry::Tool { summary, .. } => Some(summary.as_str()),
+                    _ => None,
+                })
+                .flat_map(str::lines)
+                .collect();
+            let last = said[said.len().saturating_sub(lines)..].join("\n");
+            text.push_str(&format!("\n\n--- conversation ---\n{last}"));
+        } else if lines > 0 {
             let screen = self
                 .pty(&worker.id)
                 .map(|pty| pty.tail(lines))
@@ -474,7 +488,10 @@ impl Hub {
                 .filter(|a| a.parent.is_some() && !a.stuck_warned)
                 .filter(|a| a.report.as_ref().is_none_or(|r| r.held))
                 .filter_map(|a| {
-                    let output = inner.live.get(&a.id)?.last_output;
+                    let output = match inner.streams.get(&a.id) {
+                        Some(s) => s.last_output.load(Ordering::Relaxed),
+                        None => inner.live.get(&a.id)?.last_output,
+                    };
                     let why = stuck(a.state, a.state_since, output, now, &limits)?;
                     Some((a.clone(), why))
                 })
@@ -515,14 +532,14 @@ impl Hub {
         if worker.silent_stops > 0 {
             return self.escalate(id, "ended its turn twice");
         }
-        let Ok(pty) = self.pty(id) else {
+        if !self.listens(id) {
             return;
-        };
+        }
         self.update(id, |a| {
             a.silent_stops = 1;
             a.state = AgentState::Working;
         });
-        paste(pty, REMINDER.into(), true);
+        self.hand_over(id, REMINDER.into());
     }
 }
 

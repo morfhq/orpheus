@@ -36,3 +36,13 @@ pub fn true_program() -> String {
 pub fn shell() -> String {
     platform::shell_program().to_string_lossy().into_owned()
 }
+
+/// An agent of a kind with nothing else decided, as it is saved.
+pub fn agent_json(kind: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": "a", "kind": kind, "bot": null, "project": "/p", "cwd": "/p", "branch": null,
+        "worktree": null, "base": null, "state": "idle", "title": "t", "last_message": "",
+        "state_since": 0, "session_id": null, "subagents": 0, "added": 0, "removed": 0,
+        "waiting_on": null, "exit_code": null,
+    })
+}

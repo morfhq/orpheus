@@ -180,6 +180,7 @@ impl Hub {
         }
         let agent = Agent {
             native: false,
+            goal: None,
             continuation: None,
             forked_from: None,
             id: uuid::Uuid::new_v4().to_string(),

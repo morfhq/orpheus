@@ -160,6 +160,7 @@ impl Hub {
         next.question = None;
         next.waiting_on = None;
         next.setup = None;
+        next.goal = None;
         next.check = None;
         next.context_percent = None;
         next.subagents = 0;
@@ -171,7 +172,6 @@ impl Hub {
             next.kind = kind;
             next.permission_mode = Some("default".into());
             next.effort = None;
-            next.native = matches!(kind, AgentKind::Claude | AgentKind::Codex) && a.native;
         }
         if fork {
             next.id = uuid::Uuid::new_v4().to_string();

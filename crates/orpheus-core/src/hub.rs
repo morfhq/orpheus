@@ -60,6 +60,8 @@ const MAX_RUNNERS_SAVING: usize = 2;
 const KILL_WAIT: Duration = Duration::from_secs(3);
 const STARTUP_GRACE: Duration = Duration::from_secs(12);
 const ARCHIVE_WAIT: Duration = Duration::from_secs(60);
+/// How long the setup of a streaming task may take.
+const SETUP_WAIT: Duration = Duration::from_secs(30 * 60);
 const SHELL_QUIET_MS: u64 = 3_000;
 /// Slightly less than the hook timeout, so the answer arrives before it.
 const ASK_WAIT: Duration = Duration::from_secs(launch::PERMISSION_TIMEOUT_SECS - 20);
@@ -187,6 +189,8 @@ pub struct RaceRequest {
     pub base_branch: Option<String>,
     #[serde(default)]
     pub saving: Option<bool>,
+    #[serde(default)]
+    pub native: bool,
     pub runners: Vec<Runner>,
     #[serde(default)]
     pub issue: Option<IssueRef>,
@@ -292,6 +296,8 @@ struct Inner {
     agents: BTreeMap<String, Agent>,
     live: HashMap<String, Live>,
     streams: HashMap<String, Arc<native::Session>>,
+    /// Setups of streaming tasks: how to stop one, and whether a failed one runs again.
+    setups: HashMap<String, (Arc<AtomicBool>, mpsc::Sender<bool>)>,
     queues: HashMap<String, VecDeque<Message>>,
     pending: HashMap<String, Vec<Pending>>,
     /// Checks under way, by agent: set to stop one.
@@ -1304,11 +1310,8 @@ impl Hub {
         let mut agent = Agent {
             continuation: None,
             forked_from: None,
-            native: req.native
-                && matches!(kind, AgentKind::Codex | AgentKind::Claude)
-                && setup.is_none()
-                && !req.coordinator
-                && req.parent.is_none(),
+            native: req.native && kind != AgentKind::Shell,
+            goal: None,
             id: id.clone(),
             kind,
             bot: bot.as_ref().map(|b| b.name.clone()),
@@ -1384,14 +1387,19 @@ impl Hub {
 
         self.capture_turn(&agent, &req.prompt);
         let system = bot.as_ref().map(Bot::system_prompt);
-        self.spawn_process(
-            &agent,
-            &req.prompt,
-            system.as_deref(),
-            None,
-            false,
-            setup.as_deref(),
-        )?;
+        match setup.as_deref().filter(|_| agent.native) {
+            Some(command) => {
+                self.stream_after_setup(&agent, &req.prompt, system.as_deref(), command)?
+            }
+            None => self.spawn_process(
+                &agent,
+                &req.prompt,
+                system.as_deref(),
+                None,
+                false,
+                setup.as_deref(),
+            )?,
+        }
         Ok(agent)
     }
 
@@ -1462,6 +1470,7 @@ impl Hub {
                 branch: Some(format!("race/{slug}-{}", i + 1)),
                 base_branch: req.base_branch.clone(),
                 race: Some(race.clone()),
+                native: req.native,
                 issue: req.issue.clone(),
                 ..Default::default()
             });
@@ -1852,10 +1861,15 @@ impl Hub {
             Some(code) => {
                 a.setup = Some(Setup::Failed);
                 a.state = AgentState::NeedsYou;
-                a.last_message = format!("Setup failed (exit {code}): check the terminal");
+                a.last_message = if a.native {
+                    format!("Setup failed (exit {code})")
+                } else {
+                    format!("Setup failed (exit {code}): check the terminal")
+                };
             }
         });
         if code == Some(0)
+            && !agent.native
             && (agent.kind == AgentKind::Claude
                 || (matches!(
                     agent.kind,
@@ -1906,6 +1920,10 @@ impl Hub {
         self.stop_check(id);
         if let Some(session) = self.stream(id) {
             session.kill();
+        }
+        // Dropping the sender ends one that waits for the user.
+        if let Some((cancel, _)) = self.inner.lock().unwrap().setups.remove(id) {
+            cancel.store(true, Ordering::Relaxed);
         }
         let (pty, setting_up) = {
             let inner = self.inner.lock().unwrap();
@@ -1973,6 +1991,7 @@ impl Hub {
             let mut inner = self.inner.lock().unwrap();
             inner.agents.remove(id);
             inner.live.remove(id);
+            inner.streams.remove(id);
             inner.queues.remove(id);
             inner.pending.remove(id);
         }
@@ -2051,8 +2070,14 @@ impl Hub {
         self.closing.store(true, Ordering::Relaxed);
         self.stop_all_checks();
         self.end_terminals();
-        for session in self.inner.lock().unwrap().streams.values() {
-            session.kill();
+        {
+            let mut inner = self.inner.lock().unwrap();
+            for session in inner.streams.values() {
+                session.kill();
+            }
+            for (_, (cancel, _)) in inner.setups.drain() {
+                cancel.store(true, Ordering::Relaxed);
+            }
         }
         let ptys: Vec<_> = {
             let inner = self.inner.lock().unwrap();
@@ -2487,7 +2512,9 @@ impl Hub {
         inner
             .live
             .iter()
-            .find(|(_, l)| l.token == token)
+            .map(|(id, l)| (id, &l.token))
+            .chain(inner.streams.iter().map(|(id, s)| (id, &s.token)))
+            .find(|(_, t)| *t == token)
             .map(|(id, _)| id.clone())
     }
 
@@ -2576,7 +2603,12 @@ impl Hub {
                 });
         }
         self.show_question(id);
-        let decision = wait.recv_timeout(ASK_WAIT).ok();
+        // Only a hook has a deadline. The sender goes away when the turn or the session ends.
+        let decision = if self.stream(id).is_some() {
+            wait.recv().ok()
+        } else {
+            wait.recv_timeout(ASK_WAIT).ok()
+        };
         if decision.is_none() {
             self.retain_pending(id, |p| p.question.id != question_id);
         }
@@ -2693,13 +2725,19 @@ impl Hub {
             );
         }
         if agent.setup.is_some() {
-            bail!("the setup has not finished: check the terminal");
+            bail!("the setup has not finished");
         }
         if agent.state == AgentState::NeedsYou {
             bail!("there is an open dialog: answer it in the terminal");
         }
         if let Some(session) = self.stream(id) {
-            session.send(&agent, &text)?;
+            if text == "/goal clear" && agent.kind != AgentKind::Codex && !is_free(agent.state) {
+                // For these the goal is the turn itself.
+                self.update(id, |a| a.goal = None);
+                return self.pause(id);
+            }
+            let works = session.send(&agent, &text)?;
+            self.note_goal(id, &text);
             self.record_stream(
                 id,
                 chat::Entry::User {
@@ -2707,9 +2745,12 @@ impl Hub {
                     text,
                 },
             )?;
-            self.update(id, |a| a.state = AgentState::Working);
+            if works {
+                self.update(id, |a| a.state = AgentState::Working);
+            }
             return Ok(());
         }
+        self.note_goal(id, &text);
         let pty = self.pty(id)?;
         self.inner.lock().unwrap().compacting.remove(id);
         paste_checked(&pty, text, agent.kind != AgentKind::Shell)?;
@@ -2729,6 +2770,8 @@ impl Hub {
             bail!("a terminal cannot be paused");
         }
         if let Some(session) = self.stream(id) {
+            // A request on hold has to be answered before the turn can stop.
+            self.drop_pending(id);
             return session.interrupt(&self.agent(id)?);
         }
         self.input(id, "\x1b")
@@ -2930,14 +2973,14 @@ impl Hub {
     }
 
     fn deliver_next(self: &Arc<Self>, id: &str) {
-        let (text, pty) = {
+        let text = {
             let mut inner = self.inner.lock().unwrap();
             if !inner.agents.get(id).is_some_and(|a| is_free(a.state)) {
                 return;
             }
-            let Some(pty) = inner.live.get(id).map(|l| l.pty.clone()) else {
+            if !inner.live.contains_key(id) && !inner.streams.contains_key(id) {
                 return;
-            };
+            }
             let Some(queue) = inner.queues.get_mut(id) else {
                 return;
             };
@@ -2965,12 +3008,37 @@ impl Hub {
                     a.waiting_on = None;
                 }
             }
-            (text, pty)
+            text
         };
         if let Ok(a) = self.agent(id) {
             self.persist(&a);
         }
-        paste(pty, text, true);
+        self.hand_over(id, text);
+    }
+
+    /// Whether the agent can be given a message now.
+    fn listens(&self, id: &str) -> bool {
+        self.stream(id).is_some() || self.pty(id).is_ok()
+    }
+
+    /// Gives a running agent a message that is not from the user, the way it listens.
+    fn hand_over(self: &Arc<Self>, id: &str, text: String) {
+        if let Some(session) = self.stream(id) {
+            let sent = self.agent(id).and_then(|a| session.send(&a, &text));
+            let text = match sent {
+                Ok(_) => text,
+                Err(e) => return eprintln!("orpheus: delivering a message to {id}: {e:#}"),
+            };
+            let _ = self.record_stream(
+                id,
+                chat::Entry::User {
+                    id: uuid::Uuid::new_v4().to_string(),
+                    text,
+                },
+            );
+        } else if let Ok(pty) = self.pty(id) {
+            paste(pty, text, true);
+        }
     }
 
     /// Sends a message from one agent to another, creating the recipient if needed.
@@ -3070,6 +3138,7 @@ impl Hub {
                 let target = self.create_agent(CreateAgent {
                     project: from.project.clone(),
                     bot: Some(name.to_string()),
+                    native: from.native,
                     prompt: message.delivery_text(),
                     // Work handed on by a saving agent keeps saving.
                     saving: from.saving.then_some(true),
