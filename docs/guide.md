@@ -13,6 +13,8 @@
 - **Bots:** Agents you define, with their own instructions and memory, that message each other.
 - **Teams:** Coordinators with workers, and races between 2 to 4 agents.
 - **Automations:** Prompts that run on a schedule.
+- **Browser:** Local previews and any other site, with saved logins and video recording.
+- **Anywhere:** Your phone, guests with a link, and other machines.
 - **Spend:** Estimated spend, plan limits and a token saving mode.
 
 ![A finished task, with the agent's terminal beside the diff, using made-up data](images/review.png)
@@ -46,7 +48,9 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 - Each project remembers the last agent or bot, model, effort, mode and worktree choice. “Create and continue” (`Ctrl Shift Enter`, `Cmd` on macOS) creates the task and keeps the dialog open for the next one.
 - “Templates” inserts a text you saved at the cursor, and saves what you wrote as one, for that project or for all of them. Rename, edit and delete them in Settings.
 - The model lists, on a new task and in Settings, come from the installed CLI (`codex debug models`, and a `list_models` request to Claude Code, which makes no API turn), with a built-in list when it can't be asked. Antigravity lists each model once per effort level (`agy models`); Orpheus shows the model once, with its levels under **Reasoning**. A name can be typed when the search matches nothing.
-- "From an issue" fills the prompt with an open issue of the project (through `gh`), names the branch `issue-<n>-<title>` and makes the pull request close it.
+- **No project** starts a chat in a folder of its own. Its right-click menu can turn that folder into a project.
+- A project can hold several repositories: a folder that contains them (up to two levels down), or others added in **Settings → Worktrees** with the project selected. A task gives each one a worktree on the same branch, and its diff, source control, merge and pull request dialogs ask which one you mean. Up to 8 are taken by default; turn off the ones a task doesn't need.
+- "From an issue" fills the prompt with an open issue of the project (through `gh`), names the branch `issue-<n>-<title>` and makes the pull request close it. Connect Linear or Jira in **Settings → Accounts** to pick from their issues too; those name the branch after the issue (`eng-12-<title>`). Tokens stay in the system's credential store and are never given to an agent.
 - Files dropped on the new task prompt or on an agent's terminal are written there as paths; a pasted image is saved in `attachments/`, in the data folder, first. In an agent's terminal `Ctrl V` pastes; a plain terminal keeps that key for the program in it, so paste with `Ctrl Shift V` there. Claude may ask before reading a file outside the task folder.
 
 ### States and questions
@@ -70,12 +74,22 @@ Updating doesn't stop agents or project terminals. If some are still running on 
 - The side panel includes **Info**, **Diff** and **PR**. Drag its edge to resize it. **Info** shows the task’s folder, branch, spend, workers, messages and the context the provider uses. It hides MCP arguments, environment variables and headers.
 - Open **Split** in the side panel to read and reply to a second chat alongside the current task. Terminal-only tasks are excluded from the list.
 - Claude Code, Codex, OpenCode and Antigravity support **Chat** and **Terminal** for the same session. Chat reads the provider’s transcript and sends messages to the terminal. Click a tool call to see its output. Answer permissions and questions in chat, and use the terminal for login, folder trust and interactive menus. Stop (`Esc`) interrupts the turn.
+- **Streaming chat**, on for new tasks, shows replies as they are written, for all four providers. Permission requests and questions are answered in the chat, images go along with the message, and there is no terminal. Turn it off on a new task (under its options) to get the provider's own terminal instead. Setup output shows in the chat, where a failed setup can be run again or skipped.
+- `/goal <condition>` keeps the agent working until the condition is met. The goal shows above the message box, where it can be cleared.
+- The speaker button on a reply reads it aloud with the voice of the system. On Linux it needs `espeak-ng`.
 - You can open a stopped task to read the conversation without starting the provider. Sending a message resumes a supported session with a saved session ID, including after the daemon restarts.
 - Typing `/` at the start of a chat message opens a menu of commands (and, on Claude, its skills): arrows to move, `Enter` or `Tab` to complete, `Esc` to close. Commands that open a dialog are left to the terminal.
 - When a task has stopped, **On resume** lets you change its model, effort and supported permissions for the next launch. **CLI default** leaves permission selection to the provider. Codex offers read-only access, workspace writes with approval on request, and automatic workspace writes.
 - Open **Editor** for the built-in editor or **Open in editor** to use an external program. You can also install code-server in Settings. In the built-in editor, follow a file and line link from chat, a tool result or a diff to jump to the file.
 - The built-in editor keeps unsaved tabs while you switch tasks or open Settings. Save before quitting the app. If the file changed on disk, copy your edits before choosing **Reload from disk**. Binary files and invalid UTF-8 cannot be saved as text.
 - Built-in diagnostics work immediately. **Allow workspace tools** permits external linters, formatters and build scripts to run code in this workspace. Review the project before granting access. You can turn it off at any time, and restarting the daemon clears the permission.
+
+### The browser
+
+- The **Browser** tab of a task previews pages of this machine, and opens any other site in an installed Chrome, Chromium, Brave, Edge or Vivaldi that runs without a window. `ORPHEUS_BROWSER` names another one.
+- Logins are kept in a profile, apart from your usual browser's. The people icon adds profiles and deletes their logins. Some sites, and passkeys, need **Sign in in a window**: it opens the same profile in a normal window; close it to go on in Orpheus.
+- Pick an element or take a screenshot to send it to the chat. The circle records a video of up to 10 minutes, saved as WebM in `recordings/`, in the data folder.
+- Agents can't use this browser or its logins. They only reach the preview of local pages.
 
 ### Sessions opened outside Orpheus
 
@@ -93,6 +107,7 @@ A Claude Code session started in another terminal appears within about 5 seconds
 
 - Comments left on the diff are sent to the agent as one instruction.
 - The PR tab of a task with a worktree lists the checks of its pull request and the unresolved review comments, read with `gh`. What you pick is sent as one instruction, with the end of each failed GitHub Actions log, and an agent that has exited is resumed to receive it. Comments from people who are not collaborators start unchecked.
+- **Pull requests**, under More in the sidebar, lists those of a project: open, waiting for your review, yours and closed. Read the conversation and the files, comment on lines, reply, resolve, approve, ask for changes or merge. A review is sent for the commit you read. **Work on it** starts a task on the branch of the pull request; one from a fork gets a local branch that doesn't push back to it.
 - "Approve and merge" uses `gh pr merge` when there is an open pull request. Otherwise it runs `git merge --no-ff` into the branch the worktree was created from, and aborts the merge on conflict.
 - With "Auto-fix CI" on (per task, or for new tasks in Settings), GitHub is asked every 3 minutes (changeable in Settings) and new failed checks and collaborators' comments are sent to the agent once it is free and every check has finished. It stops after 3 rounds, or when the pull request is merged or closed. An exited agent is left alone.
 
@@ -169,14 +184,24 @@ They can be changed in Settings.
 
 ### Orpheus Reach
 
-Enable Reach on the remote machine, generate a pairing token and restart its daemon to start the listener. Copy the token while it is visible. Add a host on this computer using its SSH destination, the remote Reach port and the pairing token. For a manually forwarded connection, enter the local tunnel address and port instead. **Test** checks authentication through the same connection used for tasks.
+Enable Reach on the remote machine, and generate a pairing token. Copy the token while it is visible. Add a host on this computer using its SSH destination, the remote Reach port and the pairing token. For a manually forwarded connection, enter the local tunnel address and port instead. **Test** checks authentication through the same connection used for tasks.
 
 Select a remote task in the sidebar to read chat, send messages, use its terminal or edit files. Use an updated daemon on both machines. The SSH option requires `nc` on the remote host. Anyone with a valid pairing token and access to the listener can operate tasks and edit files. Keep tokens private.
+
+- The plus beside a machine starts a task there, with the projects and models it has.
+- **Move to another machine** (right-click a task, or **Move** on a remote one) takes its commits, uncommitted changes and conversation to a copy of the same repository. Files git ignores stay behind, the provider starts a new session with the conversation as context, and the original is archived with its worktree. Tasks of a team, a race or several repositories can't be moved.
+
+### Phone and guests
+
+Turn on **Settings → Phone & guests**, choose **Add a phone** and scan the code. It works once, within 10 minutes. From the phone you can follow and start tasks, answer questions, send images and read diffs; terminals, settings, secrets and logins are not available there.
+
+- **This machine** listens only locally, for a tunnel or Tailscale Serve in front; put its address in **Public address**. **Local network** is plain HTTP, which others on the network could read.
+- **Share…** in a task's right-click menu makes a link for somebody else, for up to 7 days. A guest sees the conversation and the diff of that task only. One who can write gives instructions to an agent that runs commands on your machine, so choose who gets it; permission requests still come only to you. Remove anyone in the same settings page. Archiving the task ends its links.
 
 ### Where things are kept
 
 - Worktrees live in `~/.orpheus/worktrees/` (configurable in Settings), bots in `~/.orpheus/bots/`, and the database and settings in `~/.local/share/orpheus/`. On Windows, `~` is your user folder and the database and settings are in `%LOCALAPPDATA%\orpheus\`.
-- The app is in English or Brazilian Portuguese. It follows the system's language until you pick one in Settings, Language; the tray and the notifications follow the same choice.
+- The app is in English or Brazilian Portuguese. It follows the system's language until you pick one in Settings, Appearance, where the theme is too; the tray and the notifications follow the same choice.
 - `ORPHEUS_HOME=<folder>` keeps everything inside a single folder.
 
 ### Project setup: `.orpheus.toml`
@@ -225,7 +250,8 @@ Codex runs only the hooks you have trusted. Trust the Orpheus hooks when Codex a
 - The macOS app isn't signed by Apple, so it has to be allowed by hand the first time.
 - Agents don't survive a reboot (their conversations can be resumed).
 - Claude Code, Codex, OpenCode and Antigravity have integrated chat support. Custom CLI tasks use the terminal.
-- There is no mobile app.
+- The phone client is a web page: it sends no notifications, and there is no app in the stores.
+- Moving a task starts a new session of the provider, with the conversation as context.
 
 See the [roadmap](../ROADMAP.md).
 

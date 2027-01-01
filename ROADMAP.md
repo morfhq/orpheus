@@ -56,7 +56,7 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 - [x] 7. Tell a coordinator about a worker that is stuck (S). A turn that ends without a report was already reminded once; this covers one that waits for an answer or goes quiet. Builds on `hub/workers.rs`.
 - [x] 8. Usage limits (M). How much of the Claude and Codex plan limits is used and when they reset, next to spend, with a warning from 80%. The numbers come from Claude Code's status line and Codex's transcripts.
 - [x] Chat view (M). Claude Code, Codex, OpenCode and Antigravity tasks show a conversation alongside the terminal. Sending a message can resume a stopped task with a saved session.
-- [ ] Stream partial replies as they arrive.
+- [x] Stream partial replies as they arrive.
 
 ### 4c: More agents and more room
 
@@ -72,12 +72,14 @@ Taken from [Orca](https://github.com/stablyai/orca), the reference for how Orphe
 
 - [ ] Sign in with an Orpheus account (M/L).
 - [ ] Sync across machines (L). Start with settings and bots; memories and history later.
-- [ ] Mobile app to follow and answer agents (L). Builds on the daemon.
+- [x] A phone client and guest links, served by the daemon.
+- [ ] Notifications on the phone, and apps in the stores.
 - [ ] macOS, then Windows (L).
 - [x] Pair a remote daemon over SSH or a forwarded port and open an existing task’s chat, terminal or editor.
-- [ ] Create and manage the full task lifecycle on a remote host.
+- [x] Create and manage the full task lifecycle on a remote host.
 - [ ] Talk to bots from outside the app: Telegram first, then Slack (M/L).
-- [ ] A browser in each worktree, so the agent can see what it is building (L). Needs split panes.
+- [x] A browser beside each task, for any site, with saved logins and recording.
+- [ ] Let an agent drive that browser, with a profile of its own.
 
 Sign-in and sync need a server, with hosting costs and responsibility for user data. Code and conversations may contain secrets, so how that data is protected must be defined before implementation. Bot connectors send them outside the machine, so the same applies.
 
@@ -89,3 +91,12 @@ Sign-in and sync need a server, with hosting costs and responsibility for user d
 - [x] 4. Chat for OpenCode and Antigravity, with plan approval.
 - [ ] 5. Faster new tasks, and coordination with the user's own bots.
 - [ ] 6. A project `check` command after each turn, and context compaction.
+
+## Phase 7: Everything in one place
+
+- [x] 1. Goals, and questions and images in streaming chats.
+- [x] 2. Chats without a project, and tasks over several repositories.
+- [x] 3. Every pull request of a repository: list, review, merge and work on it.
+- [x] 4. Tasks created on other machines and moved between them.
+- [x] 5. Issues from Linear and Jira.
+- [x] 6. Themes, and replies read aloud.

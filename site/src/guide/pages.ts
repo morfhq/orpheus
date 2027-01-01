@@ -50,7 +50,7 @@ export const GUIDE_PAGES: GuidePage[] = [
       en: "Read a Claude Code session as a chat or as its terminal, continue sessions opened outside Orpheus and open terminals in a project.",
       pt: "Leia uma sessão do Claude Code como chat ou no terminal, continue sessões abertas fora do Orpheus e abra terminais num projeto.",
     },
-    sections: ["The agent screen", "Sessions opened outside Orpheus", "Project terminals"],
+    sections: ["The agent screen", "The browser", "Sessions opened outside Orpheus", "Project terminals"],
   },
   {
     slug: { en: "review", pt: "revisao" },
@@ -83,6 +83,16 @@ export const GUIDE_PAGES: GuidePage[] = [
     sections: ["Project setup: `.orpheus.toml`", "Automations"],
   },
   {
+    slug: { en: "anywhere", pt: "de-qualquer-lugar" },
+    name: { en: "Phone and machines", pt: "Celular e máquinas" },
+    title: { en: "Phone, guests and other machines", pt: "Celular, convidados e outras máquinas" },
+    description: {
+      en: "Follow and start coding agents from your phone, share one task with a link, and work on other machines or move tasks between them.",
+      pt: "Acompanhe e inicie agentes pelo celular, compartilhe uma tarefa com um link e trabalhe em outras máquinas ou mova tarefas entre elas.",
+    },
+    sections: ["Phone and guests", "Orpheus Reach"],
+  },
+  {
     slug: { en: "spend", pt: "gastos" },
     name: { en: "Spend and limits", pt: "Gasto e limites" },
     title: { en: "Spend, plan limits and saving tokens", pt: "Gasto, limites do plano e economia de tokens" },
@@ -104,13 +114,13 @@ export const GUIDE_PAGES: GuidePage[] = [
   },
   {
     slug: { en: "data", pt: "dados" },
-    name: { en: "Data and daemon", pt: "Dados e daemon" },
-    title: { en: "Where Orpheus keeps your data", pt: "Onde o Orpheus guarda os seus dados" },
+    name: { en: "Accounts and data", pt: "Contas e dados" },
+    title: { en: "Accounts, and where Orpheus keeps your data", pt: "Contas, e onde o Orpheus guarda os seus dados" },
     description: {
       en: "The folders of the worktrees, bots, database and settings of Orpheus, and the background daemon that keeps agents running.",
       pt: "As pastas das worktrees, dos bots, do banco de dados e das configurações do Orpheus, e o daemon que mantém os agentes rodando.",
     },
-    sections: ["Where things are kept", "Background daemon"],
+    sections: ["Providers, accounts and backups", "Where things are kept", "Worktree cleanup", "Background daemon"],
   },
   {
     slug: { en: "troubleshooting", pt: "problemas" },

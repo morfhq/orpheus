@@ -15,6 +15,8 @@ O app está em inglês e em português. Aqui, os nomes de botões e telas aparec
 - **Bots:** Agentes que você define, com instruções e memória próprias, que trocam mensagens.
 - **Equipes:** Coordenadores com workers, e disputas entre 2 a 4 agentes.
 - **Automações:** Prompts que rodam num horário marcado.
+- **Navegador:** Prévias locais e qualquer outro site, com logins salvos e gravação de vídeo.
+- **De qualquer lugar:** O seu celular, convidados com um link e outras máquinas.
 - **Gasto:** Gasto estimado, limites do plano e um modo que economiza tokens.
 
 ![Uma tarefa concluída, com o terminal do agente ao lado do diff, com dados fictícios](images/review.png)
@@ -48,7 +50,9 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 - Cada projeto lembra o último agente ou bot, modelo, esforço, modo e a escolha de worktree. “Criar e continuar” (`Ctrl Shift Enter`, `Cmd` no macOS) cria a tarefa e deixa o diálogo aberto para a próxima.
 - “Modelos” insere no cursor um texto que você salvou, e salva o que você escreveu como modelo, para aquele projeto ou para todos. Renomeie, edite e exclua em Settings.
 - As listas de modelos, na tarefa nova e em Settings, vêm da CLI instalada (`codex debug models`, e um pedido `list_models` ao Claude Code, que não gasta um turno da API), com uma lista embutida para quando não dá para perguntar. O Antigravity lista cada modelo uma vez por nível de esforço (`agy models`); o Orpheus mostra o modelo uma vez, com os níveis em **Raciocínio**. Dá para digitar um nome quando a busca não encontra nada.
-- "From an issue" preenche o prompt com uma issue aberta do projeto (pelo `gh`), nomeia o branch `issue-<n>-<título>` e faz o pull request fechá-la.
+- **Sem projeto** inicia um chat em uma pasta só dele. O menu de clique direito pode transformar essa pasta em projeto.
+- Um projeto pode ter vários repositórios: uma pasta que os contém (até dois níveis abaixo), ou outros adicionados em **Configurações → Worktrees** com o projeto selecionado. A tarefa dá a cada um uma worktree no mesmo branch, e os diálogos de diff, controle de versão, merge e pull request perguntam de qual você fala. Até 8 entram por padrão; desligue os que a tarefa não precisa.
+- "From an issue" preenche o prompt com uma issue aberta do projeto (pelo `gh`), nomeia o branch `issue-<n>-<título>` e faz o pull request fechá-la. Conecte o Linear ou o Jira em **Configurações → Contas** para escolher também das issues deles; essas nomeiam o branch pela issue (`eng-12-<título>`). Os tokens ficam no cofre de credenciais do sistema e nunca são dados a um agente.
 - Arquivos soltos no prompt de uma tarefa nova ou no terminal de um agente viram caminhos escritos ali; uma imagem colada é salva antes em `attachments/`, na pasta de dados. No terminal de um agente, `Ctrl V` cola; um terminal comum deixa essa tecla para o programa que roda nele, então cole com `Ctrl Shift V`. O Claude pode pedir permissão antes de ler um arquivo fora da pasta da tarefa.
 
 ### Estados e perguntas
@@ -71,6 +75,9 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 
 - O painel lateral inclui **Info**, **Diff** e **PR**. Arraste a borda para ajustar a largura. Use a visualização dividida para ler e responder a outra conversa ao lado da tarefa atual. A lista inclui apenas tarefas com chat.
 - Claude Code, Codex, OpenCode e Antigravity oferecem **Chat** e **Terminal** para a mesma sessão. O chat lê o histórico do provedor e envia mensagens ao terminal. Clique numa chamada de ferramenta para ver a saída. Responda a perguntas e pedidos de permissão no chat. Use o terminal para entrar na conta, autorizar pastas e interagir com menus. A tecla `Esc` interrompe o turno.
+- O **chat em streaming**, ligado nas tarefas novas, mostra as respostas enquanto são escritas, nos quatro provedores. Permissões e perguntas são respondidas no chat, as imagens vão junto com a mensagem e não há terminal. Desligue-o nas opções de uma tarefa nova para usar o terminal do provedor. A saída do setup aparece no chat, onde um setup que falhou pode rodar de novo ou ser pulado.
+- `/goal <condição>` mantém o agente trabalhando até a condição ser cumprida. O objetivo aparece acima da caixa de mensagem, onde pode ser limpo.
+- O botão de alto-falante de uma resposta a lê em voz alta com a voz do sistema. No Linux, ele precisa do `espeak-ng`.
 - Você pode abrir uma tarefa encerrada para ler a conversa sem iniciar o provedor. Enviar uma mensagem retoma uma sessão compatível com ID salvo, mesmo depois de reiniciar o serviço.
 - Digitar `/` no começo de uma mensagem do chat abre um menu de comandos (e, no Claude, as skills dele): setas para mover, `Enter` ou `Tab` para completar, `Esc` para fechar. Comandos que abrem um diálogo ficam para o terminal.
 - Com a tarefa encerrada, **Ao retomar** permite definir modelo, esforço e permissões para a próxima execução. **Padrão da CLI** usa as permissões do provedor. O Codex oferece leitura, escrita na pasta com aprovação sob demanda ou escrita automática.
@@ -78,6 +85,13 @@ A atualização não para os agentes nem os terminais de projeto. Se ainda houve
 - O editor mantém as alterações ao trocar de tarefa ou abrir as configurações. Salve antes de sair do aplicativo. Se o arquivo mudou no disco, copie suas edições antes de escolher **Recarregar do disco**. Arquivos binários ou com UTF-8 inválido não podem ser salvos como texto.
 - Os diagnósticos integrados funcionam de imediato. **Permitir ferramentas locais** autoriza linters, formatadores e scripts de compilação a executar código na pasta. Revise o projeto antes de autorizar. Você pode revogar a permissão a qualquer momento. Ela expira ao reiniciar o serviço.
 - A aba Info mostra a pasta, o branch e o gasto da tarefa, o coordenador, os workers e as mensagens entre bots, além dos arquivos de memória, do contexto em uso, das regras, skills, servidores MCP e hooks que moldam o agente. Ela só os lê, e nunca mostra argumentos, variáveis de ambiente ou cabeçalhos de MCP. Skills, servidores e hooks que vêm de plugins não são listados.
+
+### O navegador
+
+- A aba **Navegador** de uma tarefa mostra páginas desta máquina e abre qualquer outro site em um Chrome, Chromium, Brave, Edge ou Vivaldi instalado, que roda sem janela. `ORPHEUS_BROWSER` indica outro.
+- Os logins ficam em um perfil separado do seu navegador de sempre. O ícone de pessoas adiciona perfis e apaga os logins deles. Alguns sites, e as passkeys, precisam de **Entrar em uma janela**: o mesmo perfil abre em uma janela normal; feche-a para continuar no Orpheus.
+- Escolha um elemento ou tire um screenshot para mandar ao chat. O círculo grava um vídeo de até 10 minutos, salvo em WebM em `recordings/`, na pasta de dados.
+- Os agentes não usam este navegador nem os logins dele. Eles só alcançam a prévia de páginas locais.
 
 ### Sessões abertas fora do Orpheus
 
@@ -95,6 +109,7 @@ Uma sessão do Claude Code iniciada em outro terminal aparece em cerca de 5 segu
 
 - Os comentários deixados no diff são enviados ao agente como uma instrução só.
 - A aba PR de uma tarefa com worktree lista os checks do pull request e os comentários de revisão não resolvidos, lidos com o `gh`. O que você escolher é enviado como uma instrução só, com o final de cada log do GitHub Actions que falhou, e um agente que já saiu é retomado para recebê-la. Comentários de quem não é colaborador começam desmarcados.
+- **Pull requests**, em Mais na barra lateral, lista os de um projeto: abertos, à espera da sua revisão, seus e fechados. Leia a conversa e os arquivos, comente em linhas, responda, resolva, aprove, peça mudanças ou faça o merge. A revisão é enviada para o commit que você leu. **Trabalhar nele** inicia uma tarefa no branch do pull request; um que vem de um fork ganha um branch local que não envia de volta.
 - "Approve and merge" usa `gh pr merge` quando há um pull request aberto. Senão, roda `git merge --no-ff` no branch de onde a worktree foi criada, e aborta o merge se houver conflito.
 - Com "Auto-fix CI" ligado (por tarefa, ou para tarefas novas em Settings), o GitHub é consultado a cada 3 minutos (dá para mudar em Settings), e os checks que falharam e os comentários novos de colaboradores vão para o agente quando ele está livre e todos os checks terminaram. Ele para depois de 3 rodadas, ou quando o pull request é mesclado ou fechado. Um agente que já saiu é deixado em paz.
 
@@ -171,14 +186,24 @@ Em **Configurações → Worktrees**, encerre todas as tarefas que usam a worktr
 
 ### Orpheus Reach
 
-Ative o Reach na máquina remota, gere um token de pareamento e reinicie o serviço. Copie o token enquanto ele estiver visível. Neste computador, adicione a máquina usando o destino SSH, a porta remota do Reach e o token. Para uma conexão encaminhada manualmente, informe o endereço e a porta local do túnel. **Testar** verifica a autenticação pela mesma conexão usada pelas tarefas.
+Ative o Reach na máquina remota, e gere um token de pareamento. Copie o token enquanto ele estiver visível. Neste computador, adicione a máquina usando o destino SSH, a porta remota do Reach e o token. Para uma conexão encaminhada manualmente, informe o endereço e a porta local do túnel. **Testar** verifica a autenticação pela mesma conexão usada pelas tarefas.
 
 Selecione uma tarefa remota na barra lateral para ler o chat, enviar mensagens, usar o terminal ou editar arquivos. Mantenha o serviço atualizado nas duas máquinas. A conexão SSH requer `nc` na máquina remota. Quem tiver um token válido e acesso à porta poderá operar tarefas e editar arquivos. Guarde o token em segurança.
+
+- O sinal de mais ao lado de uma máquina inicia uma tarefa nela, com os projetos e modelos que ela tem.
+- **Mover para outra máquina** (clique direito em uma tarefa, ou **Mover** em uma remota) leva os commits, as mudanças não commitadas e a conversa para uma cópia do mesmo repositório. Arquivos ignorados pelo git ficam, o provedor começa uma sessão nova com a conversa como contexto, e a original é arquivada com a worktree. Tarefas de equipe, de disputa ou com vários repositórios não podem ser movidas.
+
+### Celular e convidados
+
+Ligue **Configurações → Celular e convidados**, escolha **Adicionar um celular** e escaneie o código. Ele vale uma vez, por 10 minutos. Pelo celular você acompanha e inicia tarefas, responde perguntas, manda imagens e lê diffs; terminais, configurações, segredos e logins não ficam disponíveis ali.
+
+- **Esta máquina** só escuta localmente, para um túnel ou o Tailscale Serve na frente; coloque o endereço dele em **Endereço público**. **Rede local** é HTTP sem criptografia, que outros na rede podem ler.
+- **Compartilhar…**, no menu de clique direito de uma tarefa, cria um link para outra pessoa, por até 7 dias. O convidado vê só a conversa e o diff daquela tarefa. Quem pode escrever dá instruções a um agente que roda comandos na sua máquina, então escolha bem; os pedidos de permissão continuam vindo só para você. Remova qualquer um na mesma página. Arquivar a tarefa encerra os links.
 
 ### Onde as coisas ficam
 
 - As worktrees ficam em `~/.orpheus/worktrees/` (configurável em Settings), os bots em `~/.orpheus/bots/`, e o banco de dados e as configurações em `~/.local/share/orpheus/`. No Windows, `~` é a sua pasta de usuário e o banco de dados e as configurações ficam em `%LOCALAPPDATA%\orpheus\`.
-- O app está em inglês ou português do Brasil. Ele segue o idioma do sistema até você escolher um em Configurações, Idioma; a bandeja e as notificações seguem a mesma escolha.
+- O app está em inglês ou português do Brasil. Ele segue o idioma do sistema até você escolher um em Configurações, Aparência, onde também fica o tema; a bandeja e as notificações seguem a mesma escolha.
 - `ORPHEUS_HOME=<pasta>` mantém tudo dentro de uma pasta só.
 
 ### Preparação do projeto: `.orpheus.toml`
@@ -227,7 +252,8 @@ O Codex só roda os hooks em que você confiou. Confie nos hooks do Orpheus quan
 - O app de macOS não é assinado pela Apple, então precisa ser liberado à mão na primeira vez.
 - Os agentes não sobrevivem a um reinício do computador (as conversas podem ser retomadas).
 - Claude Code, Codex, OpenCode e Antigravity oferecem chat integrado. As tarefas com CLIs personalizadas usam o terminal.
-- Não há app para celular.
+- O cliente para celular é uma página web: não envia notificações, e não há app nas lojas.
+- Mover uma tarefa começa uma sessão nova do provedor, com a conversa como contexto.
 
 Veja o [roadmap](../ROADMAP.md) (em inglês).
 
