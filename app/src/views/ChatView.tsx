@@ -309,9 +309,9 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                   }}
                 />
               )}
-              <span className="meta ell">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
-              <span className="u-push row" style={{ gap: 6 }}>
-                {agent.kind !== "shell" && !exited && <span className="meta ell">{[agent.model, agent.effort, modeLabel(agent.kind, agent.permission_mode, t.execution)].filter(Boolean).join(" · ")}</span>}
+              <span className="meta ell composer-hint">{over ? t.chat.dropToAttach : t.chat.composerHint}</span>
+              <span className="u-push row compose-actions">
+                {agent.kind !== "shell" && !exited && <span className="meta ell" title={[agent.model, agent.effort].filter(Boolean).join(" · ")}>{modeLabel(agent.kind, agent.permission_mode, t.execution)}</span>}
                 {exited && !question && agent.kind !== "shell" && <span className="meta">{t.execution.onResume}</span>}
                 {agent.kind !== "shell" && exited && !question && (
                   <UnifiedPicker
@@ -340,7 +340,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                     <Square size={12} />{t.agent.stop}<span className="kbd">Esc</span>
                   </button>
                 )}
-                {working && (!agent.native || agent.kind === "codex") && <button className="btn sm" disabled={!message || sending || !chat.loaded} title="Send immediately (Ctrl/Cmd+Enter)" onClick={() => send(true)}>Steer</button>}
+                {working && (!agent.native || agent.kind === "codex") && <button className="btn sm" disabled={!message || sending || !chat.loaded} title={t.chat.immediate} onClick={() => send(true)}>{t.chat.steer}</button>}
                 <button className="btn sm white" disabled={!message || disabled || sending || !chat.loaded} onClick={() => send()}>
                   {working ? t.chat.queue : t.chat.send}<span className="kbd">Enter</span>
                 </button>
@@ -484,14 +484,14 @@ export function Items({ onQuote, onReplay, agentId, items, subagents, cwd, live,
           const selection = window.getSelection();
           const parent = e.currentTarget.closest("[data-message]");
           onQuote(selection && parent?.contains(selection.anchorNode) && parent.contains(selection.focusNode) && selection.toString().trim() || first.text);
-        }}>Quote</button>;
+        }}>{t.chat.quote}</button>;
         if (first.type === "user") return <div key={first.id} data-message={first.id} className="said">{first.text}
-          {onReplay && <div className="row">{reply}
-            <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, false)}>Edit from here</button>
-            <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, true)}>Retry</button>
+          {onReplay && <div className="row message-actions">{reply}
+            <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, false)}>{t.chat.editFrom}</button>
+            <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, true)}>{t.common.retry}</button>
           </div>}
         </div>;
-        if (first.type === "agent") return <div data-message={first.id} key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} />{reply}</div>;
+        if (first.type === "agent") return <div data-message={first.id} key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} />{reply && <div className="row message-actions">{reply}</div>}</div>;
         return (
           <div key={first.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {group.map((item) => {
