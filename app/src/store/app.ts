@@ -9,7 +9,7 @@ import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
 import { addToast, describeError, type Toast } from "./toasts";
 
-export type View = { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" } | { name: "sessions" } | { name: "session"; session: ExternalSession };
+export type View = { name: "home" } | { name: "board" } | { name: "queue"; id?: string; tab?: Tab } | { name: "agent"; id: string; tab?: Tab } | { name: "bots"; bot?: string } | { name: "office" } | { name: "orchestration"; agent?: string } | { name: "archive" } | { name: "spend" } | { name: "automations" } | { name: "race"; id: string } | { name: "terminal"; id: string } | { name: "settings" } | { name: "sessions" } | { name: "session"; session: ExternalSession };
 type Tab = "diff" | "pr";
 export type Modal = "new" | "palette" | null;
 
@@ -72,7 +72,17 @@ const DEFAULT_SETTINGS: Settings = {
   notifications: { needs_you: true, done: false },
   shortcuts: {},
   worktrees_dir: null,
-  editor: { open_command: null, server_path: null },
+  editor: {
+    open_command: null,
+    server_path: null,
+    font_family: null,
+    font_size: 13,
+    tab_size: 2,
+    insert_spaces: true,
+    word_wrap: false,
+    relative_line_numbers: false,
+    imported_from: null,
+  },
   cheap_explore: true,
   project_names: {},
   templates: [],
@@ -80,6 +90,8 @@ const DEFAULT_SETTINGS: Settings = {
   auto_fix: { enabled: false, minutes: 3 },
   workers: { waiting_minutes: 10, quiet_minutes: 30, claude: { model: "sonnet", effort: null }, codex: { model: null, effort: "medium" } },
   saving: { enabled: false, claude: { model: "haiku", effort: "low" }, codex: { model: "gpt-6-luna", effort: "low" }, opencode: { model: null, effort: null }, antigravity: { model: null, effort: "low" }, max_thread_messages: 10, max_live_agents: 4, brief: true },
+  accounts: [],
+  reach: { enabled: false, device_name: "local-machine", port: 4180, token_hash: null, hosts: [] },
 };
 
 /** The screen of a terminal that is gone gives way to the board. */

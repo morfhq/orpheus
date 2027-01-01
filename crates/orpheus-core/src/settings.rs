@@ -106,6 +106,73 @@ impl Saving {
     }
 }
 
+/// A named provider account profile, backed by an isolated config directory.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountProfile {
+    pub id: String,
+    pub provider: AgentKind,
+    pub label: String,
+    pub config_dir: String,
+}
+
+/// A remote host paired through Orpheus Reach.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReachHost {
+    pub id: String,
+    pub name: String,
+    /// e.g. `user@my-vps` or `100.64.0.12:4180`
+    pub target: String,
+    #[serde(default)]
+    pub ssh: bool,
+    #[serde(default)]
+    pub token_fingerprint: String,
+    #[serde(default)]
+    pub last_seen: Option<u64>,
+}
+
+/// Orpheus Reach remote-access and multi-machine pairing configuration.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReachConfig {
+    pub enabled: bool,
+    pub device_name: String,
+    pub port: u16,
+    #[serde(default)]
+    pub token_hash: Option<String>,
+    #[serde(default)]
+    pub hosts: Vec<ReachHost>,
+}
+
+pub fn default_device_name() -> String {
+    if let Ok(name) = std::env::var("HOSTNAME").or_else(|_| std::env::var("COMPUTERNAME")) {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    if let Ok(raw) = std::fs::read_to_string("/etc/hostname") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    "local-machine".into()
+}
+
+impl Default for ReachConfig {
+    fn default() -> Self {
+        ReachConfig {
+            enabled: false,
+            device_name: default_device_name(),
+            port: 4180,
+            token_hash: None,
+            hosts: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -137,6 +204,10 @@ pub struct Settings {
     pub compact_at: Option<u8>,
     /// Warn when a task spends more than this many dollars.
     pub spend_warning: Option<f64>,
+    #[serde(default)]
+    pub accounts: Vec<AccountProfile>,
+    #[serde(default)]
+    pub reach: ReachConfig,
 }
 
 impl Default for Settings {
@@ -161,12 +232,14 @@ impl Default for Settings {
             templates: Vec::new(),
             compact_at: None,
             spend_warning: None,
+            accounts: Vec::new(),
+            reach: ReachConfig::default(),
         }
     }
 }
 
 /// Editing a task's files by hand.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Editor {
     /// Command that opens a folder in the user's editor, such as `zed` or
@@ -174,6 +247,36 @@ pub struct Editor {
     pub open_command: Option<String>,
     /// A web editor server to run in place of the downloaded one.
     pub server_path: Option<String>,
+    /// Font family for the built-in Zed-style editor.
+    pub font_family: Option<String>,
+    /// Font size in pixels for the built-in editor.
+    pub font_size: u8,
+    /// Spaces per indentation stop.
+    pub tab_size: u8,
+    /// Whether Tab inserts spaces instead of a literal tab character.
+    pub insert_spaces: bool,
+    /// Soft-wrap long lines in the built-in editor.
+    pub word_wrap: bool,
+    /// Show line numbers relative to the active cursor line.
+    pub relative_line_numbers: bool,
+    /// Source editor name when settings were imported from an existing editor.
+    pub imported_from: Option<String>,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Editor {
+            open_command: None,
+            server_path: None,
+            font_family: None,
+            font_size: 13,
+            tab_size: 2,
+            insert_spaces: true,
+            word_wrap: false,
+            relative_line_numbers: false,
+            imported_from: None,
+        }
+    }
 }
 
 /// Sending a pull request's failures to its agent without being asked.
@@ -308,6 +411,10 @@ impl Settings {
         self.spend_warning = self.spend_warning.filter(|v| *v > 0.0);
         self.editor.open_command = text(&self.editor.open_command);
         self.editor.server_path = text(&self.editor.server_path);
+        self.editor.font_family = text(&self.editor.font_family);
+        self.editor.imported_from = text(&self.editor.imported_from);
+        self.editor.font_size = self.editor.font_size.clamp(10, 28);
+        self.editor.tab_size = self.editor.tab_size.clamp(1, 8);
         if let Some(dir) = &self.worktrees_dir {
             ensure!(
                 Path::new(dir).is_absolute(),

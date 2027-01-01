@@ -49,6 +49,10 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "unarchive_agent" => reply(hub.unarchive_agent(&id()?)?),
         "list_terminals" => reply(hub.terminals()),
         "open_terminal" => reply(hub.open_terminal(&arg::<String>(p, "project")?)?),
+        "auth_login" => {
+            let config_dir: Option<String> = arg(p, "config_dir")?;
+            reply(hub.auth_login(&arg::<String>(p, "tool")?, config_dir.as_deref())?)
+        }
         "close_terminal" => {
             hub.close_terminal(&id()?);
             reply(())
@@ -63,6 +67,12 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.save_settings(settings)?)
         }
         "resume_agent" => reply(hub.resume_agent(&id()?)?),
+        "update_agent_config" => reply(hub.update_agent_config(
+            &id()?,
+            arg(p, "model")?,
+            arg(p, "effort")?,
+            arg(p, "permission_mode")?,
+        )?),
         "list_archived" => reply(hub.archived()?),
         "uncommitted" => reply(hub.uncommitted(&id()?)?),
         "answer" => reply(hub.answer(&id()?, arg(p, "answer")?)?),
@@ -109,6 +119,23 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "pty_resize" => reply(hub.resize(&id()?, arg(p, "cols")?, arg(p, "rows")?)?),
         "diff_stats" => reply(hub.diff_stats(&id()?)?),
         "diff_patch" => reply(hub.diff_patch(&id()?)?),
+        "editor_tree" => reply(hub.editor_tree(&id()?)?),
+        "editor_read" => reply(hub.editor_read(&id()?, &arg::<String>(p, "path")?)?),
+        "editor_write" => {
+            reply(hub.editor_write(&id()?, &arg::<String>(p, "path")?, &arg::<String>(p, "content")?)?)
+        }
+        "editor_lint" => reply(hub.editor_lint(&id()?, &arg::<String>(p, "path")?)?),
+        "editor_import_sources" => reply(hub.editor_import_sources()),
+        "editor_import_apply" => {
+            let source_id: Option<String> = arg(p, "source_id")?;
+            let path: Option<String> = arg(p, "path")?;
+            let set_open_command: bool = arg(p, "set_open_command")?;
+            reply(hub.editor_import_apply(
+                source_id.as_deref(),
+                path.as_deref(),
+                set_open_command,
+            )?)
+        }
         "chat" => {
             let subagent: Option<String> = arg(p, "subagent")?;
             reply(hub.chat(&id()?, arg(p, "after")?, subagent.as_deref())?)
@@ -129,6 +156,28 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "price_table" => reply(crate::prices::built_in()),
         "list_bots" => reply(hub.bots()),
         "list_messages" => reply(hub.messages()?),
+        "reach_status" => reply(hub.reach_status()),
+        "reach_pair_token" => reply(hub.reach_pair_token()?),
+        "reach_add_host" => reply(hub.reach_add_host(
+            &arg::<String>(p, "name")?,
+            &arg::<String>(p, "target")?,
+            arg(p, "ssh")?,
+        )?),
+        "reach_remove_host" => {
+            hub.reach_remove_host(&id()?)?;
+            reply(())
+        }
+        "reach_test_host" => reply(hub.reach_test_host(&id()?)?),
+        "list_worktrees" => reply(hub.list_worktrees()?),
+        "prune_worktree" => {
+            hub.prune_worktree(
+                &arg::<String>(p, "project")?,
+                &arg::<String>(p, "path")?,
+                arg(p, "force")?,
+            )?;
+            reply(())
+        }
+        "list_custom_agents" => reply(hub.list_custom_agents()),
         _ => bail!("unknown method: {method}"),
     }
 }

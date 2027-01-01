@@ -153,7 +153,11 @@ export interface Agent {
   session_id: string | null;
   model: string | null;
   effort: string | null;
+  permission_mode?: string | null;
+  account?: string | null;
+  machine?: string | null;
   transcript_path: string | null;
+  spend?: Record<string, Record<string, Tokens>>;
   total: Sum;
   saving: boolean;
   /** Shared by the agents competing on the same task. */
@@ -285,6 +289,7 @@ export interface Chat {
 /** A Claude Code session opened outside Orpheus. */
 export interface ExternalSession {
   id: string;
+  kind?: AgentKind;
   cwd: string;
   /** Empty when nothing was said yet. */
   title: string;
@@ -352,6 +357,8 @@ export interface CreateAgent {
   bot?: string;
   model?: string;
   effort?: string;
+  permission_mode?: string;
+  account?: string;
   prompt: string;
   worktree: boolean;
   branch?: string;
@@ -399,7 +406,7 @@ export interface Settings {
   notifications: { needs_you: boolean; done: boolean };
   shortcuts: Record<string, string>;
   worktrees_dir: string | null;
-  editor: { open_command: string | null; server_path: string | null };
+  editor: EditorSettings;
   cheap_explore: boolean;
   /** The name Orpheus shows for a project, by its path. */
   project_names: Record<string, string>;
@@ -411,6 +418,53 @@ export interface Settings {
   spend_warning?: number | null;
   /** Missing from a daemon that knows neither templates nor teams. */
   templates?: Template[];
+  accounts?: AccountProfile[];
+  reach?: ReachConfig;
+}
+
+export interface AccountProfile {
+  id: string;
+  provider: AgentKind;
+  label: string;
+  config_dir: string;
+}
+
+export interface ReachHost {
+  id: string;
+  name: string;
+  target: string;
+  ssh: boolean;
+  token_fingerprint: string;
+  last_seen: number | null;
+}
+
+export interface ReachConfig {
+  enabled: boolean;
+  device_name: string;
+  port: number;
+  token_hash: string | null;
+  hosts: ReachHost[];
+}
+
+export interface WorktreeInfo {
+  path: string;
+  project: string;
+  branch: string | null;
+  dirty: boolean;
+  unmerged_commits: number;
+  size_bytes: number;
+  agent_id: string | null;
+  agent_state: AgentState | null;
+}
+
+export interface CustomAgentDef {
+  id: string;
+  name: string;
+  command: string;
+  args: string[];
+  model_flag: string | null;
+  prompt_flag: string | null;
+  models: string[];
 }
 
 export interface Template {
@@ -418,6 +472,35 @@ export interface Template {
   text: string;
   /** The only project that offers it; every project when `null`. */
   project: string | null;
+}
+
+export interface EditorSettings {
+  open_command: string | null;
+  server_path: string | null;
+  font_family?: string | null;
+  font_size?: number;
+  tab_size?: number;
+  insert_spaces?: boolean;
+  word_wrap?: boolean;
+  relative_line_numbers?: boolean;
+  imported_from?: string | null;
+}
+
+export interface ImportedEditorPreview {
+  font_family: string | null;
+  font_size: number | null;
+  tab_size: number | null;
+  insert_spaces: boolean | null;
+  word_wrap: boolean | null;
+  relative_line_numbers: boolean | null;
+}
+
+export interface ImportableEditor {
+  id: string;
+  name: string;
+  config_path: string;
+  command: string;
+  preview: ImportedEditorPreview;
 }
 
 /** An editor of the user's that was found on this computer. */
@@ -444,6 +527,46 @@ export interface EditorProgress {
   phase: "download" | "verify" | "extract";
   done: number;
   total: number;
+}
+
+export interface EditorFile {
+  path: string;
+  status: string | null;
+}
+
+export interface EditorTree {
+  root: string;
+  branch: string | null;
+  files: EditorFile[];
+  truncated: boolean;
+}
+
+export interface EditorContent {
+  path: string;
+  content: string;
+  size: number;
+  binary: boolean;
+}
+
+export interface EditorWriteResult {
+  path: string;
+  size: number;
+}
+
+export interface LintDiagnostic {
+  line: number;
+  col: number;
+  end_line: number;
+  end_col: number;
+  severity: "error" | "warning" | "info";
+  message: string;
+  source: string;
+  code: string | null;
+}
+
+export interface LintReport {
+  tool: string | null;
+  diagnostics: LintDiagnostic[];
 }
 
 export interface Saving {
@@ -480,6 +603,8 @@ export const api = {
   agents: () => rpc<Agent[]>("list_agents"),
   terminals: () => rpc<ProjectTerminal[]>("list_terminals"),
   openTerminal: (project: string) => rpc<ProjectTerminal>("open_terminal", { project }),
+  authLogin: (tool: string, configDir?: string | null) =>
+    rpc<ProjectTerminal>("auth_login", { tool, config_dir: configDir ?? null }),
   closeTerminal: (id: string) => rpc<void>("close_terminal", { id }),
   projectSetup: (project: string) => rpc<ProjectSetup>("project_setup", { project }),
   trustProject: (project: string, commands: Commands) => rpc<void>("trust_project", { project, commands }),
@@ -493,6 +618,8 @@ export const api = {
   settings: () => rpc<Settings>("get_settings"),
   saveSettings: (settings: Settings) => rpc<Settings>("save_settings", { settings }),
   resume: (id: string) => rpc<Agent>("resume_agent", { id }),
+  updateAgentConfig: (id: string, config: { model?: string | null; effort?: string | null; permission_mode?: string | null }) =>
+    rpc<Agent>("update_agent_config", { id, model: config.model ?? null, effort: config.effort ?? null, permission_mode: config.permission_mode ?? null }),
   archived: () => rpc<Archived[]>("list_archived"),
   unarchive: (id: string) => rpc<void>("unarchive_agent", { id }),
   uncommitted: (id: string) => rpc<string[]>("uncommitted", { id }),
@@ -552,6 +679,17 @@ export const api = {
   resize: (id: string, cols: number, rows: number) => rpc<void>("pty_resize", { id, cols, rows }),
   diffStats: (id: string) => rpc<FileStat[]>("diff_stats", { id }),
   diffPatch: (id: string) => rpc<string>("diff_patch", { id }),
+  editorTree: (id: string) => rpc<EditorTree>("editor_tree", { id }),
+  editorRead: (id: string, path: string) => rpc<EditorContent>("editor_read", { id, path }),
+  editorWrite: (id: string, path: string, content: string) => rpc<EditorWriteResult>("editor_write", { id, path, content }),
+  editorLint: (id: string, path: string) => rpc<LintReport>("editor_lint", { id, path }),
+  editorImportSources: () => rpc<ImportableEditor[]>("editor_import_sources"),
+  editorImportApply: (args: { source_id?: string | null; path?: string | null; set_open_command?: boolean }) =>
+    rpc<Settings>("editor_import_apply", {
+      source_id: args.source_id ?? null,
+      path: args.path ?? null,
+      set_open_command: args.set_open_command ?? false,
+    }),
   /** `since` is a UTC hour, as `2026-12-14T03`. */
   spendReport: (since: string | null, saving: boolean | null) => rpc<SpendReport>("spend_report", { since, saving }),
   usage: () => rpc<Usage[]>("usage"),
@@ -559,6 +697,14 @@ export const api = {
   aiInfo: (id: string) => rpc<AgentInfo>("ai_info", { id }),
   bots: () => rpc<Bot[]>("list_bots"),
   messages: () => rpc<Message[]>("list_messages"),
+  reachStatus: () => rpc<{ enabled: boolean; device_name: string; port: number; has_token: boolean; hosts: ReachHost[] }>("reach_status"),
+  reachPairToken: () => rpc<{ token: string; fingerprint: string; ssh_tunnel: string }>("reach_pair_token"),
+  reachAddHost: (name: string, target: string, ssh: boolean) => rpc<ReachHost>("reach_add_host", { name, target, ssh }),
+  reachRemoveHost: (id: string) => rpc<void>("reach_remove_host", { id }),
+  reachTestHost: (id: string) => rpc<{ id: string; ok: boolean; latency_ms: number; detail: string }>("reach_test_host", { id }),
+  listWorktrees: () => rpc<WorktreeInfo[]>("list_worktrees"),
+  pruneWorktree: (project: string, path: string, force?: boolean) => rpc<void>("prune_worktree", { project, path, force: !!force }),
+  listCustomAgents: () => rpc<CustomAgentDef[]>("list_custom_agents"),
   onEvent: (handler: (event: HubEvent) => void) =>
     listen<HubEvent>("hub://event", (e) => handler(e.payload)),
   /** The daemon was restarted: everything has to be loaded again. */

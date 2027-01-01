@@ -34,6 +34,8 @@ mod auto_fix;
 mod automations;
 mod check;
 mod context;
+mod editor;
+mod editor_import;
 mod sessions;
 mod terminals;
 mod workers;
@@ -111,6 +113,10 @@ pub struct CreateAgent {
     pub model: Option<String>,
     #[serde(default)]
     pub effort: Option<String>,
+    #[serde(default)]
+    pub permission_mode: Option<String>,
+    #[serde(default)]
+    pub account: Option<String>,
     /// Token saving mode for this task; the settings decide when absent.
     #[serde(default)]
     pub saving: Option<bool>,
@@ -240,6 +246,18 @@ pub struct Archived {
     #[serde(flatten)]
     pub agent: Agent,
     pub worktree_exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorktreeInfo {
+    pub path: String,
+    pub project: String,
+    pub branch: Option<String>,
+    pub dirty: bool,
+    pub unmerged_commits: u64,
+    pub size_bytes: u64,
+    pub agent_id: Option<String>,
+    pub agent_state: Option<AgentState>,
 }
 
 type Listener = Box<dyn Fn(HubEvent) + Send + Sync>;
@@ -452,6 +470,177 @@ impl Hub {
         crate::tools::check(&self.config.programs)
     }
 
+    pub fn list_custom_agents(&self) -> Vec<crate::custom_agents::CustomAgentDef> {
+        let dir = crate::ai_info::Homes::from_env()
+            .user
+            .join(".orpheus/agents");
+        crate::custom_agents::load_all(&dir)
+    }
+
+    pub fn list_worktrees(&self) -> Result<Vec<WorktreeInfo>> {
+        let projects = self.projects()?;
+        let agents = self.agents();
+        let mut by_tree: HashMap<String, (String, AgentState)> = HashMap::new();
+        for a in agents {
+            if let Some(w) = a.worktree {
+                by_tree.insert(w, (a.id, a.state));
+            }
+        }
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+        for project in projects {
+            let repo = Path::new(&project);
+            let Ok(raw) = worktree::git(repo, &["worktree", "list", "--porcelain"]) else {
+                continue;
+            };
+            let mut cur_path: Option<String> = None;
+            let mut cur_branch: Option<String> = None;
+            let flush = |out: &mut Vec<WorktreeInfo>,
+                         seen: &mut HashSet<String>,
+                         path: Option<String>,
+                         branch: Option<String>| {
+                let Some(p) = path else { return };
+                if p == project || !seen.insert(p.clone()) {
+                    return;
+                }
+                let dir = Path::new(&p);
+                let dirty = worktree::uncommitted(dir).is_ok_and(|u| !u.is_empty());
+                let unmerged_commits = branch
+                    .as_deref()
+                    .map_or(0, |b| worktree::unmerged_count(repo, b));
+                let size_bytes = if dir.is_dir() {
+                    worktree::dir_size(dir)
+                } else {
+                    0
+                };
+                let (agent_id, agent_state) = by_tree
+                    .get(&p)
+                    .map(|(id, st)| (Some(id.clone()), Some(*st)))
+                    .unwrap_or((None, None));
+                out.push(WorktreeInfo {
+                    path: p,
+                    project: project.clone(),
+                    branch,
+                    dirty,
+                    unmerged_commits,
+                    size_bytes,
+                    agent_id,
+                    agent_state,
+                });
+            };
+            for line in raw.lines() {
+                if line.trim().is_empty() {
+                    flush(&mut out, &mut seen, cur_path.take(), cur_branch.take());
+                } else if let Some(rest) = line.strip_prefix("worktree ") {
+                    cur_path = Some(rest.trim().to_string());
+                } else if let Some(rest) = line.strip_prefix("branch refs/heads/") {
+                    cur_branch = Some(rest.trim().to_string());
+                }
+            }
+            flush(&mut out, &mut seen, cur_path.take(), cur_branch.take());
+        }
+        Ok(out)
+    }
+
+    pub fn prune_worktree(&self, project: &str, path: &str, force: bool) -> Result<()> {
+        if let Some(live) = self
+            .agents()
+            .into_iter()
+            .find(|a| a.worktree.as_deref() == Some(path) && a.state != AgentState::Exited)
+        {
+            bail!("agent {} is still using this worktree", live.id);
+        }
+        let dir = Path::new(path);
+        let repo = Path::new(project);
+        if !force {
+            if let Some(branch) = worktree::current_branch(dir) {
+                let unmerged = worktree::unmerged_count(repo, &branch);
+                anyhow::ensure!(
+                    unmerged == 0,
+                    "branch {branch} has {unmerged} unmerged commit(s); pass force to remove anyway"
+                );
+            }
+            anyhow::ensure!(
+                worktree::uncommitted(dir).is_ok_and(|u| u.is_empty()),
+                "worktree has uncommitted changes"
+            );
+        }
+        worktree::remove(repo, dir, force)
+    }
+
+    // ----- Orpheus Reach -----
+
+    pub fn reach_status(&self) -> crate::reach::ReachStatus {
+        crate::reach::status(&self.settings().reach)
+    }
+
+    pub fn reach_pair_token(self: &Arc<Self>) -> Result<crate::reach::PairToken> {
+        let (token, hash, fingerprint) = crate::reach::generate_token();
+        let mut settings = self.settings();
+        settings.reach.enabled = true;
+        settings.reach.token_hash = Some(hash);
+        let port = settings.reach.port;
+        self.save_settings(settings)?;
+        Ok(crate::reach::PairToken {
+            token,
+            fingerprint,
+            ssh_tunnel: format!("ssh -L {port}:127.0.0.1:{port} <user>@<host>"),
+        })
+    }
+
+    pub fn reach_add_host(
+        self: &Arc<Self>,
+        name: &str,
+        target: &str,
+        ssh: bool,
+    ) -> Result<crate::settings::ReachHost> {
+        let target = target.trim();
+        anyhow::ensure!(!target.is_empty(), "host target is required");
+        let name = if name.trim().is_empty() {
+            target.to_string()
+        } else {
+            name.trim().to_string()
+        };
+        let host = crate::settings::ReachHost {
+            id: uuid::Uuid::new_v4().to_string(),
+            name,
+            target: target.to_string(),
+            ssh,
+            token_fingerprint: String::new(),
+            last_seen: None,
+        };
+        let mut settings = self.settings();
+        settings.reach.hosts.push(host.clone());
+        self.save_settings(settings)?;
+        Ok(host)
+    }
+
+    pub fn reach_remove_host(self: &Arc<Self>, id: &str) -> Result<()> {
+        let mut settings = self.settings();
+        settings.reach.hosts.retain(|h| h.id != id);
+        self.save_settings(settings)?;
+        Ok(())
+    }
+
+    pub fn reach_test_host(self: &Arc<Self>, id: &str) -> Result<crate::reach::ReachHostCheck> {
+        let mut settings = self.settings();
+        let host = settings
+            .reach
+            .hosts
+            .iter()
+            .find(|h| h.id == id)
+            .cloned()
+            .context("unknown Reach host")?;
+        let check = crate::reach::test_host(&host);
+        if check.ok
+            && let Some(slot) = settings.reach.hosts.iter_mut().find(|h| h.id == id)
+        {
+            slot.last_seen = Some(now_ms());
+            let _ = self.save_settings(settings);
+        }
+        Ok(check)
+    }
+
     pub fn projects(&self) -> Result<Vec<String>> {
         self.store.lock().unwrap().projects()
     }
@@ -612,6 +801,34 @@ impl Hub {
                 None => (0, false),
             };
             let (entries, offset) = chat::read_antigravity(&path, offset)?;
+            return Ok(Chat {
+                cursor: Some(Cursor { file, offset }),
+                reset,
+                entries,
+                subagents: Vec::new(),
+            });
+        }
+        if a.kind == AgentKind::Codex {
+            let path = a.transcript_path.as_deref().map(PathBuf::from).or_else(|| {
+                a.session_id
+                    .as_deref()
+                    .and_then(|sid| chat::codex_transcript(&Homes::from_env().codex, sid))
+            });
+            let Some(path) = path else {
+                return Ok(nothing);
+            };
+            let length = match std::fs::metadata(&path) {
+                Ok(meta) => meta.len(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(nothing),
+                Err(e) => return Err(e).context("opening the transcript"),
+            };
+            let file = path.to_string_lossy().into_owned();
+            let (offset, reset) = match after {
+                Some(c) if c.file == file && c.offset <= length => (c.offset, false),
+                Some(_) => (0, true),
+                None => (0, false),
+            };
+            let (entries, offset) = chat::read_codex(&path, offset)?;
             return Ok(Chat {
                 cursor: Some(Cursor { file, offset }),
                 reset,
@@ -837,6 +1054,9 @@ impl Hub {
                 .or(cheap.effort)
                 .or_else(|| bot.as_ref().and_then(|b| b.effort.clone()))
                 .or(defaults.effort),
+            permission_mode: chosen(req.permission_mode),
+            account: chosen(req.account),
+            machine: Some(settings.reach.device_name.clone()),
             transcript_path: None,
             spend: Spend::default(),
             total: Sum::default(),
@@ -1008,6 +1228,42 @@ impl Hub {
         self.resume_with(id, "")
     }
 
+    /// Updates model, reasoning effort, or permission mode on an existing thread.
+    /// Sends `/model` to an idle live PTY when supported, and persists the
+    /// choices for future turns / resumes.
+    pub fn update_agent_config(
+        self: &Arc<Self>,
+        id: &str,
+        model: Option<String>,
+        effort: Option<String>,
+        permission_mode: Option<String>,
+    ) -> Result<Agent> {
+        let before = self.agent(id)?;
+        let next_model = model.and_then(|s| (!s.trim().is_empty()).then_some(s));
+        let next_effort = effort.and_then(|s| (!s.trim().is_empty()).then_some(s));
+        let next_mode = permission_mode.and_then(|s| (!s.trim().is_empty()).then_some(s));
+
+        if before.state != AgentState::Exited
+            && before.state != AgentState::Working
+            && next_model != before.model
+            && let Some(ref m) = next_model
+            && matches!(
+                before.kind,
+                AgentKind::Claude | AgentKind::OpenCode | AgentKind::Antigravity
+            )
+            && let Some(pty) = self.inner.lock().unwrap().live.get(id).map(|l| l.pty.clone())
+        {
+            let _ = pty.write(format!("/model {m}\r").as_bytes());
+        }
+
+        self.update(id, |a| {
+            a.model = next_model.clone();
+            a.effort = next_effort.clone();
+            a.permission_mode = next_mode.clone();
+        });
+        self.agent(id)
+    }
+
     /// Resumes the conversation with something to do, when there is a prompt.
     fn resume_with(self: &Arc<Self>, id: &str, prompt: &str) -> Result<Agent> {
         let mut agent = self.agent(id)?;
@@ -1079,13 +1335,21 @@ impl Hub {
             .coordinator
             .then(|| launch::team_roster(&self.bots(), &agent.team, agent.no_bots))
             .flatten();
+        let settings = self.settings();
+        let account_dir = agent.account.as_deref().and_then(|id| {
+            settings
+                .accounts
+                .iter()
+                .find(|p| p.id == id && p.provider == kind)
+                .map(|p| PathBuf::from(&p.config_dir))
+        });
         let launch = Launch {
             kind,
             agent_id: &id,
             prompt,
             system_prompt,
-            brief: agent.saving && self.settings().saving.brief,
-            cheap_explore: self.settings().cheap_explore,
+            brief: agent.saving && settings.saving.brief,
+            cheap_explore: settings.cheap_explore,
             coordinator: agent.coordinator,
             roster: roster.as_deref(),
             worker: agent.parent.as_deref().map(|coordinator| Worker {
@@ -1094,6 +1358,8 @@ impl Hub {
             }),
             model: agent.model.as_deref(),
             effort: agent.effort.as_deref(),
+            permission_mode: agent.permission_mode.as_deref(),
+            account_dir: account_dir.as_deref(),
             resume,
             fork,
             cli: &self.cli,

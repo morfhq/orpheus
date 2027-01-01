@@ -1,11 +1,12 @@
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
-import { ArrowLeft, Bell, Bot, Clock, Code, DollarSign, FileText, GitBranch, Keyboard, Languages, type LucideIcon, MinusCircle, Search, UserRound, Wrench, X } from "lucide-react";
+import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, LogIn, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
+import { EditorIcon } from "../components/EditorIcon";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ModelChip, useCatalog } from "../components/ModelPicker";
 import { ToolsStatus } from "../components/ToolsStatus";
-import { api, type EditorProgress, type EditorStatus, type FoundEditor, type Price, type Settings, type Template } from "../lib/ipc";
+import { type AccountProfile, type AgentKind, api, type CustomAgentDef, type EditorProgress, type EditorStatus, type FoundEditor, type ImportableEditor, type Price, type ReachHost, type Settings, type Template, type WorktreeInfo } from "../lib/ipc";
 import { type Copy, t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
@@ -22,7 +23,8 @@ type Page = { id: PageId; icon: LucideIcon; soon?: boolean };
 
 const PAGES: Page[] = [
   { id: "agents", icon: Bot },
-  { id: "accounts", icon: UserRound, soon: true },
+  { id: "accounts", icon: UserRound },
+  { id: "reach", icon: Radio },
   { id: "templates", icon: FileText },
   { id: "saving", icon: MinusCircle },
   { id: "autofix", icon: Wrench },
@@ -36,7 +38,7 @@ const PAGES: Page[] = [
 ];
 
 const GROUPS: [keyof Copy["settings"]["groups"], PageId[]][] = [
-  ["agents", ["agents", "accounts"]],
+  ["agents", ["agents", "accounts", "reach"]],
   ["tasks", ["templates", "saving", "autofix", "workers", "worktrees", "editor"]],
   ["app", ["language", "notifications", "shortcuts", "prices"]],
 ];
@@ -283,31 +285,15 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               </div>
             </Card>
           </Group>
-          <Soon title={s.moreAgents}>
-            <SoonRow title={s.ownAgent} desc={s.ownAgentDesc} tag="roadmap 9" />
-          </Soon>
+          <CustomAgentsSection />
         </>
       );
     case "templates":
       return <Templates settings={settings} save={save} hit={hit} />;
     case "accounts":
-      return (
-        <>
-          <Card>
-            <Item title="Claude Code" desc={s.cliLogin} stack={false}>
-              <span className="meta">{s.today}</span>
-            </Item>
-            <Item title="Codex" desc={s.cliLogin} stack={false}>
-              <span className="meta">{s.today}</span>
-            </Item>
-          </Card>
-          <Soon title={s.coming}>
-            <SoonRow title={s.severalAccounts} tag="roadmap 12" />
-            <SoonRow title={s.accountPerTask} tag="roadmap 12" />
-            <SoonRow title={s.nextAccount} tag="roadmap 12" />
-          </Soon>
-        </>
-      );
+      return <AccountsPage settings={settings} save={save} />;
+    case "reach":
+      return <ReachPage settings={settings} save={save} />;
     case "saving":
       return (
         <>
@@ -392,9 +378,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               )}
             </Item>
           </Card>
-          <Soon title={s.cleanup}>
-            <SoonRow title={s.cleanupTitle} desc={s.cleanupDesc} tag="roadmap 11" />
-          </Soon>
+          <WorktreesCleanup />
         </>
       );
     case "editor":
@@ -504,19 +488,27 @@ function Templates({ settings, save, hit }: Ctx) {
 function EditorPage({ settings, save, hit }: Ctx) {
   const t = useT();
   const s = t.settings;
-  const { fail } = useApp.getState();
+  const { fail, toast } = useApp.getState();
   const [found, setFound] = useState<FoundEditor[]>([]);
+  const [sources, setSources] = useState<ImportableEditor[]>([]);
+  const [alsoOpenCmd, setAlsoOpenCmd] = useState(true);
+  const [importingId, setImportingId] = useState<string | null>(null);
+  const [customPath, setCustomPath] = useState("");
+  const [showCustomInput, setShowCustomInput] = useState(false);
   const [status, setStatus] = useState<EditorStatus | null>(null);
   const [progress, setProgress] = useState<EditorProgress | null>(null);
   const [busy, setBusy] = useState(false);
   const [command, setCommand] = useState(settings.editor.open_command ?? "");
   const [server, setServer] = useState(settings.editor.server_path ?? "");
+  const [fontFamily, setFontFamily] = useState(settings.editor.font_family ?? "");
   useEffect(() => setCommand(settings.editor.open_command ?? ""), [settings.editor.open_command]);
   useEffect(() => setServer(settings.editor.server_path ?? ""), [settings.editor.server_path]);
+  useEffect(() => setFontFamily(settings.editor.font_family ?? ""), [settings.editor.font_family]);
 
   const refresh = () => api.editorStatus().then(setStatus).catch((e) => fail(e));
   useEffect(() => {
     void api.detectEditors().then(setFound).catch((e) => fail(e));
+    void api.editorImportSources().then(setSources).catch(() => setSources([]));
     void refresh();
     const stop = api.onEditorProgress(setProgress);
     return () => void stop.then((off) => off());
@@ -525,9 +517,40 @@ function EditorPage({ settings, save, hit }: Ctx) {
   useEffect(() => void refresh(), [settings.editor.server_path]);
 
   const editor = (change: Partial<Settings["editor"]>) => save({ editor: { ...settings.editor, ...change } });
-  const commit = (key: "open_command" | "server_path", text: string) => {
+  const commit = (key: "open_command" | "server_path" | "font_family", text: string) => {
     const value = text.trim() || null;
-    if (value !== settings.editor[key]) void editor({ [key]: value });
+    if (value !== (settings.editor[key] ?? null)) void editor({ [key]: value });
+  };
+  const applyImport = async (args: { source_id?: string; path?: string; label: string }) => {
+    setImportingId(args.source_id ?? "custom");
+    try {
+      const next = await api.editorImportApply({
+        source_id: args.source_id,
+        path: args.path,
+        set_open_command: alsoOpenCmd,
+      });
+      useApp.setState({ settings: next });
+      toast({ text: `Imported settings from ${args.label}` });
+      setShowCustomInput(false);
+    } catch (e) {
+      fail(e, "Could not import editor settings");
+    } finally {
+      setImportingId(null);
+    }
+  };
+  const pickConfigFile = async () => {
+    try {
+      const chosen = await pickFolder({
+        directory: false,
+        multiple: false,
+        filters: [{ name: "Editor Settings", extensions: ["json", "jsonc", "toml", "sublime-settings"] }],
+      });
+      if (typeof chosen === "string") {
+        await applyImport({ path: chosen, label: chosen.split(/[\\/]/).pop() ?? "file" });
+      }
+    } catch {
+      setShowCustomInput(true);
+    }
   };
   const [removingServer, setRemovingServer] = useState(false);
   const run = (job: Promise<unknown>) => {
@@ -537,8 +560,168 @@ function EditorPage({ settings, save, hit }: Ctx) {
   const downloading = busy || status?.installing;
   const chosen = settings.editor.open_command ?? found[0]?.command;
 
+  const describePreview = (src: ImportableEditor) => {
+    const parts: string[] = [];
+    if (src.preview.font_family || src.preview.font_size) {
+      parts.push([src.preview.font_family, src.preview.font_size ? `${src.preview.font_size}px` : null].filter(Boolean).join(" · "));
+    }
+    if (src.preview.tab_size !== null || src.preview.insert_spaces !== null) {
+      const kind = src.preview.insert_spaces === false ? "Tabs" : "Spaces";
+      parts.push(`${kind}: ${src.preview.tab_size ?? 2}`);
+    }
+    if (src.preview.word_wrap) parts.push("Word wrap");
+    if (src.preview.relative_line_numbers) parts.push("Relative lines");
+    return parts.length ? parts.join(" · ") : "Defaults detected";
+  };
+
   return (
     <>
+      <Group title="Import settings from another editor">
+        <Card>
+          <Item
+            title="Detected editors"
+            desc="Import font, font size, tab width, spaces/tabs, word wrap, and line numbers from Zed, VS Code, Cursor, VSCodium, Windsurf, Antigravity, Sublime Text, or Helix."
+            stack
+          >
+            <label className="row" style={{ gap: 8, fontSize: 12.5, color: "var(--muted)", cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={alsoOpenCmd}
+                onChange={(e) => setAlsoOpenCmd(e.target.checked)}
+              />
+              Also set imported editor as external command (Open in editor)
+            </label>
+            {sources.length === 0 && (
+              <span className="hint" style={{ color: "var(--muted)" }}>
+                No local editor config files found automatically. Choose a settings file below.
+              </span>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
+              {sources.map((src) => (
+                <div key={src.id} className="row" style={{ gap: 12, padding: "8px 0", borderTop: "1px solid rgba(255,255,255,.05)" }}>
+                  <EditorIcon id={src.id} size={24} />
+                  <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span style={{ fontWeight: 600 }}>{src.name}</span>
+                      {settings.editor.imported_from === src.name && (
+                        <span className="kbd">Imported</span>
+                      )}
+                    </div>
+                    <span className="meta mono ell" title={src.config_path}>{src.config_path}</span>
+                    <span className="meta">{describePreview(src)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn sm white"
+                    disabled={importingId !== null}
+                    onClick={() => void applyImport({ source_id: src.id, label: src.name })}
+                  >
+                    <Download size={13} />
+                    {importingId === src.id ? "Importing…" : "Import"}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="row" style={{ gap: 8, marginTop: 4 }}>
+              <button type="button" className="btn sm" onClick={() => void pickConfigFile()}>
+                <FolderOpen size={13} />
+                Import from file…
+              </button>
+              <button type="button" className="btn sm ghost" onClick={() => setShowCustomInput((v) => !v)}>
+                Enter path
+              </button>
+            </div>
+            {showCustomInput && (
+              <div className="row" style={{ gap: 8, width: "100%", marginTop: 6 }}>
+                <input
+                  className="field mono u-fill"
+                  placeholder="~/.config/zed/settings.json"
+                  value={customPath}
+                  onChange={(e) => setCustomPath(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn sm white"
+                  disabled={!customPath.trim() || importingId !== null}
+                  onClick={() => void applyImport({ path: customPath, label: customPath.split(/[\\/]/).pop() ?? "file" })}
+                >
+                  Import
+                </button>
+              </div>
+            )}
+          </Item>
+        </Card>
+      </Group>
+      <Group title="Built-in Zed-style editor">
+        <Card>
+          <Item
+            title="Font family"
+            desc={settings.editor.imported_from ? `Currently synced from ${settings.editor.imported_from}` : "Applied to the built-in editor tab."}
+          >
+            <input
+              aria-label="Font family"
+              className="field mono"
+              style={{ width: 210 }}
+              placeholder="JetBrains Mono"
+              value={fontFamily}
+              onChange={(e) => setFontFamily(e.target.value)}
+              onBlur={() => commit("font_family", fontFamily)}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
+          </Item>
+          <Item title="Font size" desc="Pixels (10 – 28).">
+            <input
+              aria-label="Font size"
+              type="number"
+              min={10}
+              max={28}
+              className="field mono"
+              style={{ width: 76 }}
+              value={settings.editor.font_size ?? 13}
+              onChange={(e) => void editor({ font_size: Math.min(28, Math.max(10, Number(e.target.value) || 13)) })}
+            />
+          </Item>
+          <Item title="Tab size & indentation">
+            <div className="row" style={{ gap: 8 }}>
+              <select
+                aria-label="Tab size"
+                className="field mono"
+                value={settings.editor.tab_size ?? 2}
+                onChange={(e) => void editor({ tab_size: Number(e.target.value) })}
+              >
+                <option value={2}>2</option>
+                <option value={4}>4</option>
+                <option value={8}>8</option>
+              </select>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => void editor({ insert_spaces: !(settings.editor.insert_spaces ?? true) })}
+              >
+                {(settings.editor.insert_spaces ?? true) ? "Spaces" : "Tabs"}
+              </button>
+            </div>
+          </Item>
+          <Item title="Word wrap" desc="Wrap long lines cleanly inside the viewport.">
+            <Switch
+              label="Word wrap"
+              on={Boolean(settings.editor.word_wrap)}
+              onClick={() => void editor({ word_wrap: !settings.editor.word_wrap })}
+            >
+              {settings.editor.word_wrap ? s.on : s.off}
+            </Switch>
+          </Item>
+          <Item title="Relative line numbers" desc="Show line offsets from the cursor line.">
+            <Switch
+              label="Relative line numbers"
+              on={Boolean(settings.editor.relative_line_numbers)}
+              onClick={() => void editor({ relative_line_numbers: !settings.editor.relative_line_numbers })}
+            >
+              {settings.editor.relative_line_numbers ? s.on : s.off}
+            </Switch>
+          </Item>
+        </Card>
+      </Group>
       <Card>
         <Item id="editor-command" hit={hit} title={s.editorCommand} desc={s.editorCommandDesc} stack>
           <input
@@ -557,7 +740,8 @@ function EditorPage({ settings, save, hit }: Ctx) {
           <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
             {found.map((f) => (
               <div key={f.id} className="row" style={{ gap: 10 }}>
-                <span style={{ fontWeight: 500, width: 110 }}>{f.label}</span>
+                <EditorIcon id={f.id} size={18} />
+                <span style={{ fontWeight: 500, width: 100 }}>{f.label}</span>
                 <span className="meta mono ell u-fill" title={f.command}>{f.command}</span>
                 {chosen === f.command ? (
                   <span className="kbd">{t.newTask.default}</span>
@@ -641,28 +825,6 @@ function Item({ id, hit, title, desc, stack, children }: { id?: string; hit?: st
           {desc && <span className="hint" style={{ fontSize: 12, color: "var(--muted)" }}>{desc}</span>}
         </div>
         {children && <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>{children}</div>}
-      </div>
-    </div>
-  );
-}
-
-function Soon({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Group title={title}>
-      <div className="setcard soon">{children}</div>
-    </Group>
-  );
-}
-
-function SoonRow({ title, desc, tag }: { title: string; desc?: string; tag: string }) {
-  return (
-    <div className="setitem">
-      <div className="row" style={{ gap: 12, opacity: 0.9 }}>
-        <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
-          <span style={{ color: "var(--muted)", fontWeight: 500 }}>{title}</span>
-          {desc && <span className="meta" style={{ whiteSpace: "normal" }}>{desc}</span>}
-        </div>
-        <span className="kbd">{tag}</span>
       </div>
     </div>
   );
@@ -880,5 +1042,364 @@ function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; labe
   const t = useT();
   return (
     <Switch on={on} label={label} onClick={onClick}>{on ? t.settings.on : t.settings.off}</Switch>
+  );
+}
+
+function CustomAgentsSection() {
+  const [defs, setDefs] = useState<CustomAgentDef[]>([]);
+  useEffect(() => {
+    api.listCustomAgents().then(setDefs).catch(() => setDefs([]));
+  }, []);
+  return (
+    <Group title="Custom agents (~/.orpheus/agents/*.toml)">
+      <Card>
+        {defs.length === 0 ? (
+          <div className="setitem">
+            <span className="meta">No custom agent TOML files found in ~/.orpheus/agents/.</span>
+          </div>
+        ) : (
+          defs.map((d) => (
+            <Item key={d.id} title={d.name} desc={`${d.command} ${d.args.join(" ")}`.trim()}>
+              {d.models.length > 0 && <span className="meta">{d.models.length} models</span>}
+            </Item>
+          ))
+        )}
+      </Card>
+    </Group>
+  );
+}
+
+function AccountsPage({ settings, save }: { settings: Settings; save: Save }) {
+  const t = useT();
+  const s = t.settings;
+  const accounts = settings.accounts ?? [];
+  const [provider, setProvider] = useState<Exclude<AgentKind, "shell">>("claude");
+  const [label, setLabel] = useState("");
+  const [dir, setDir] = useState("");
+
+  const signIn = (tool: string, configDir?: string) => {
+    api
+      .authLogin(tool, configDir)
+      .then((terminal) => {
+        const app = useApp.getState();
+        app.apply({ type: "terminal_opened", terminal });
+        app.open({ name: "terminal", id: terminal.id });
+      })
+      .catch((e) => useApp.getState().fail(e));
+  };
+
+  const addProfile = () => {
+    if (!label.trim() || !dir.trim()) return;
+    const next: AccountProfile = {
+      id: `${provider}-${Date.now()}`,
+      provider,
+      label: label.trim(),
+      config_dir: dir.trim(),
+    };
+    void save({ accounts: [...accounts, next] });
+    setLabel("");
+    setDir("");
+  };
+
+  const removeProfile = (id: string) => {
+    void save({ accounts: accounts.filter((a) => a.id !== id) });
+  };
+
+  return (
+    <>
+      <Group title="CLI Authentication">
+        <Card>
+          {(["claude", "codex", "antigravity", "opencode"] as const).map((kind) => (
+            <Item key={kind} title={KINDS.find(([k]) => k === kind)?.[1] ?? kind} desc={s.cliLogin} stack={false}>
+              <button type="button" className="btn sm" onClick={() => signIn(kind)}>
+                <LogIn size={13} />
+                Sign in
+              </button>
+            </Item>
+          ))}
+        </Card>
+      </Group>
+
+      <Group title="Account profiles">
+        <Card>
+          {accounts.map((a) => (
+            <div key={a.id} className="setitem">
+              <div className="row" style={{ gap: 10 }}>
+                <AgentIcon kind={a.provider} size={16} />
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div style={{ fontWeight: 500 }}>{a.label}</div>
+                  <div className="meta ell">{a.config_dir}</div>
+                </div>
+                <button type="button" className="btn sm" onClick={() => signIn(a.provider, a.config_dir)}>
+                  <LogIn size={13} />
+                  Sign in
+                </button>
+                <button type="button" className="btn sm ghost" aria-label={t.common.delete} onClick={() => removeProfile(a.id)}>
+                  <Trash2 size={13} />
+                </button>
+              </div>
+            </div>
+          ))}
+          <div className="setitem">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span className="meta">Add isolated account directory (selected per task in New task)</span>
+              <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                <select className="field" value={provider} onChange={(e) => setProvider(e.target.value as Exclude<AgentKind, "shell">)}>
+                  <option value="claude">Claude Code</option>
+                  <option value="codex">Codex</option>
+                  <option value="antigravity">Antigravity</option>
+                  <option value="opencode">OpenCode</option>
+                </select>
+                <input className="field" style={{ flex: 1, minWidth: 140 }} placeholder="Profile label (e.g. Work)" value={label} onChange={(e) => setLabel(e.target.value)} />
+                <input className="field mono" style={{ flex: 1.5, minWidth: 180 }} placeholder="Config folder path" value={dir} onChange={(e) => setDir(e.target.value)} />
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={async () => {
+                    const picked = await pickFolder({ directory: true });
+                    if (picked) setDir(picked);
+                  }}
+                >
+                  Browse
+                </button>
+                <button type="button" className="btn sm white" disabled={!label.trim() || !dir.trim()} onClick={addProfile}>
+                  <Plus size={13} />
+                  Add
+                </button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </Group>
+    </>
+  );
+}
+
+function ReachPage({ settings, save }: { settings: Settings; save: Save }) {
+  const reach = settings.reach ?? { enabled: false, device_name: "local-machine", port: 4180, token_hash: null, hosts: [] };
+  const [paired, setPaired] = useState<{ token: string; fingerprint: string; ssh_tunnel: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState("");
+  const [ssh, setSsh] = useState(true);
+  const [results, setResults] = useState<Record<string, { ok: boolean; latency_ms: number; detail: string }>>({});
+
+  const updateReach = (patch: Partial<typeof reach>) => save({ reach: { ...reach, ...patch } });
+
+  const generateToken = () => {
+    api
+      .reachPairToken()
+      .then((res) => {
+        setPaired(res);
+        void api.settings().then((next) => useApp.getState().apply({ type: "settings", settings: next }));
+      })
+      .catch((e) => useApp.getState().fail(e));
+  };
+
+  const addHost = () => {
+    if (!target.trim()) return;
+    api
+      .reachAddHost(name.trim(), target.trim(), ssh)
+      .then((host: ReachHost) => {
+        void updateReach({ hosts: [...reach.hosts, host] });
+        setName("");
+        setTarget("");
+      })
+      .catch((e) => useApp.getState().fail(e));
+  };
+
+  const testHost = (id: string) => {
+    api
+      .reachTestHost(id)
+      .then((res) => setResults((r) => ({ ...r, [id]: res })))
+      .catch((e) => useApp.getState().fail(e));
+  };
+
+  const removeHost = (id: string) => {
+    api
+      .reachRemoveHost(id)
+      .then(() => updateReach({ hosts: reach.hosts.filter((h) => h.id !== id) }))
+      .catch((e) => useApp.getState().fail(e));
+  };
+
+  return (
+    <>
+      <Card>
+        <Item title="Enable Orpheus Reach" desc="Expose an authenticated loopback listener for SSH tunnels and remote clients (requires daemon restart).">
+          <Toggle label="Enable Orpheus Reach" on={reach.enabled} onClick={() => void updateReach({ enabled: !reach.enabled })} />
+        </Item>
+        <Item title="Device name" desc="Shown to paired clients.">
+          <input
+            className="field"
+            style={{ width: 200 }}
+            defaultValue={reach.device_name}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v && v !== reach.device_name) void updateReach({ device_name: v });
+            }}
+          />
+        </Item>
+        <Item title="Loopback port" desc="Bind port on 127.0.0.1 for SSH tunnel forwarding.">
+          <input
+            type="number"
+            className="field mono"
+            style={{ width: 110 }}
+            defaultValue={reach.port}
+            onBlur={(e) => {
+              const n = Number(e.target.value);
+              if (Number.isInteger(n) && n >= 1024 && n <= 65535 && n !== reach.port) void updateReach({ port: n });
+            }}
+          />
+        </Item>
+        <Item title="Pairing token" desc={reach.token_hash ? "A hashed pairing token is configured." : "Generate a token to pair a remote client or mobile companion."}>
+          <button type="button" className="btn sm white" onClick={generateToken}>
+            <KeyRound size={13} />
+            {reach.token_hash ? "Rotate token" : "Generate token"}
+          </button>
+        </Item>
+        {paired && (
+          <div className="setitem">
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="meta">Copy this token now (stored only as a SHA-256 hash):</span>
+              <div className="row" style={{ gap: 8 }}>
+                <code className="pathbox mono" style={{ flex: 1 }}>{paired.token}</code>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(paired.token);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1800);
+                  }}
+                >
+                  {copied ? <Check size={13} /> : <CopyIcon size={13} />}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+              </div>
+              <span className="meta mono">SSH forward: {paired.ssh_tunnel}</span>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <Group title="Remote hosts">
+        <Card>
+          {reach.hosts.map((h) => {
+            const res = results[h.id];
+            return (
+              <div key={h.id} className="setitem">
+                <div className="row" style={{ gap: 10 }}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="row" style={{ gap: 8 }}>
+                      <span style={{ fontWeight: 500 }}>{h.name}</span>
+                      <span className="kbd">{h.ssh ? "SSH" : "TCP"}</span>
+                      {res && (
+                        <span className={`meta ${res.ok ? "u-done" : "err"}`}>
+                          {res.ok ? `OK (${res.latency_ms}ms)` : res.detail || "Failed"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="meta mono ell">{h.target}</div>
+                  </div>
+                  <button type="button" className="btn sm" onClick={() => testHost(h.id)}>Test</button>
+                  <button type="button" className="btn sm ghost" onClick={() => removeHost(h.id)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          <div className="setitem">
+            <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+              <input className="field" style={{ flex: 1, minWidth: 120 }} placeholder="Label (e.g. Dev VPS)" value={name} onChange={(e) => setName(e.target.value)} />
+              <input className="field mono" style={{ flex: 1.6, minWidth: 180 }} placeholder={ssh ? "user@host" : "127.0.0.1:4180"} value={target} onChange={(e) => setTarget(e.target.value)} />
+              <Switch look="chip" on={ssh} onClick={() => setSsh(!ssh)}>SSH</Switch>
+              <button type="button" className="btn sm white" disabled={!target.trim()} onClick={addHost}>
+                <Plus size={13} />
+                Add host
+              </button>
+            </div>
+          </div>
+        </Card>
+      </Group>
+    </>
+  );
+}
+
+function WorktreesCleanup() {
+  const pname = useProjectName();
+  const [list, setList] = useState<WorktreeInfo[]>();
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    setBusy(true);
+    api
+      .listWorktrees()
+      .then(setList)
+      .catch((e) => useApp.getState().fail(e))
+      .finally(() => setBusy(false));
+  };
+  useEffect(load, []);
+
+  const prune = (w: WorktreeInfo, force = false) => {
+    api
+      .pruneWorktree(w.project, w.path, force)
+      .then(() => {
+        useApp.getState().toast({ text: `Removed worktree ${w.branch ?? w.path}` });
+        load();
+      })
+      .catch((e) => useApp.getState().fail(e));
+  };
+
+  return (
+    <Group title="Worktree cleanup">
+      <Card>
+        <div className="setitem">
+          <div className="row">
+            <span className="meta">Active and orphaned task worktrees across your projects. Unmerged branches are protected.</span>
+            <button type="button" className="btn sm ghost u-push" disabled={busy} onClick={load}>
+              <RotateCw size={13} />
+              Refresh
+            </button>
+          </div>
+        </div>
+        {list && list.length === 0 && (
+          <div className="setitem">
+            <span className="meta">No task worktrees on disk.</span>
+          </div>
+        )}
+        {list?.map((w) => {
+          const active = w.agent_state && w.agent_state !== "exited";
+          const blocked = !!active || w.dirty || w.unmerged_commits > 0;
+          return (
+            <div key={w.path} className="setitem">
+              <div className="row" style={{ gap: 10 }}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="row" style={{ gap: 8 }}>
+                    <span className="mono" style={{ fontWeight: 500 }}>{w.branch ?? "(detached)"}</span>
+                    <span className="meta">{pname(w.project)}</span>
+                    <span className="meta">{mb(w.size_bytes)}</span>
+                    {active && <span className="kbd">active</span>}
+                    {w.dirty && <span className="err" style={{ fontSize: 12 }}>uncommitted</span>}
+                    {w.unmerged_commits > 0 && <span className="err" style={{ fontSize: 12 }}>{w.unmerged_commits} unmerged</span>}
+                  </div>
+                  <div className="meta ell">{w.path}</div>
+                </div>
+                {!active && (
+                  <button
+                    type="button"
+                    className={`btn sm ${blocked ? "danger" : ""}`}
+                    onClick={() => prune(w, blocked)}
+                  >
+                    <Trash2 size={13} />
+                    {blocked ? "Force remove" : "Remove"}
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </Card>
+    </Group>
   );
 }

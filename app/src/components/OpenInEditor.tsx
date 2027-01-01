@@ -4,6 +4,7 @@ import { api, type FoundEditor } from "../lib/ipc";
 import { t as texts } from "../i18n";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
+import { EditorIcon } from "./EditorIcon";
 import { Popover } from "./Popover";
 
 /** Opens the task's folder in the user's own editor; the chevron picks another one. */
@@ -18,7 +19,7 @@ export function OpenInEditor({ agent, narrow }: { agent: string; narrow: boolean
   return (
     <span className="row" style={{ gap: 0, flex: "none" }} onPointerEnter={() => void api.detectEditors().then(setFound)}>
       <button type="button" className="btn sm" style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }} title={t.openIn.title} onClick={() => void run()}>
-        <ExternalLink size={14} />
+        {first || configured ? <EditorIcon id={first?.id ?? configured ?? ""} size={14} /> : <ExternalLink size={14} />}
         {!narrow && t.openIn.button}
       </button>
       <Popover label={t.openIn.choose} width={268} className="btn sm" caret={false} chip={<ChevronDown size={14} />}>
@@ -37,6 +38,7 @@ export function OpenInEditor({ agent, narrow }: { agent: string; narrow: boolean
                   void run(f.command);
                 }}
               >
+                <EditorIcon id={f.id} size={15} />
                 <span className="u-fill">{f.label}</span>
                 {f === first && <span className="meta">{t.newTask.default}</span>}
               </button>
