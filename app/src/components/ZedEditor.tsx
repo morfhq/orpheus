@@ -352,6 +352,9 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     setRenamingPath(null);
     if (!clean || clean === fromPath) return;
     try {
+      if (tabs.some((tab) => tab.path === clean || (tab.path === fromPath && tab.saving))) {
+        throw new Error(t.common.fileBusy);
+      }
       await api.editorRename(agent.id, fromPath, clean);
       setTabs((prev) => prev.map((t) => (t.path === fromPath ? { ...t, path: clean } : t)));
       if (activePath === fromPath) setActivePath(clean);
@@ -363,8 +366,13 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
 
   const deleteFile = async (targetPath: string) => {
     try {
+      const tab = tabs.find((tab) => tab.path === targetPath);
+      if (tab?.saving) return;
+      const warning = tab && tab.content !== tab.savedContent ? t.common.discardEdits : "";
+      if (!await ask([t.common.deleteFile, targetPath, warning].join("\n"), { kind: "warning" })) return;
+      if (store.getState().tabs.find((item) => item.path === targetPath) !== tab) return;
       await api.editorDelete(agent.id, targetPath);
-      closeTab(targetPath);
+      await closeTab(targetPath, true);
       await loadTree();
     } catch (e) {
       fail(e, "Could not delete file");

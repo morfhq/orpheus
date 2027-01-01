@@ -2235,3 +2235,18 @@ fn editor_saves_require_a_current_text_revision_and_preserve_permissions() {
     assert!(save(&saved.revision).is_err() && !path.exists());
     f.hub.shutdown();
 }
+
+#[test]
+fn editor_file_operations_never_replace_files_or_delete_directories() {
+    let f = fixture();
+    let a = coordinator(&f, false);
+    let id = &a.id;
+    f.hub.editor_create(id, "b.txt", false).unwrap();
+    assert!(f.hub.editor_create(id, "a.txt", false).is_err());
+    assert!(f.hub.editor_rename(id, "b.txt", "a.txt").is_err());
+    assert_eq!(f.hub.editor_read(id, "a.txt").unwrap().content, "one\n");
+    f.hub.editor_rename(id, "b.txt", "dir/c.txt").unwrap();
+    assert!(f.hub.editor_delete(id, "dir").is_err());
+    assert!(f.repo.join("dir/c.txt").exists());
+    f.hub.shutdown();
+}

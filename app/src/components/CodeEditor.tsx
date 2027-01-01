@@ -24,6 +24,10 @@ import { useApp } from "../store/app";
 import { fileBadge, instantLint, toCodeMirrorDiagnostics } from "../editor/lint";
 import { zedExtensions } from "../editor/theme";
 
+export function lineEndingExtensions(value: string) {
+  return value.includes("\r\n") ? [EditorState.lineSeparator.of("\r\n")] : [];
+}
+
 export interface CodeEditorHandle {
   goTo: (line: number, col?: number) => void;
   focus: () => void;
@@ -105,6 +109,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
       foldGutter(),
       drawSelection(),
       dropCursor(),
+      ...lineEndingExtensions(value),
       EditorState.allowMultipleSelections.of(true),
       indentOnInput(),
       bracketMatching(),
@@ -131,7 +136,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
       langCompartment.current.of([]),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
-          const text = update.state.doc.toString();
+          const text = update.state.sliceDoc();
           callbacks.current.onChange(text);
           callbacks.current.onInstantDiagnostics(instantLint(text, callbacks.current.path));
         }
@@ -164,10 +169,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, Props>(function CodeEdito
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const cur = view.state.doc.toString();
+    const cur = view.state.sliceDoc();
     if (cur !== value) {
       view.dispatch({
-        changes: { from: 0, to: cur.length, insert: value },
+        changes: { from: 0, to: view.state.doc.length, insert: value },
       });
       callbacks.current.onInstantDiagnostics(instantLint(value, path));
     }

@@ -3,6 +3,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const en = {
   common: {
+    fileBusy: "This file is open or being saved.",
+    deleteFile: "Delete this file permanently?",
     discardEdits: "Discard unsaved edits?",
     reloadDisk: "Reload from disk",
     allowTools: "Allow workspace tools",

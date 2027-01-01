@@ -424,7 +424,8 @@ pub(crate) fn strip_jsonc(input: &str) -> String {
     while i < bytes.len() {
         let b = bytes[i];
         if in_str {
-            no_comments.push(b as char);
+            let ch = input[i..].chars().next().unwrap();
+            no_comments.push(ch);
             if escaped {
                 escaped = false;
             } else if b == b'\\' {
@@ -432,7 +433,7 @@ pub(crate) fn strip_jsonc(input: &str) -> String {
             } else if b == b'"' {
                 in_str = false;
             }
-            i += 1;
+            i += ch.len_utf8();
             continue;
         }
         if b == b'"' {
@@ -502,6 +503,12 @@ pub(crate) fn strip_jsonc(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_unicode_in_jsonc_strings() {
+        let parsed = parse_config(r#"{ "buffer_font_family": "Código 日本語", }"#, ConfigKind::Zed).unwrap();
+        assert_eq!(parsed.font_family.as_deref(), Some("Código 日本語"));
+    }
 
     #[test]
     fn parses_zed_jsonc_with_comments_and_trailing_commas() {

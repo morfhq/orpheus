@@ -214,9 +214,7 @@ impl Hub {
             if let Some(parent) = full.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            if !full.exists() {
-                std::fs::write(&full, b"").with_context(|| format!("creating {rel_path}"))?;
-            }
+            std::fs::File::create_new(&full).with_context(|| format!("creating {rel_path}"))?;
         }
         Ok(())
     }
@@ -229,7 +227,10 @@ impl Hub {
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::rename(&from, &to).with_context(|| format!("renaming {from_rel} to {to_rel}"))?;
+        anyhow::ensure!(from.is_file(), "Only files can be renamed");
+        // Creating a link fails atomically if the destination already exists.
+        std::fs::hard_link(&from, &to).with_context(|| format!("renaming {from_rel} to {to_rel}"))?;
+        std::fs::remove_file(&from).with_context(|| format!("removing original {from_rel}"))?;
         Ok(())
     }
 
@@ -237,11 +238,8 @@ impl Hub {
         let a = self.agent(id)?;
         let root = Path::new(&a.cwd);
         let full = resolve_in_root(root, rel_path, false)?;
-        if full.is_dir() {
-            std::fs::remove_dir_all(&full).with_context(|| format!("removing folder {rel_path}"))?;
-        } else {
-            std::fs::remove_file(&full).with_context(|| format!("removing {rel_path}"))?;
-        }
+        anyhow::ensure!(full.is_file(), "Only files can be deleted");
+        std::fs::remove_file(&full).with_context(|| format!("removing {rel_path}"))?;
         Ok(())
     }
 
@@ -391,7 +389,7 @@ fn resolve_in_root(root: &Path, rel: &str, allow_missing: bool) -> Result<PathBu
     for comp in rel_path.components() {
         match comp {
             Component::Normal(s) => {
-                if s == ".git" && parts.is_empty() {
+                if s.eq_ignore_ascii_case(".git") {
                     bail!("editing .git internals is not allowed");
                 }
                 parts.push(s);
@@ -409,6 +407,9 @@ fn resolve_in_root(root: &Path, rel: &str, allow_missing: bool) -> Result<PathBu
     let root_canon = dunce::canonicalize(root).context("workspace root unavailable")?;
     let candidate = parts.iter().fold(root_canon.clone(), |acc, p| acc.join(p));
 
+    for ancestor in candidate.ancestors().take_while(|p| *p != root_canon) {
+        anyhow::ensure!(!ancestor.is_symlink(), "Symbolic links cannot be edited");
+    }
     if candidate.exists() {
         let resolved = dunce::canonicalize(&candidate)?;
         if !resolved.starts_with(&root_canon) {
@@ -463,14 +464,12 @@ fn collect_files(
                     continue;
                 }
                 subdirs.push(path);
-            } else if ft.is_file() {
-                if let Ok(rel) = path.strip_prefix(root) {
+            } else if ft.is_file() && let Ok(rel) = path.strip_prefix(root) {
                     out.push(rel.to_string_lossy().replace('\\', "/"));
                     if out.len() >= MAX_FILES {
                         *truncated = true;
                         return Ok(());
                     }
-                }
             }
         }
         stack.extend(subdirs);
