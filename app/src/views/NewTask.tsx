@@ -1,7 +1,11 @@
 import { appendPrompt, claimPrompt, useComposer } from "../store/composer";
+import { availability, Welcome } from "./Welcome";
+import { useToolCheck } from "../components/ToolsStatus";
+import { VoiceButton } from "../components/VoiceButton";
+import { saveMode } from "../store/chat";
 import { approveCommands } from "../lib/approveCommands";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleDot, FileText, GitBranch, Paperclip, Pencil, Plus, Search, Shield, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AgentIcon } from "../components/AgentIcon";
 import { Popover } from "../components/Popover";
@@ -57,13 +61,16 @@ function useAgent(who: string, saving: boolean, project?: string) {
   };
 }
 
-export function NewTask() {
+export function NewTask({ inline = false }: { inline?: boolean }) {
+  const modal = useApp(s => s.modal);
+  const advanced = !inline || modal === "new";
+  const checks = useToolCheck();
   const t = useT();
   const projects = useApp((s) => s.projects);
   const filter = useApp((s) => s.filter);
   const settings = useApp((s) => s.settings);
   const bots = useApp((s) => s.bots);
-  const [project, setProject] = useState(filter ?? projects[projects.length - 1] ?? "");
+  const [project, setProject] = useState(() => filter && projects.includes(filter) ? filter : projects[projects.length - 1] ?? "");
   const composer = useComposer(project);
   const { prompt, issue } = composer.draft;
   // Asked from a bot: that wins over what was remembered.
@@ -100,12 +107,13 @@ export function NewTask() {
   useEffect(() => setPermissionMode(projectPermissionMode(settings, project, agent.kind)), [who, project, agent.kind]);
   const [account, setAccount] = useState("");
   useEffect(() => setAccount(""), [who]);
-  const [mode, setMode] = useState<Mode>(first.mode);
+  const [mode, setMode] = useState<Mode>(inline ? "one" : first.mode);
   const [unchecked, setUnchecked] = useState(first.unchecked);
   const pickProject = (next: string) => {
     if (next === project) return;
     if (!project) claimPrompt(next);
     setProject(next);
+    if (inline) useApp.setState({ filter: next });
     setTyped(null);
     setEntries([firstRunner(next), firstRunner(next)]);
     setMissing(false);
@@ -115,12 +123,20 @@ export function NewTask() {
     setWho(last.who);
     setModel(last.model);
     setEffort(last.effort);
-    setMode(last.mode);
+    setMode(advanced ? last.mode : "one");
+    setNative(false);
     setWorktree(last.worktree);
     setUnchecked(last.unchecked);
     setSaving(eff.saving.enabled);
     setAutoFix(eff.auto_fix.enabled);
   };
+  useEffect(() => {
+    if (!project || !projects.includes(project)) {
+      const next = projects.at(-1) ?? "";
+      if (next !== project) pickProject(next);
+    }
+  }, [projects, project]);
+  useEffect(() => { if (issue) setWorktree(true); }, [project, issue]);
   const [autoFix, setAutoFix] = useState(effectiveSettings.auto_fix.enabled);
   const firstRunner = (where: string): Entry => {
     const eff = settingsForProject(settings, where);
@@ -144,16 +160,19 @@ export function NewTask() {
   const usage = useApp((s) => s.usage);
   const out = nearlyOut(usage, agent.kind, Date.now(), account);
   const shell = who === "shell";
-  const racing = mode === "race";
-  const coordinating = mode === "coordinate" && !shell;
+  const racing = advanced && mode === "race";
+  const coordinating = advanced && mode === "coordinate" && !shell;
   const terminal = shell && !racing;
   // An older daemon would ignore a team, so none is offered with it.
   const mates = coordinating && settings.templates ? bots.filter((b) => who !== `bot:${b.name}`) : [];
   const isolated = racing || worktree;
   const fixing = !racing && !shell && worktree && autoFix;
 
+  const status = availability(effectiveSettings, checks.tools, agent.kind, account);
+  const gitMissing = isolated && checks.tools?.some(tool => tool.name === "git" && !tool.found) === true;
+  const blocked = gitMissing || (racing ? runners.some(r => !r.who) : status.blocked);
   const field = useRef<HTMLTextAreaElement>(null);
-  const drop = useFileDrop(field, write, !terminal);
+  const drop = useFileDrop(field, write, !terminal && !!project && modal !== "palette");
   const attach = async () => {
     const picked = await pickFiles({ multiple: true });
     if (picked?.length) drop.insert(picked);
@@ -184,7 +203,9 @@ export function NewTask() {
     };
   }, [project]);
 
-  const close = () => useApp.setState({ modal: null });
+  const close = () => {
+    if (!busy) useApp.setState({ modal: null });
+  };
   const title = prompt.trim().split("\n")[0];
   const proposed = proposedBranch(prompt, issue, terminal);
   const baseBranch = base ?? branches?.default ?? "";
@@ -194,12 +215,12 @@ export function NewTask() {
   /** A second press can come before the dialog shows that the first one is at work. */
   const running = useRef(false);
   const create = async (again = false) => {
-    if (running.current || !project) return;
+    if (running.current || !project || blocked || !projects.includes(project)) return;
     if (!terminal && !title) return setMissing(true);
     running.current = true;
     setBusy(true);
     /** The task is in: the dialog closes, or empties for the next one. */
-    const done = (message: string) => {
+    const done = (message: string, createdId?: string) => {
       composer.clearSubmitted();
       if (again) {
         setTyped(null);
@@ -208,7 +229,8 @@ export function NewTask() {
         field.current?.focus();
       } else {
         useApp.setState({ modal: null, filter: null });
-        useApp.getState().open({ name: "board" });
+        if (createdId) saveMode("chat");
+        useApp.getState().open(createdId ? { name: "agent", id: createdId } : { name: "board" });
       }
       useApp.getState().toast({ text: message });
     };
@@ -256,7 +278,7 @@ export function NewTask() {
       apply({ type: "agent", agent: created });
       if (shell) {
         open({ name: "agent", id: created.id });
-      } else done(texts().newTask.created(botName ?? who, created.branch));
+      } else done(texts().newTask.created(botName ?? who, created.branch), created.id);
     } catch (e) {
       useApp.getState().fail(e, texts().newTask.notCreated);
       running.current = false;
@@ -284,10 +306,99 @@ export function NewTask() {
     <BaseChip branches={branches} value={baseBranch} onPick={setBase} />
   );
 
-  return (
+  const readiness = status.disabled ? t.providerSettings.disabled
+    : status.missing ? t.tools.notFound : status.signedOut ? t.tools.notSignedIn
+    : status.custom || account ? t.welcome.configured
+    : status.tool?.signed_in === true ? t.providerSettings.ready
+    : status.tool?.found ? t.welcome.unchecked : checks.busy ? t.welcome.checking : t.welcome.checkAgents;
+  const providerControls = <>
+    <UnifiedPicker
+      project={project}
+      account={account || undefined}
+      who={who}
+      model={model}
+      effort={effort}
+      fallbackModel={agent.model}
+      fallbackEffort={agent.effort}
+      saving={{ on: saving, toggle: () => setSaving(!saving), brief: settings.saving.brief }}
+      onChange={(next) => {
+        if (next.who !== who) setAccount("");
+        setWho(next.who);
+        setModel(next.model);
+        setEffort(next.effort);
+      }}
+    />
+    {!shell && <ModeSelector kind={agent.kind} value={permissionMode} onPick={setPermissionMode} />}
+    {(advanced || native) && (who === "codex" || who === "claude") && <button type="button" className="btn sm" aria-pressed={native}
+      title={t.welcome.executionHint}
+      onClick={() => setNative(!native)}>{native ? t.welcome.stream : t.welcome.interactive}</button>}
+    {!shell && accounts.length > 0 && (
+      <Popover
+        label={t.execution.account}
+        width={260}
+        chip={<span>{accounts.find((a) => a.id === account)?.label ?? t.execution.defaultAccount}</span>}
+      >
+        {(close) => (
+          <div className="popbody">
+            <span className="pophead">{t.execution.account}</span>
+            <Item on={!account} onClick={() => (setAccount(""), close())}>{t.execution.defaultAccount}</Item>
+            {accounts.map((a) => (
+              <Item key={a.id} on={account === a.id} onClick={() => (setAccount(a.id), close())}>
+                <span className="name">{a.label}</span>
+                <span className="meta ell">{a.config_dir}</span>
+              </Item>
+            ))}
+          </div>
+        )}
+      </Popover>
+    )}
+  </>;
+  const projectPicker = <ProjectChip projects={projects} value={project} onPick={pickProject} />;
+  const location = worktree ? t.welcome.isolation(baseBranch || t.welcome.head)
+    : t.welcome.checkout(branches?.current || t.welcome.head);
+  const input = <textarea aria-label={t.newTask.describe} className={advanced ? "prompt composed" : undefined}
+    ref={field} onPaste={drop.onPaste} autoFocus readOnly={busy}
+    placeholder={advanced ? t.newTask.placeholder : t.welcome.askPlaceholder} value={prompt}
+    onKeyDown={e => {
+      if (!advanced && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        void create();
+      }
+    }}
+    onChange={e => write(() => e.target.value)} />;
+  const home = inline && <Welcome project={project} projectPicker={!advanced && projectPicker}
+    choose={() => void addProject().then(next => { if (next) pickProject(next); })}
+    terminal={terminal} gitMissing={gitMissing} status={status} checks={checks}
+    start={text => { write(cur => appendPrompt(cur, text)); field.current?.focus(); }}>
+    {!advanced && <>
+      <div className="row launch-destination">
+        <GitBranch size={14} /><span className="ell" title={location}>{location}</span>
+        {!terminal && <span className="meta u-push">{agent.name} · {readiness}</span>}
+      </div>
+      <div className={`chatbox ${drop.over ? "dropping" : ""}`}>
+        {!terminal && input}
+        <div className="row launch-controls">
+          {!terminal && <>
+            <button type="button" className="btn sm ghost" aria-label={t.newTask.attach} title={t.newTask.attach} onClick={() => void attach()}><Paperclip size={15}/></button>
+            <VoiceButton disabled={busy} onText={text => write(cur => appendPrompt(cur, text))} />
+            {issue && <span className="meta">#{issue.number}</span>}
+          </>}
+          <Switch look="chip" on={worktree} onClick={() => setWorktree(!worktree)}>Worktree</Switch>
+          {providerControls}
+          <button type="button" className="btn sm ghost" aria-label={t.welcome.advanced} title={t.welcome.advanced}
+            onClick={() => useApp.setState({ modal: "new" })}><SlidersHorizontal size={15}/></button>
+          <button type="button" className="btn white u-push launch-start" disabled={busy || blocked || (!terminal && !prompt.trim())}
+            onClick={() => void create()}>{terminal ? t.newTask.openTerminal : t.welcome.start}</button>
+        </div>
+      </div>
+    </>}
+  </Welcome>;
+  if (!advanced) return home;
+  return (<>
+    {home}
     <Dialog label={t.newTask.title} width={760} top={64} onClose={close} onConfirm={() => void create()} onConfirmMore={createMore}>
       <div className="row" style={{ padding: "14px 14px 0 18px", gap: 10 }}>
-        <ProjectChip projects={projects} value={project} onPick={pickProject} />
+        {projectPicker}
         <span className="meta">/</span>
         <span className="u-bold">{t.newTask.title}</span>
         <span className="u-push"/>
@@ -304,17 +415,7 @@ export function NewTask() {
         </div>
       ) : (
         <div style={{ position: "relative", flex: "none", display: "flex", flexDirection: "column" }}>
-          <textarea
-            aria-label={t.newTask.describe}
-            className="prompt composed"
-            ref={field}
-            onPaste={drop.onPaste}
-            autoFocus
-            readOnly={busy}
-            placeholder={t.newTask.placeholder}
-            value={prompt}
-            onChange={(e) => write(() => e.target.value)}
-          />
+          {input}
           {missing && <span className="err" style={{ padding: "0 22px 6px", fontSize: 13 }}>{t.newTask.missing}</span>}
           <div className="row" style={{ flexWrap: "wrap", gap: 4, padding: "0 18px 12px 12px" }}>
             {project && (issue ? (
@@ -345,50 +446,7 @@ export function NewTask() {
       <div className="options">
         <div className="line">
           <span className="what">{t.newTask.run}</span>
-          {!racing && (
-            <>
-              <UnifiedPicker
-                project={project}
-                account={account || undefined}
-                who={who}
-                model={model}
-                effort={effort}
-                fallbackModel={agent.model}
-                fallbackEffort={agent.effort}
-                saving={{ on: saving, toggle: () => setSaving(!saving), brief: settings.saving.brief }}
-                onChange={(next) => {
-                  if (next.who !== who) setAccount("");
-                  setWho(next.who);
-                  setModel(next.model);
-                  setEffort(next.effort);
-                }}
-              />
-              {!shell && <ModeSelector kind={agent.kind} value={permissionMode} onPick={setPermissionMode} />}
-              {(who === "codex" || who === "claude") && <button type="button" className="btn sm" aria-pressed={native}
-                title="Use a structured chat process. Tasks with setup commands or coordination use the interactive terminal."
-                onClick={() => setNative(!native)}>{native ? "Streaming chat" : "Interactive CLI"}</button>}
-              {!shell && accounts.length > 0 && (
-                <Popover
-                  label={t.execution.account}
-                  width={260}
-                  chip={<span>{accounts.find((a) => a.id === account)?.label ?? t.execution.defaultAccount}</span>}
-                >
-                  {(close) => (
-                    <div className="popbody">
-                      <span className="pophead">{t.execution.account}</span>
-                      <Item on={!account} onClick={() => (setAccount(""), close())}>{t.execution.defaultAccount}</Item>
-                      {accounts.map((a) => (
-                        <Item key={a.id} on={account === a.id} onClick={() => (setAccount(a.id), close())}>
-                          <span className="name">{a.label}</span>
-                          <span className="meta ell">{a.config_dir}</span>
-                        </Item>
-                      ))}
-                    </div>
-                  )}
-                </Popover>
-              )}
-            </>
-          )}
+          {!racing && providerControls}
           <ModeChip
             mode={coordinating ? "coordinate" : racing ? "race" : "one"}
             runners={runners.length}
@@ -519,21 +577,25 @@ export function NewTask() {
         </div>
       )}
 
+      {blocked && <div role="status" className="row launch-controls" style={{padding: "0 18px 10px"}}>
+        <span className="meta">{gitMissing ? t.welcome.gitMissing : t.welcome.setupHint}</span>
+        <button className="btn sm" onClick={() => useApp.getState().open({name:"settings", page:"agents"})}>{t.welcome.openSettings}</button>
+      </div>}
       <div className="dfoot">
         <span className="meta ell">{!project ? t.newTask.chooseProjectFirst : racing ? t.newTask.pickWinner : shell ? t.newTask.terminalInFolder : t.newTask.willNotify(agent.bot?.name ?? who)}</span>
         <span className="row">
           {!terminal && !untrusted && (
-            <button type="button" className="btn" disabled={!project || busy} onClick={createMore}>
+            <button type="button" className="btn" disabled={!project || busy || blocked} onClick={createMore}>
               {t.newTask.createMore}<span className="kbd">{MOD} Shift Enter</span>
             </button>
           )}
-          <button type="button" className="btn white" disabled={!project || busy} onClick={() => void create()}>
-            {busy ? t.newTask.creating : untrusted ? (racing ? t.newTask.trustRace : t.newTask.trustCreate) : racing ? t.newTask.startRace : t.newTask.create}<span className="kbd">{MOD} Enter</span>
+          <button type="button" className="btn white" disabled={!project || busy || blocked} onClick={() => void create()}>
+            {busy ? t.newTask.creating : untrusted ? (racing ? t.newTask.trustRace : t.newTask.trustCreate) : racing ? t.newTask.startRace : terminal ? t.newTask.openTerminal : t.newTask.create}<span className="kbd">{MOD} Enter</span>
           </button>
         </span>
       </div>
     </Dialog>
-  );
+  </>);
 }
 
 /** A switch inside a panel, with what it does under its name. */

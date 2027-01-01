@@ -409,11 +409,11 @@ export function ProvidersSettings({
               : tool?.found
                 ? entry.kind === "account"
                   ? t.providerSettings.profileReady
-                  : tool.signed_in === false
-                    ? t.providerSettings.installed
-                    : t.providerSettings.ready
+                  : tool.signed_in === true
+                    ? t.providerSettings.ready
+                    : tool.signed_in === false ? t.tools.notSignedIn : t.welcome.unchecked
                 : t.providerSettings.missing;
-            const dotClass = !cfg.enabled ? "off" : tool?.found ? "ok" : "bad";
+            const dotClass = !cfg.enabled ? "off" : !tool?.found || tool.signed_in === false ? "bad" : tool.signed_in ? "ok" : "off";
 
             return (
               <button

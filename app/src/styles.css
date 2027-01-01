@@ -434,9 +434,13 @@ textarea.prompt.composed{height:clamp(72px,100vh - 480px,250px);flex:none;paddin
 .home-chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--s2);color:var(--muted);font-size:var(--fs-sm)}
 .home-chip:hover{border-color:var(--line2);background:var(--s3);color:var(--text)}
 .home-foot{width:100%;max-width:840px;flex:none;display:flex;flex-direction:column;gap:8px}
-.home-send{width:32px;height:32px;border-radius:50%;background:var(--text);color:var(--bg);display:inline-flex;align-items:center;justify-content:center;flex:none}
-.home-send:hover:not(:disabled){background:#fff}
-.home-send:disabled{opacity:.35;cursor:default}
+.home:has(.home-foot){justify-content:safe center;gap:32px}
+.home:has(.home-foot) .home-center{flex:0 0 auto;min-height:0;padding:0}
+.home-foot{max-width:900px}
+.launch-destination{color:var(--muted);gap:8px;flex-wrap:wrap;padding:0 6px}
+.launch-controls{gap:6px;flex-wrap:wrap}
+.launch-controls .upick-trigger{max-width:min(240px,100%)}
+.launch-start{flex-shrink:0}
 .ready-pill{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--s2);font-size:var(--fs-xs);color:var(--muted)}
 .ready-pill:hover{border-color:var(--line2);color:var(--text)}
 

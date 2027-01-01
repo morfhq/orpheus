@@ -17,8 +17,7 @@ const INSTALL: Record<string, string> = {
 const SIGN_IN_TOOLS = new Set(["gh", "antigravity", "claude", "codex", "opencode"]);
 
 /** The programs Orpheus needs, and which of them this machine has. */
-export function ToolsStatus() {
-  const t = useT();
+export function useToolCheck() {
   const [tools, setTools] = useState<Tool[]>();
   const [busy, setBusy] = useState(false);
   const check = useCallback(() => {
@@ -31,6 +30,11 @@ export function ToolsStatus() {
   }, []);
   useEffect(check, [check]);
 
+  return { tools, busy, check };
+}
+
+export function ToolsStatus({ tools, busy, check }: ReturnType<typeof useToolCheck>) {
+  const t = useT();
   const signIn = (tool: string) => {
     api
       .authLogin(tool)
@@ -56,7 +60,7 @@ export function ToolsStatus() {
               </span>
               {!tool.found && <div className="meta">{t.tools.install(INSTALL[tool.name] ?? tool.name)}</div>}
               {tool.found && tool.signed_in === false && (
-                <div className="meta">{tool.name === "antigravity" ? "agy login" : "gh auth login"}</div>
+                <div className="meta">{tool.name === "antigravity" ? "agy login" : tool.name === "gh" ? "gh auth login" : t.providerSettings.signIn}</div>
               )}
             </div>
             {tool.found && SIGN_IN_TOOLS.has(tool.name) && (
@@ -66,7 +70,7 @@ export function ToolsStatus() {
                 onClick={() => signIn(tool.name)}
               >
                 <LogIn size={13} />
-                Sign in
+                {t.providerSettings.signIn}
               </button>
             )}
           </div>

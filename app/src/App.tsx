@@ -25,7 +25,6 @@ import { SessionView } from "./views/SessionView";
 import { SettingsView } from "./views/Settings";
 import { SpendView } from "./views/Spend";
 import { TerminalView } from "./views/TerminalView";
-import { Welcome } from "./views/Welcome";
 
 export default function App() {
   const view = useApp((s) => s.view);
@@ -35,6 +34,7 @@ export default function App() {
   }, [t]);
   const modal = useApp((s) => s.modal);
   const fresh = useApp((s) => s.loaded && s.projects.length === 0 && Object.keys(s.agents).length === 0);
+  const home = view.name === "home" || (fresh && view.name === "board");
 
   useEffect(() => {
     const { apply, refresh, fail, open } = useApp.getState();
@@ -98,7 +98,7 @@ export default function App() {
   return (
     <div className="page">
       {view.name !== "settings" && <Sidebar />}
-      {(view.name === "home" || (fresh && view.name === "board")) && <Welcome />}
+      {home && <NewTask inline />}
       {view.name === "board" && !fresh && <Board />}
       {view.name === "queue" && <QueueView id={view.id} tab={view.tab} />}
       {view.name === "remote" && <RemoteTask key={JSON.stringify([view.host, view.id])} host={view.host} id={view.id} />}
@@ -115,7 +115,7 @@ export default function App() {
       {view.name === "sessions" && <SessionsView />}
       {view.name === "session" && <SessionView key={view.session.id} session={view.session} />}
       <Proposing />
-      {modal === "new" && <NewTask />}
+      {modal === "new" && !home && <NewTask />}
       {modal === "palette" && <Palette />}
       <MenuHost />
       <Toasts />

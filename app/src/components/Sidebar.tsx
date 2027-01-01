@@ -90,7 +90,7 @@ export function Sidebar() {
         <span style={{ fontSize: 18, fontWeight: 600, letterSpacing: "-.03em" }}>orpheus</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <button className="btn white" style={{ justifyContent: "space-between", width: "100%" }} onClick={() => useApp.setState({ modal: "new" })}>
+        <button className={fresh || view.name === "home" ? "btn" : "btn white"} style={{ justifyContent: "space-between", width: "100%" }} onClick={() => useApp.setState({ modal: "new" })}>
           <span className="row"><Plus size={16} />{t.sidebar.newTask}</span>
           <span className="kbd">{keys.new_task}</span>
         </button>
