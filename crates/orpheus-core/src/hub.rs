@@ -2711,6 +2711,16 @@ impl Hub {
         merge::execute(Path::new(&project), &plan, method)
     }
 
+    pub fn pull_requests(&self, id: &str) -> Result<serde_json::Value> {
+        let project = self.agent(id)?.project;
+        let output = github::run(
+            &self.config.programs.gh,
+            Path::new(&project),
+            &["pr", "list", "--limit", "100", "--json", "number,title,url"],
+        )?;
+        Ok(serde_json::from_str(&output)?)
+    }
+
     pub fn issues(&self, project: &str, search: &str) -> Result<Vec<Issue>> {
         github::issues(&self.config.programs.gh, Path::new(project), search)
     }

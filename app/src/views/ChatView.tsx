@@ -1,6 +1,8 @@
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, ChevronDown, ChevronRight, Paperclip, Square, X } from "lucide-react";
 import { type KeyboardEvent, memo, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { quote, sensitive } from "../store/drafts";
+import { useReferences } from "../components/References";
 import { Outbox } from "../components/Outbox";
 import { ThreadActions, replay } from "../components/ThreadActions";
 import { TurnHistory } from "../components/TurnHistory";
@@ -83,6 +85,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
     if (picked?.length) attach(picked);
   };
 
+  const refs = useReferences(agent, draft, field, !disabled && !question);
   const slash = useSlashMenu(agent, draft, !disabled && !question, (next) => editChat(id, () => ({ draft: next })));
 
   const message = composed(draft, files);
@@ -110,7 +113,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
   };
   const stop = () => void api.pause(id).catch((e) => fail(e));
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.nativeEvent.isComposing || slash.onKey(e)) return;
+    if (e.nativeEvent.isComposing || refs.onKey(e) || slash.onKey(e)) return;
     if (e.key === "Enter" && !e.shiftKey) send(e.metaKey || e.ctrlKey);
     else if (e.key === "Escape" && working) stop();
     else return;
@@ -149,7 +152,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               </div>
             )
           )}
-          <Items onReplay={(before,text,retry) => void replay(agent,before,text,retry)} agentId={id} items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={working || agent.state === "needs_you"} onDiff={onDiff} onOpen={(sub, description) => setOpen({ sub, description })} />
+          <Items onQuote={text => { editChat(id,box => ({draft:box.draft + (box.draft ? "\n" : "") + quote(text)})); field.current?.focus(); }} onReplay={(before,text,retry) => void replay(agent,before,text,retry)} agentId={id} items={chat.items} subagents={chat.subagents} cwd={agent.cwd} live={working || agent.state === "needs_you"} onDiff={onDiff} onOpen={(sub, description) => setOpen({ sub, description })} />
           {(working || starting) && (
             <div className="row" role="status">
               <span className="dot working" />
@@ -206,7 +209,8 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             </div>
           )}
           <div className={`chatbox ${over ? "dropping" : ""}`}>
-            {slash.menu}
+            {slash.menu}{refs.menu}
+            {sensitive(draft) && <div role="alert" className="pending">Possible secret. This draft won’t be saved. Sending shares it with the provider and transcript.</div>}
             {files.length > 0 && (
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
                 {files.map((f) => (
@@ -231,7 +235,8 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                 : exited ? (canResume(agent) ? t.chat.messageResumes(who) : t.chat.nothingToResume)
                 : t.chat.messageTo(who)
               }
-              onChange={(e) => editChat(id, () => ({ draft: e.target.value }))}
+              onChange={(e) => { refs.move(e.target.selectionStart); editChat(id, () => ({ draft: e.target.value })); }}
+              onSelect={e => refs.move(e.currentTarget.selectionStart)}
               onKeyDown={onKey}
               {...slash.field}
               onPaste={(e) => void takePastedImages(e, attach)}
@@ -328,7 +333,8 @@ export function Scroll({ follow, children }: { follow: unknown[]; children: Reac
 
 type OpenSubagent = (sub: ChatSubagent, description: string) => void;
 
-export function Items({ onReplay, agentId, items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
+export function Items({ onQuote, onReplay, agentId, items, subagents, cwd, live, onDiff, noDiff, onOpen }: {
+  onQuote?: (text:string) => void;
   onReplay?: (before: string, text: string, retry: boolean) => void;
   agentId?: string;
   items: Item[];
@@ -361,13 +367,18 @@ export function Items({ onReplay, agentId, items, subagents, cwd, live, onDiff, 
       )}
       {groups.map((group) => {
         const [first] = group;
-        if (first.type === "user") return <div key={first.id} className="said">{first.text}
-          {onReplay && <div className="row">
+        const reply = onQuote && "text" in first && <button className="btn sm ghost" onMouseDown={e=>e.preventDefault()} onClick={e=>{
+          const selection = window.getSelection();
+          const parent = e.currentTarget.closest("[data-message]");
+          onQuote(selection && parent?.contains(selection.anchorNode) && parent.contains(selection.focusNode) && selection.toString().trim() || first.text);
+        }}>Quote</button>;
+        if (first.type === "user") return <div key={first.id} data-message={first.id} className="said">{first.text}
+          {onReplay && <div className="row">{reply}
             <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, false)}>Edit from here</button>
             <button className="btn sm ghost" onClick={() => onReplay(first.id, first.text, true)}>Retry</button>
           </div>}
         </div>;
-        if (first.type === "agent") return <div key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} /></div>;
+        if (first.type === "agent") return <div data-message={first.id} key={first.id}><Markdown text={first.text} /><FileLinks agentId={agentId} cwd={cwd} text={first.text} />{reply}</div>;
         return (
           <div key={first.id} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             {group.map((item) => {

@@ -102,6 +102,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
             reply(hub.issues(&arg::<String>(p, "project")?, &arg::<String>(p, "search")?)?)
         }
         "set_auto_fix" => reply(hub.set_auto_fix(&id()?, arg(p, "on")?)?),
+        "pull_requests" => reply(hub.pull_requests(&id()?)?),
         "pr_status" => reply(hub.pr_status(&id()?)?),
         "send_pr_feedback" => reply(hub.send_pr_feedback(&id()?, &arg::<Vec<String>>(p, "keys")?)?),
         "merge_plan" => reply(hub.merge_plan(&id()?)?),

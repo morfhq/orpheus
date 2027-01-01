@@ -4,6 +4,7 @@ import { api, type Bot, type Catalog, type CustomAgentDef, type ExternalSession,
 import { type Comment, type Data, reduce, sameLine } from "./board";
 import { goNext } from "./queueState";
 import type { MenuItem } from "../lib/menu";
+import { loadDrafts, saveDraft } from "./drafts";
 import { type ChatBox, EMPTY_BOX } from "./chat";
 import type { Family } from "./models";
 import { agentLeft } from "./orchestration";
@@ -176,11 +177,13 @@ export const useApp = create<AppState>((set, get) => ({
     }),
   viewed: {},
   setViewed: (id, files) => set((s) => ({ viewed: { ...s.viewed, [id]: files } })),
-  chats: {},
+  chats: loadDrafts(),
   editChat: (id, change) =>
     set((s) => {
       const box = s.chats[id] ?? EMPTY_BOX;
-      return { chats: { ...s.chats, [id]: { ...box, ...change(box) } } };
+      const next = { ...box, ...change(box) };
+      saveDraft(id, next);
+      return { chats: { ...s.chats, [id]: next } };
     }),
   prs: {},
   notePr: (id, open) => set((s) => (s.prs[id] === open ? s : { prs: { ...s.prs, [id]: open } })),
