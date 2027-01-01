@@ -216,19 +216,21 @@ export function NewTask() {
         done(texts().newTask.raceStarted(agents.length));
         return;
       }
+      const isCustom = who.startsWith("custom:");
       const botName = agent.bot?.name;
       const created = await api.createAgent({
         project,
         bot: botName,
-        kind: botName ? undefined : (who as AgentKind),
-        model: shell ? undefined : model,
+        custom_agent: isCustom ? who.slice(7) : undefined,
+        kind: botName || isCustom ? undefined : (who as AgentKind),
+        model: shell && !isCustom ? undefined : model,
         effort: shell ? undefined : effort,
         permission_mode: shell || permissionMode === "default" ? undefined : permissionMode,
         account: shell || !account ? undefined : account,
         saving: shell ? undefined : saving,
         coordinator: coordinating,
         ...(mates.length ? teamChoice(bots.map((b) => b.name), who, unchecked) : {}),
-        prompt: shell ? "" : prompt,
+        prompt: shell && !isCustom ? "" : prompt,
         worktree,
         branch: worktree ? typed?.trim() || undefined : undefined,
         base_branch: from,

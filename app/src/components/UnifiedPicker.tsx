@@ -1,6 +1,6 @@
-import { Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search, Star } from "lucide-react";
+import { Bot, Check, ChevronDown, ChevronRight, Plus, RefreshCw, Search, Star } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
-import { type AgentKind, type Bot } from "../lib/ipc";
+import { type AgentKind, type Bot as BotType, type CustomAgentDef } from "../lib/ipc";
 import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 import { KINDS, takesModel } from "../store/board";
@@ -50,7 +50,9 @@ export interface UnifiedPickerProps {
 }
 
 function AgentFace({ who, size = 16 }: { who: string; size?: 16 | 32 | 48 | 64 }) {
-  return who.startsWith("bot:") ? <Avatar bot={who.slice(4)} size={size} /> : <AgentIcon kind={who as AgentKind} size={size} />;
+  if (who.startsWith("bot:")) return <Avatar bot={who.slice(4)} size={size} />;
+  if (who.startsWith("custom:")) return <Bot size={size} style={{ flex: "none" }} />;
+  return <AgentIcon kind={who as AgentKind} size={size} />;
 }
 
 /**
@@ -60,11 +62,13 @@ function AgentFace({ who, size = 16 }: { who: string; size?: 16 | 32 | 48 | 64 }
 export function UnifiedPicker(props: UnifiedPickerProps) {
   const t = useT();
   const bots = useApp((s) => s.bots);
+  const customAgents = useApp((s) => s.customAgents);
   const catalogs = useApp((s) => s.catalogs);
   const { who, model, effort, fallbackModel, fallbackEffort } = props;
 
+  const customDef = who.startsWith("custom:") ? customAgents.find((c) => c.id === who.slice(7)) : undefined;
   const bot = who.startsWith("bot:") ? bots.find((b) => b.name === who.slice(4)) : undefined;
-  const kind: AgentKind = bot?.agent ?? (who as AgentKind);
+  const kind: AgentKind = bot?.agent ?? (customDef ? "shell" : (who as AgentKind));
   const family: Family = kind === "shell" ? "claude" : kind;
   const catalog = catalogs[family];
 
@@ -74,9 +78,12 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
 
   const effectiveModel = model || fallbackModel || "";
   const effectiveEffort = effort || fallbackEffort || "";
-  const kindLabel = bot?.name ?? KINDS.find(([k]) => k === who)?.[1] ?? who;
-  const chipModel =
-    kind === "shell"
+  const kindLabel = customDef?.name ?? bot?.name ?? KINDS.find(([k]) => k === who)?.[1] ?? who;
+  const chipModel = customDef
+    ? effectiveModel
+      ? `${customDef.name} · ${effectiveModel}`
+      : customDef.name
+    : kind === "shell"
       ? kindLabel
       : !takesModel(kind)
         ? kindLabel
@@ -101,6 +108,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
         <UnifiedPanel
           {...props}
           bots={bots}
+          customAgents={customAgents}
           close={close}
         />
       )}
@@ -108,7 +116,7 @@ export function UnifiedPicker(props: UnifiedPickerProps) {
   );
 }
 
-type RailTab = "favorites" | AgentKind | `bot:${string}`;
+type RailTab = "favorites" | AgentKind | `bot:${string}` | `custom:${string}`;
 
 function UnifiedPanel({
   who,
@@ -121,9 +129,10 @@ function UnifiedPanel({
   lockWho = false,
   saving,
   bots,
+  customAgents,
   onChange,
   close,
-}: UnifiedPickerProps & { bots: Bot[]; close: () => void }) {
+}: UnifiedPickerProps & { bots: BotType[]; customAgents: CustomAgentDef[]; close: () => void }) {
   const t = useT();
   const catalogs = useApp((s) => s.catalogs);
   const settings = useApp((s) => s.settings);
@@ -132,18 +141,19 @@ function UnifiedPanel({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState(false);
 
+  const activeCustom = rail.startsWith("custom:") ? customAgents.find((c) => c.id === rail.slice(7)) : undefined;
   const activeBot = rail.startsWith("bot:") ? bots.find((b) => b.name === rail.slice(4)) : undefined;
-  const railKind: AgentKind = rail === "favorites" ? "claude" : (activeBot?.agent ?? (rail as AgentKind));
+  const railKind: AgentKind = rail === "favorites" ? "claude" : activeCustom ? "shell" : (activeBot?.agent ?? (rail as AgentKind));
   const family: Family = railKind === "shell" ? "claude" : railKind;
   const catalog = catalogs[family];
 
   useEffect(() => {
     if (rail === "favorites") {
       for (const p of PROVIDERS) useApp.getState().loadModels(p);
-    } else if (railKind !== "shell") {
+    } else if (railKind !== "shell" && !activeCustom) {
       useApp.getState().loadModels(family);
     }
-  }, [rail, railKind, family]);
+  }, [rail, railKind, family, activeCustom]);
 
   const isCurrentProvider = who === rail;
   const currentModelForRail = isCurrentProvider ? model : "";
@@ -283,6 +293,23 @@ function UnifiedPanel({
               </button>
             );
           })}
+        {allowBots && customAgents.length > 0 && <hr className="upick-sep" />}
+        {allowBots &&
+          customAgents.map((c) => {
+            const id: RailTab = `custom:${c.id}`;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`upick-tab ${rail === id ? "on" : ""}`}
+                title={`${c.name} (${c.command})`}
+                aria-selected={rail === id}
+                onClick={() => (setRail(id), setExpanded(false))}
+              >
+                <Bot size={16} />
+              </button>
+            );
+          })}
         <button
           type="button"
           className="upick-tab u-push-v"
@@ -334,7 +361,47 @@ function UnifiedPanel({
         </div>
 
         <div className="popbody upick-list">
-          {rail === "shell" ? (
+          {activeCustom ? (
+            <>
+              <button
+                type="button"
+                data-item
+                className="item"
+                aria-pressed={who === rail && !model}
+                onClick={() => {
+                  onChange({ who: rail, model: "", effort: "" });
+                  close();
+                }}
+              >
+                <Bot size={16} />
+                <span className="name ell">{activeCustom.name} · Default</span>
+                <span className="meta mono ell">{activeCustom.command}</span>
+                {who === rail && !model && <Check size={14} />}
+              </button>
+              {activeCustom.models
+                .filter((m) => !query.trim() || m.toLowerCase().includes(query.trim().toLowerCase()))
+                .map((m) => {
+                  const selected = who === rail && model === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      data-item
+                      className="item"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        onChange({ who: rail, model: m, effort: "" });
+                        close();
+                      }}
+                    >
+                      <Bot size={15} />
+                      <span className="name ell">{m}</span>
+                      {selected && <Check size={14} />}
+                    </button>
+                  );
+                })}
+            </>
+          ) : rail === "shell" ? (
             <button
               type="button"
               data-item

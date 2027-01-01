@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +49,36 @@ pub fn load_all(dir: &Path) -> Vec<CustomAgentDef> {
     out
 }
 
+pub fn load_one(dir: &Path, id: &str) -> Result<CustomAgentDef> {
+    load_all(dir)
+        .into_iter()
+        .find(|d| d.id == id)
+        .with_context(|| format!("unknown custom agent: {id}"))
+}
+
+pub fn command_and_args(
+    def: &CustomAgentDef,
+    prompt: &str,
+    model: Option<&str>,
+) -> (String, Vec<String>) {
+    let mut args = def.args.clone();
+    if let Some(m) = model.filter(|s| !s.trim().is_empty()) {
+        if let Some(flag) = def.model_flag.as_deref().filter(|s| !s.trim().is_empty()) {
+            args.push(flag.to_string());
+        }
+        args.push(m.to_string());
+    }
+    if !prompt.trim().is_empty() {
+        if let Some(flag) = def.prompt_flag.as_deref().filter(|s| !s.trim().is_empty()) {
+            args.push(flag.to_string());
+            args.push(prompt.to_string());
+        } else {
+            args.push(prompt.to_string());
+        }
+    }
+    (def.command.clone(), args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,5 +104,27 @@ models = ["sonnet", "gpt-4o"]
         assert_eq!(list[0].name, "Aider");
         assert_eq!(list[0].command, "aider");
         assert_eq!(list[0].models, ["sonnet", "gpt-4o"]);
+
+        let one = load_one(dir.path(), "aider").unwrap();
+        let (prog, argv) = command_and_args(&one, "Fix bug", Some("sonnet"));
+        assert_eq!(prog, "aider");
+        assert_eq!(argv, ["--no-auto-commits", "--model", "sonnet", "Fix bug"]);
+        assert!(load_one(dir.path(), "missing").is_err());
+    }
+
+    #[test]
+    fn custom_agent_uses_prompt_flag_when_configured() {
+        let def = CustomAgentDef {
+            id: "qwen".into(),
+            name: "Qwen Code".into(),
+            command: "qwen".into(),
+            args: vec!["--yolo".into()],
+            model_flag: Some("--model".into()),
+            prompt_flag: Some("-p".into()),
+            models: vec![],
+        };
+        let (prog, argv) = command_and_args(&def, "Refactor auth", None);
+        assert_eq!(prog, "qwen");
+        assert_eq!(argv, ["--yolo", "-p", "Refactor auth"]);
     }
 }

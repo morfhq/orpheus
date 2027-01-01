@@ -143,6 +143,7 @@ mod tests {
             permission_mode: None,
             account: None,
             machine: None,
+            custom_agent: None,
             transcript_path: None,
             spend: Default::default(),
             total: Default::default(),

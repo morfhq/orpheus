@@ -144,6 +144,9 @@ pub struct Agent {
     pub account: Option<String>,
     #[serde(default)]
     pub machine: Option<String>,
+    /// Set when the thread runs a user-defined CLI agent from `~/.orpheus/agents/*.toml`.
+    #[serde(default)]
+    pub custom_agent: Option<String>,
     /// Where the program records the conversation, as its hooks report it.
     #[serde(default)]
     pub transcript_path: Option<String>,

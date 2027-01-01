@@ -205,6 +205,7 @@ impl Hub {
             permission_mode: None,
             account: None,
             machine: Some(self.settings().reach.device_name),
+            custom_agent: None,
             transcript_path: transcript
                 .filter(|_| !open)
                 .map(|p| p.to_string_lossy().into_owned()),
