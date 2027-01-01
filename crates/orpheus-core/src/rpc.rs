@@ -319,8 +319,12 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "preview_command" => reply(hub.preview_command(arg(p, "command")?)),
         "preview_poll_commands" => reply(hub.preview_poll_commands()),
         "preview_screenshot" => reply(
-            hub.preview_screenshot(&arg::<String>(p, "url")?)?
-                .map(|path| path.to_string_lossy().into_owned()),
+            hub.preview_screenshot(
+                &arg::<String>(p, "url")?,
+                arg(p, "width").unwrap_or(1280),
+                arg(p, "height").unwrap_or(800),
+            )?
+            .map(|path| path.to_string_lossy().into_owned()),
         ),
         _ => bail!("unknown method: {method}"),
     }

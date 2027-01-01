@@ -1,6 +1,7 @@
 import { Camera, ExternalLink, Globe, Monitor, MousePointerClick, RotateCw, ScanText, Send, Smartphone, Tablet, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type PreviewElement, type PreviewSnapshot } from "../lib/ipc";
+import { useT } from "../i18n/useT";
 import { useApp } from "../store/app";
 
 type Viewport = "desktop" | "tablet" | "mobile";
@@ -13,7 +14,7 @@ export function sanitizeLocalUrl(raw: string): string | null {
   const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
   try {
     const parsed = new URL(candidate);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (parsed.protocol !== "http:" || parsed.username || parsed.password) return null;
     if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") return null;
     return parsed.toString();
   } catch {
@@ -39,11 +40,12 @@ export function formatElementForAgent(el: PreviewElement, pageUrl: string, conso
  * and agent interaction.
  */
 export function PreviewPane({ agentId }: { agentId?: string }) {
+  const copy = useT().preview;
   const { fail, toast, editChat } = useApp.getState();
   const [input, setInput] = useState("http://127.0.0.1:5173");
   const [url, setUrl] = useState("http://127.0.0.1:5173");
-  const [iframeSrc, setIframeSrc] = useState("http://127.0.0.1:5173");
-  const [nonce, setNonce] = useState(0);
+  const [iframeSrc, setIframeSrc] = useState("");
+  const [ready, setReady] = useState(false);
   const [viewport, setViewport] = useState<Viewport>("desktop");
   const [error, setError] = useState("");
   const [inspecting, setInspecting] = useState(false);
@@ -52,106 +54,180 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
   const [busy, setBusy] = useState(false);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
+  const session = useRef(0);
+  const revision = useRef(0);
+  const page = useRef("");
+  const pending = useRef<{ id: number; timer: number } | null>(null);
+  const request = useRef(0);
+  // The daemon shares one proxy and evidence store. Apply updates in navigation order.
+  const writes = useRef(Promise.resolve());
+  const write = (action: () => Promise<unknown>) => {
+    writes.current = writes.current.then(action).then(() => {}, fail);
+  };
+  const cancelSnapshot = () => {
+    if (pending.current) window.clearTimeout(pending.current.timer);
+    pending.current = null;
+  };
+  const clearEvidence = () => {
+    revision.current++;
+    cancelSnapshot();
+    setInspecting(false);
+    setBusy(false);
+    setSelected(null);
+    setSnapshot(null);
+    setError("");
+  };
   const postToFrame = (payload: Record<string, unknown>) => {
-    frameRef.current?.contentWindow?.postMessage({ type: "orpheus-preview-cmd", ...payload }, "*");
+    const frame = frameRef.current;
+    frame?.contentWindow?.postMessage({ type: "orpheus-preview-cmd", session: session.current, ...payload },
+      new URL(frame.src).origin);
   };
-
-  const startProxy = async (valid: string) => {
-    setUrl(valid);
-    setNonce((n) => n + 1);
-    try {
-      const state = await api.previewStart(valid);
-      setIframeSrc(state.proxy_url ?? valid);
-    } catch {
-      setIframeSrc(valid);
-    }
-  };
-
-  useEffect(() => {
-    void startProxy("http://127.0.0.1:5173");
-  }, []);
-
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      if (!e.data || typeof e.data !== "object") return;
-      if (e.data.type === "orpheus-preview-element" && e.data.element) {
-        const el = e.data.element as PreviewElement;
-        setInspecting(false);
-        setSelected(el);
-        void api.previewReport(el, null).catch(() => {});
-      } else if (e.data.type === "orpheus-preview-snapshot" && e.data.snapshot) {
-        const snap = e.data.snapshot as PreviewSnapshot;
-        setSnapshot(snap);
-        void api.previewReport(null, snap).catch(() => {});
-      }
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      api.previewPollCommands()
-        .then((cmds) => {
-          for (const cmd of cmds) {
-            if (cmd.kind === "navigate" && cmd.url) {
-              const valid = sanitizeLocalUrl(cmd.url);
-              if (valid) {
-                setInput(valid);
-                void startProxy(valid);
-              }
-            } else {
-              postToFrame({ kind: cmd.kind, selector: cmd.selector, value: cmd.value });
-            }
-          }
-        })
-        .catch(() => {});
-    }, 800);
-    return () => clearInterval(timer);
-  }, []);
 
   const navigate = (raw: string) => {
     const valid = sanitizeLocalUrl(raw);
     if (!valid) {
-      setError("Only local dev servers (localhost / 127.0.0.1) can be embedded.");
+      setError(copy.invalid);
       return;
     }
-    setError("");
+    const current = ++session.current;
+    clearEvidence();
+    setReady(false);
+    setIframeSrc("");
+    setUrl(valid);
+    page.current = valid;
     setInput(valid);
-    setInspecting(false);
-    void startProxy(valid);
+    write(async () => {
+      if (current !== session.current) return;
+      try {
+        const state = await api.previewStart(valid);
+        if (current !== session.current) return;
+        if (state.proxy_url) setIframeSrc(state.proxy_url);
+        else setError(copy.unavailable);
+      } catch (e) {
+        if (current === session.current) setError(String(e));
+      }
+    });
   };
 
+  const connect = () => {
+    session.current++;
+    clearEvidence();
+    setReady(false);
+    write(() => api.previewReport(null, null));
+    postToFrame({ kind: "connect" });
+  };
+
+  useEffect(() => {
+    navigate("http://127.0.0.1:5173");
+    let active = true;
+    const timer = setInterval(() => {
+      api.previewPollCommands().then((cmds) => {
+        if (!active) return;
+        for (const cmd of cmds) {
+          if (cmd.kind === "navigate" && cmd.url) navigate(cmd.url);
+          else postToFrame({ kind: cmd.kind, selector: cmd.selector, value: cmd.value });
+        }
+      }).catch(() => {});
+    }, 800);
+    return () => {
+      active = false;
+      session.current++;
+      revision.current++;
+      clearInterval(timer);
+      cancelSnapshot();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!iframeSrc) return;
+    const origin = new URL(iframeSrc).origin;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== origin || !e.source || e.source !== frameRef.current?.contentWindow ||
+          e.data?.session !== session.current || typeof e.data.path !== "string" || !e.data.path.startsWith("/")) return;
+      const target = new URL(page.current).origin + e.data.path;
+      if (e.data.type === "orpheus-preview-page") {
+        if (target !== page.current) {
+          clearEvidence();
+          page.current = target;
+          setUrl(target);
+          setInput(target);
+          write(() => api.previewStart(target));
+        }
+        setError("");
+        setReady(true);
+        return;
+      }
+      if (target !== page.current) return;
+      if (e.data.type === "orpheus-preview-element" && e.data.element) {
+        const el = e.data.element as PreviewElement;
+        setInspecting(false);
+        setSelected(el);
+        write(() => api.previewReport(el, null));
+      } else if (e.data.type === "orpheus-preview-snapshot" && e.data.snapshot) {
+        if (e.data.request != null && pending.current?.id !== e.data.request) return;
+        const snap: PreviewSnapshot = { ...e.data.snapshot, url: target };
+        setSnapshot(snap);
+        write(() => api.previewReport(null, snap));
+        if (pending.current && pending.current.id === e.data.request) {
+          cancelSnapshot();
+          toast({ text: copy.captured });
+        }
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [iframeSrc, copy]);
+
+  useEffect(() => {
+    if (!iframeSrc || ready) return;
+    const timer = window.setTimeout(() => setError(copy.unavailable), 6000);
+    return () => window.clearTimeout(timer);
+  }, [iframeSrc, ready, copy]);
+
   const toggleInspect = () => {
-    const next = !inspecting;
-    setInspecting(next);
-    postToFrame({ kind: "inspect", enabled: next });
+    setInspecting(!inspecting);
+    postToFrame({ kind: "inspect", enabled: !inspecting });
   };
 
   const takeSnapshot = () => {
-    postToFrame({ kind: "snapshot" });
-    toast({ text: "Requested DOM & console snapshot" });
+    cancelSnapshot();
+    setError("");
+    const id = ++request.current;
+    pending.current = { id, timer: window.setTimeout(() => {
+      pending.current = null;
+      setError(copy.timeout);
+    }, 5000) };
+    postToFrame({ kind: "snapshot", request: id });
   };
 
   const takeScreenshot = async () => {
-    if (busy) return;
+    const frame = frameRef.current;
+    if (busy || !frame) return;
+    const current = revision.current;
     setBusy(true);
     try {
-      const path = await api.previewScreenshot(url);
+      const path = await api.previewScreenshot(url, frame.clientWidth, frame.clientHeight);
+      if (revision.current !== current) return;
       if (path) {
-        if (agentId) {
-          editChat(agentId, (box) => ({ files: [...box.files, path] }));
-        }
-        toast({ text: agentId ? "Screenshot attached to chat" : `Screenshot saved: ${path}` });
+        if (agentId) editChat(agentId, (box) => ({ files: [...box.files, path] }));
+        toast({ text: agentId ? copy.attached : `${copy.saved} · ${path}` });
       } else {
-        postToFrame({ kind: "snapshot" });
-        toast({ text: "No headless Chromium found — captured DOM snapshot instead" });
+        toast({ text: copy.fallback });
+        takeSnapshot();
       }
     } catch (e) {
-      fail(e);
+      if (revision.current === current) fail(e);
     } finally {
-      setBusy(false);
+      if (revision.current === current) setBusy(false);
     }
+  };
+
+  const changeViewport = (next: Viewport) => {
+    if (viewport === next) return;
+    clearEvidence();
+    postToFrame({ kind: "inspect", enabled: false });
+    write(() => api.previewReport(null, null));
+    setViewport(next);
   };
 
   const sendElementToChat = () => {
@@ -160,7 +236,7 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
     editChat(agentId, (box) => ({
       draft: box.draft ? `${box.draft.trimEnd()}\n\n${snippet}` : snippet,
     }));
-    toast({ text: `Added ${selected.selector} to chat draft` });
+    toast({ text: copy.added });
   };
 
   return (
@@ -176,16 +252,16 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
         >
           <Globe size={14} color="var(--faint)" />
           <input
-            aria-label="Preview URL"
+            aria-label={copy.url}
             className="field mono"
             style={{ height: 28, flex: 1, fontSize: 12 }}
             value={input}
             onChange={(e) => setInput(e.target.value)}
           />
-          <button type="button" className="btn sm ghost" aria-label="Reload preview" title="Reload" onClick={() => setNonce((n) => n + 1)}>
+          <button type="button" className="btn sm ghost" aria-label={copy.reload} title={copy.reload} onClick={() => navigate(url)}>
             <RotateCw size={13} />
           </button>
-          <button type="button" className="btn sm ghost" aria-label="Open in external browser" title="Open in browser" onClick={() => void api.openUrl(url).catch((e) => fail(e))}>
+          <button type="button" className="btn sm ghost" aria-label={copy.external} title={copy.external} onClick={() => void api.openUrl(url).catch((e) => fail(e))}>
             <ExternalLink size={13} />
           </button>
         </form>
@@ -194,8 +270,7 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
             type="button"
             className={`btn sm ${inspecting ? "white" : "ghost"}`}
             aria-pressed={inspecting}
-            aria-label="Select element"
-            title="Pick an element in the preview"
+            disabled={!ready} aria-label={copy.inspect} title={copy.inspect}
             onClick={toggleInspect}
           >
             <MousePointerClick size={13} />
@@ -203,8 +278,7 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
           <button
             type="button"
             className="btn sm ghost"
-            aria-label="Capture DOM snapshot"
-            title="Capture DOM & console snapshot"
+            disabled={!ready} aria-label={copy.snapshot} title={copy.snapshot}
             onClick={takeSnapshot}
           >
             <ScanText size={13} />
@@ -212,23 +286,22 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
           <button
             type="button"
             className="btn sm ghost"
-            aria-label="Take screenshot"
-            title="Capture PNG screenshot"
-            disabled={busy}
+            aria-label={copy.shot} title={copy.fresh}
+            disabled={busy || !ready}
             onClick={() => void takeScreenshot()}
           >
-            <Camera size={13} />
+            <Camera size={13} />{busy ? "…" : copy.render}
           </button>
         </div>
-        <div className="switch" role="group" aria-label="Viewport size">
-          <button type="button" aria-pressed={viewport === "desktop"} title="Desktop" onClick={() => setViewport("desktop")}><Monitor size={12} /></button>
-          <button type="button" aria-pressed={viewport === "tablet"} title="Tablet (768px)" onClick={() => setViewport("tablet")}><Tablet size={12} /></button>
-          <button type="button" aria-pressed={viewport === "mobile"} title="Mobile (390px)" onClick={() => setViewport("mobile")}><Smartphone size={12} /></button>
+        <div className="switch" role="group" aria-label={copy.viewport}>
+          <button type="button" aria-pressed={viewport === "desktop"} title="Desktop" onClick={() => changeViewport("desktop")}><Monitor size={12} /></button>
+          <button type="button" aria-pressed={viewport === "tablet"} title="Tablet (768px)" onClick={() => changeViewport("tablet")}><Tablet size={12} /></button>
+          <button type="button" aria-pressed={viewport === "mobile"} title={copy.mobile} onClick={() => changeViewport("mobile")}><Smartphone size={12} /></button>
         </div>
       </div>
 
-      <div className="row" style={{ padding: "4px 10px", gap: 6, borderBottom: "1px solid var(--line)", background: "var(--bg)" }}>
-        <span className="meta">Ports:</span>
+      <div className="row" style={{ padding: "4px 10px", flexWrap: "wrap", gap: 6, borderBottom: "1px solid var(--line)", background: "var(--bg)" }}>
+        <span className="meta">{copy.ports}</span>
         {PORTS.map((port) => (
           <button
             key={port}
@@ -242,10 +315,10 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
         ))}
         {snapshot && (
           <span className="meta u-push ell" title={snapshot.title}>
-            {snapshot.elements.length} interactive · {snapshot.console_errors.length} errors
+            {copy.summary(snapshot.elements.length, snapshot.console_errors.length)}
           </span>
         )}
-        {error && <span className="err u-push" style={{ fontSize: 11 }}>{error}</span>}
+        {error && <span role="alert" className="err u-push" style={{ fontSize: 11 }}>{error}</span>}
       </div>
 
       {selected && (
@@ -256,30 +329,30 @@ export function PreviewPane({ agentId }: { agentId?: string }) {
           {agentId && (
             <button type="button" className="btn sm white" onClick={sendElementToChat}>
               <Send size={12} />
-              Send to chat
+              {copy.send}
             </button>
           )}
-          <button type="button" className="btn sm ghost" aria-label="Clear selection" onClick={() => setSelected(null)}>
+          <button type="button" className="btn sm ghost" aria-label={copy.clear} onClick={() => { setSelected(null); write(() => api.previewReport(null, null)); setSnapshot(null); }}>
             <X size={12} />
           </button>
         </div>
       )}
 
-      <div style={{ flex: 1, minHeight: 0, overflow: "auto", display: "flex", justifyContent: "center", background: "#050505", padding: viewport === "desktop" ? 0 : 12 }}>
-        <iframe
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto", background: "#050505", padding: viewport === "desktop" ? 0 : 12 }}>
+        {iframeSrc && <iframe
           ref={frameRef}
-          key={`${iframeSrc}:${nonce}`}
-          title="Dev server preview"
+          onLoad={connect}
+          title={copy.url}
           src={iframeSrc}
           style={{
             width: WIDTHS[viewport],
-            maxWidth: "100%",
+            display: "block", marginInline: "auto", boxSizing: "content-box",
             height: "100%",
-            border: viewport === "desktop" ? 0 : "1px solid var(--line2)",
+            border: 0,
             borderRadius: viewport === "desktop" ? 0 : 10,
             background: "#fff",
           }}
-        />
+        />}
       </div>
     </div>
   );

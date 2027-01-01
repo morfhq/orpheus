@@ -295,7 +295,9 @@ fn permission_is_answered_through_the_hook() {
     let q = now.question.unwrap();
     assert_eq!(q.detail, "make deploy");
     // Old clients requested a notification. It must not be delivered as a reply.
-    f.hub.provide_secret(&a.id, "DEMO", "fixture", "", true).unwrap();
+    f.hub
+        .provide_secret(&a.id, "DEMO", "fixture", "", true)
+        .unwrap();
     let pending = f.hub.agent(&a.id).unwrap();
     assert_eq!(pending.state, AgentState::NeedsYou);
     assert_eq!(pending.question.unwrap().id, q.id);
@@ -3085,4 +3087,21 @@ fn mcp_skills_and_secrets_inject_into_launches_and_mask_values() {
     assert_eq!(listed.len(), 2);
 
     f.hub.kill_agent(&a.id);
+}
+
+#[test]
+fn preview_navigation_and_reload_clear_agent_evidence() {
+    let f = fixture();
+    f.hub.preview_start("http://localhost:5173/").unwrap();
+    for url in ["http://localhost:5173/", "http://localhost:3000/tasks"] {
+        f.hub
+            .preview_report(Some(Default::default()), Some(Default::default()));
+        let page = f.hub.preview_start(url).unwrap();
+        assert_eq!(page.target_url.as_deref(), Some(url));
+        assert!(page.selected.is_none() && page.snapshot.is_none());
+    }
+    f.hub
+        .preview_report(Some(Default::default()), Some(Default::default()));
+    let cleared = f.hub.preview_report(None, None);
+    assert!(cleared.selected.is_none() && cleared.snapshot.is_none());
 }

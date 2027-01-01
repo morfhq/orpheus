@@ -3,6 +3,30 @@ import type { Copy } from "./en";
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const pt: Copy = {
+  preview: {
+    url: "URL da prévia",
+    reload: "Recarregar prévia",
+    external: "Abrir no navegador externo",
+    inspect: "Selecionar elemento",
+    snapshot: "Capturar DOM e console",
+    shot: "Capturar tela",
+    render: "Nova renderização",
+    fresh: "Nova renderização · exclui o estado atual da página",
+    viewport: "Tamanho da janela",
+    mobile: "Celular (390px)",
+    ports: "Portas",
+    send: "Enviar ao chat",
+    clear: "Limpar seleção",
+    added: "Adicionado ao rascunho do chat",
+    attached: "Nova renderização anexada ao chat",
+    saved: "Nova renderização salva",
+    invalid: "Use uma URL HTTP em localhost ou 127.0.0.1.",
+    unavailable: "Prévia indisponível. Recarregue para tentar de novo.",
+    captured: "DOM e console capturados",
+    fallback: "Chromium indisponível. Solicitando o DOM e o console atuais…",
+    timeout: "Nenhuma captura recebida. Recarregue e tente de novo.",
+    summary: (elements, errors) => `${elements} interativos · ${errors} erros`,
+  },
   secrets: {
     global: "Todos os projetos", legacy: "Arquivo privado antigo · substitua para mover ao cofre do sistema",
     storage: "Novos valores usam o cofre do sistema operacional. Os antigos ficam no arquivo privado até a substituição.",

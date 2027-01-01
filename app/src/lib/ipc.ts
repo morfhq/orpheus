@@ -917,7 +917,7 @@ export const api = {
     rpc<PreviewState>("preview_report", { selected: selected ?? null, snapshot: snapshot ?? null }),
   previewCommand: (command: PreviewCommand) => rpc<PreviewCommand[]>("preview_command", { command }),
   previewPollCommands: () => rpc<PreviewCommand[]>("preview_poll_commands"),
-  previewScreenshot: (url: string) => rpc<string | null>("preview_screenshot", { url }),
+  previewScreenshot: (url: string, width: number, height: number) => rpc<string | null>("preview_screenshot", { url, width, height }),
   reachStatus: () => rpc<{ enabled: boolean; device_name: string; port: number; has_token: boolean; hosts: ReachHost[] }>("reach_status"),
   reachPairToken: () => rpc<{ token: string; fingerprint: string; ssh_tunnel: string }>("reach_pair_token"),
   reachAddHost: (name: string, target: string, ssh: boolean, token?: string | null, port?: number) =>

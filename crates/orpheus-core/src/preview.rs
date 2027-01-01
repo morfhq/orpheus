@@ -51,7 +51,7 @@ pub struct PreviewState {
     pub snapshot: Option<PreviewSnapshot>,
 }
 
-/// Validates that `raw` is an HTTP(S) URL targeting `127.0.0.1` or `localhost`.
+/// Validates that `raw` is an HTTP URL targeting `127.0.0.1` or `localhost`.
 pub fn validate_local_url(raw: &str) -> Result<(String, u16, String)> {
     let trimmed = raw.trim();
     ensure!(!trimmed.is_empty(), "Enter a local preview URL");
@@ -85,6 +85,30 @@ const BRIDGE_SCRIPT: &str = r##"<script data-orpheus-preview-bridge>
   let inspecting = false;
   let box = null;
   const errors = [];
+  let session;
+  const report = (type, data) => {
+    if (session != null) window.parent.postMessage({ type: "orpheus-preview-" + type, session,
+      path: location.pathname + location.search + location.hash, ...data }, "*");
+  };
+  let page = location.href;
+  const checkLocation = () => {
+    if (page === location.href) return;
+    page = location.href;
+    inspecting = false;
+    if (box) box.style.display = "none";
+    errors.length = 0;
+    report("page");
+  };
+  for (const method of ["pushState", "replaceState"]) {
+    const original = history[method];
+    history[method] = function(...args) {
+      const result = original.apply(this, args);
+      checkLocation();
+      return result;
+    };
+  }
+  window.addEventListener("hashchange", checkLocation);
+  window.addEventListener("popstate", checkLocation);
   window.addEventListener("error", (e) => errors.push(String(e.message || "Script error")));
   window.addEventListener("unhandledrejection", (e) => errors.push(String(e.reason || "Unhandled rejection")));
 
@@ -159,20 +183,26 @@ const BRIDGE_SCRIPT: &str = r##"<script data-orpheus-preview-bridge>
     const el = document.elementFromPoint(e.clientX, e.clientY);
     inspecting = false;
     if (box) box.style.display = "none";
-    if (el) window.parent?.postMessage({ type: "orpheus-preview-element", element: describe(el) }, "*");
+    if (el) report("element", { element: describe(el) });
   }, true);
 
   window.addEventListener("message", (e) => {
     const msg = e.data;
-    if (!msg || msg.type !== "orpheus-preview-cmd") return;
+    if (e.source !== window.parent || !msg || msg.type !== "orpheus-preview-cmd") return;
+    if (msg.kind === "connect") {
+      session = msg.session;
+      report("page");
+      return;
+    }
+    if (msg.session !== session) return;
     if (msg.kind === "inspect") {
       inspecting = !!msg.enabled;
       if (!inspecting && box) box.style.display = "none";
     } else if (msg.kind === "snapshot") {
-      window.parent?.postMessage({ type: "orpheus-preview-snapshot", snapshot: snapshot() }, "*");
+      report("snapshot", { snapshot: snapshot(), request: msg.request });
     } else if (msg.kind === "click" && msg.selector) {
       const el = document.querySelector(msg.selector);
-      if (el) { el.click(); window.parent?.postMessage({ type: "orpheus-preview-snapshot", snapshot: snapshot() }, "*"); }
+      if (el) { el.click(); report("snapshot", { snapshot: snapshot(), request: msg.request }); }
     } else if (msg.kind === "fill" && msg.selector) {
       const el = document.querySelector(msg.selector);
       if (el && "value" in el) {
@@ -330,9 +360,23 @@ fn forward(mut req: tiny_http::Request, current: Option<(String, u16)>) {
     let _ = req.respond(response);
 }
 
+fn window_size(width: u32, height: u32) -> Result<String> {
+    ensure!(
+        (1..=8192).contains(&width) && (1..=8192).contains(&height),
+        "Invalid preview dimensions"
+    );
+    Ok(format!("--window-size={width},{height}"))
+}
+
 /// Attempts to capture a PNG screenshot of `url` into `out_dir` using an installed headless Chromium binary.
-pub fn capture_screenshot(url: &str, out_dir: &Path) -> Result<Option<PathBuf>> {
-    let (_, _, _) = validate_local_url(url)?;
+pub fn capture_screenshot(
+    url: &str,
+    out_dir: &Path,
+    width: u32,
+    height: u32,
+) -> Result<Option<PathBuf>> {
+    validate_local_url(url)?;
+    let size = window_size(width, height)?;
     let browser = ["google-chrome", "chromium", "chromium-browser"]
         .into_iter()
         .find_map(platform::resolve_program);
@@ -343,13 +387,7 @@ pub fn capture_screenshot(url: &str, out_dir: &Path) -> Result<Option<PathBuf>> 
     let dest = out_dir.join(format!("preview-{}.png", now_ms()));
     let arg_shot = format!("--screenshot={}", dest.display());
     let status = platform::command(&browser)
-        .args([
-            "--headless=new",
-            "--disable-gpu",
-            "--window-size=1280,800",
-            &arg_shot,
-            url,
-        ])
+        .args(["--headless=new", "--disable-gpu", &size, &arg_shot, url])
         .status()
         .context("running headless browser screenshot")?;
     if status.success() && dest.exists() {
@@ -362,6 +400,13 @@ pub fn capture_screenshot(url: &str, out_dir: &Path) -> Result<Option<PathBuf>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_window_size_uses_the_embedded_viewport() {
+        assert_eq!(window_size(390, 612).unwrap(), "--window-size=390,612");
+        assert!(window_size(0, 612).is_err());
+        assert!(window_size(390, 8193).is_err());
+    }
 
     #[test]
     fn validates_only_loopback_urls() {

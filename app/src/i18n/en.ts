@@ -2,6 +2,30 @@
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const en = {
+  preview: {
+    url: "Preview URL",
+    reload: "Reload preview",
+    external: "Open in external browser",
+    inspect: "Select element",
+    snapshot: "Capture DOM snapshot",
+    shot: "Take screenshot",
+    render: "Fresh render",
+    fresh: "Fresh render · excludes unsaved page state",
+    viewport: "Viewport size",
+    mobile: "Mobile (390px)",
+    ports: "Ports",
+    send: "Send to chat",
+    clear: "Clear selection",
+    added: "Added to chat draft",
+    attached: "Fresh render attached to chat",
+    saved: "Fresh render saved",
+    invalid: "Enter an HTTP URL on localhost or 127.0.0.1.",
+    unavailable: "Preview bridge unavailable. Reload to retry.",
+    captured: "DOM and console snapshot received",
+    fallback: "Chromium unavailable. Requesting the current DOM and console…",
+    timeout: "No snapshot received. Reload and retry.",
+    summary: (elements: number, errors: number) => `${elements} interactive · ${errors} errors`,
+  },
   secrets: {
     global: "All projects", legacy: "Legacy private file · replace to move to OS storage",
     storage: "New values use the operating system credential store. Legacy values stay in the private file until replaced.",

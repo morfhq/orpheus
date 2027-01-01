@@ -22,8 +22,11 @@ impl Hub {
             preview.proxy = Some(PreviewProxy::start()?);
         }
         let proxy_url = preview.proxy.as_ref().unwrap().set_target(target_url)?;
-        preview.state.target_url = Some(target_url.to_string());
-        preview.state.proxy_url = Some(proxy_url);
+        preview.state = PreviewState {
+            target_url: Some(target_url.to_string()),
+            proxy_url: Some(proxy_url),
+            ..Default::default()
+        };
         Ok(preview.state.clone())
     }
 
@@ -37,6 +40,10 @@ impl Hub {
         snapshot: Option<PreviewSnapshot>,
     ) -> PreviewState {
         let mut preview = self.preview.lock().unwrap();
+        if selected.is_none() && snapshot.is_none() {
+            preview.state.selected = None;
+            preview.state.snapshot = None;
+        }
         if let Some(el) = selected {
             preview.state.selected = Some(el);
         }
@@ -57,7 +64,17 @@ impl Hub {
         preview.commands.drain(..).collect()
     }
 
-    pub fn preview_screenshot(&self, target_url: &str) -> Result<Option<PathBuf>> {
-        crate::preview::capture_screenshot(target_url, &self.config.data_dir.join("attachments"))
+    pub fn preview_screenshot(
+        &self,
+        target_url: &str,
+        width: u32,
+        height: u32,
+    ) -> Result<Option<PathBuf>> {
+        crate::preview::capture_screenshot(
+            target_url,
+            &self.config.data_dir.join("attachments"),
+            width,
+            height,
+        )
     }
 }
