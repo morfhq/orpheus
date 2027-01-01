@@ -222,22 +222,22 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               const detected = extractSecret(draft);
               return (
                 <div role="alert" className="pending" style={{ gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ flex: 1 }}>Possible secret. This draft won’t be saved. Sending shares it with the provider and transcript.</span>
+                  <span style={{ flex: 1 }}>{t.conversation.warning}</span>
                   {detected && (
                     <button
                       type="button"
                       className="btn sm"
                       onClick={() => {
-                        void saveSecret(detected.suggestedName, detected.value, "Saved from chat draft", agent.project)
+                        void saveSecret(detected.suggestedName, detected.value, t.conversation.fromDraft, agent.project)
                           .then((meta) => {
                             if (!meta) return;
                             editChat(id, (box) => ({ draft: box.draft.replaceAll(detected.value, `{{secret:${meta.name}}}`) }));
-                            toast({ text: `Saved ${meta.name} to Secrets and redacted draft` });
+                            toast({ text: t.conversation.redacted(meta.name) });
                           })
                           .catch((e) => fail(e));
                       }}
                     >
-                      Store as {detected.suggestedName} & redact
+                      {t.conversation.redact(detected.suggestedName, agent.project)}
                     </button>
                   )}
                 </div>
@@ -282,7 +282,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
                 type="button"
                 className="btn sm ghost"
                 style={{ padding: "0 6px" }}
-                aria-label="Provide secret"
+                aria-label={t.secrets.provide}
                 title={t.secrets.target(agent.project)}
                 onClick={() => setSecretModal(true)}
               >
@@ -351,7 +351,7 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
         </div>
       )}
       {secretModal && (
-        <Dialog width={460} label="Provide private secret" onClose={() => setSecretModal(false)}>
+        <Dialog width={460} label={t.conversation.privateTitle} onClose={() => setSecretModal(false)}>
           <form
             className="task-sheet"
             onSubmit={(e) => {
@@ -372,12 +372,12 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
             }}
           >
             <div className="row">
-              <strong>Provide secret privately</strong>
-              <button type="button" className="btn sm ghost u-push" onClick={() => setSecretModal(false)}>Close</button>
+              <strong>{t.conversation.privateTitle}</strong>
+              <button type="button" className="btn sm ghost u-push" onClick={() => setSecretModal(false)}>{t.common.close}</button>
             </div>
             <p className="meta">{t.secrets.target(agent.project)}. {t.secrets.storage}</p>
             <input
-              aria-label="Secret name"
+              aria-label={t.toolForms.secretName}
               className="field mono"
               placeholder="SECRET_NAME"
               autoFocus
@@ -385,23 +385,23 @@ export function ChatView({ agent, now, covered, autoFocus = true, drops, keys, f
               onChange={(e) => setSecName(e.target.value)}
             />
             <input
-              aria-label="Secret value"
+              aria-label={t.toolForms.secretValue}
               type="password"
               className="field mono"
-              placeholder="Secret value"
+              placeholder={t.toolForms.secretValue}
               value={secVal}
               onChange={(e) => setSecVal(e.target.value)}
             />
             <input
-              aria-label="Secret note"
+              aria-label={t.conversation.noteLabel}
               className="field"
-              placeholder="Optional note"
+              placeholder={t.toolForms.note}
               value={secDesc}
               onChange={(e) => setSecDesc(e.target.value)}
             />
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <button type="submit" className="btn sm white" disabled={secBusy || !secName.trim() || !secVal}>
-                {secBusy ? "Saving…" : "Save privately"}
+                {secBusy ? t.settings.savingChange : t.conversation.save}
               </button>
             </div>
           </form>

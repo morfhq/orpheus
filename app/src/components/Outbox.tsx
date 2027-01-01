@@ -39,7 +39,7 @@ export function Outbox({agent, revision}: {agent: Agent; revision: number}) {
       <summary>{t.chat.scheduled(items.length)}</summary>
       <div className="outbox-items">
       {items.map(q => <div key={q.id} className="pending">
-      <span className="meta">{q.status === "ready" ? (q.due ? new Date(q.due).toLocaleString() : t.chat.queued) : q.status}</span>
+      <span className="meta">{q.status === "ready" ? (q.due ? new Date(q.due).toLocaleString() : t.chat.queued) : q.status === "sending" ? t.conversation.sending : t.conversation.paused}</span>
       {editing === q.id ? <>
         <textarea className="field u-fill" autoFocus aria-label={t.chat.queued} value={text} onChange={e => setText(e.target.value)}/>
         <button className="btn sm" onClick={() => void change("edit",q.id)}>{t.common.save}</button>
