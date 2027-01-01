@@ -104,7 +104,7 @@ export function AgentView({ id, initialTab, quiet }: {
   const [editorOpened, setEditorOpened] = useState(false);
   const [shellDrawer, setShellDrawer] = useState(false);
   const drawerCount = useApp((s) =>
-    agent ? s.terminals.filter((term) => term.project === agent.cwd || term.project === agent.project).length : 0,
+    agent ? s.terminals.filter((term) => term.project === (agent.cwd || agent.project)).length : 0,
   );
   const editorTarget = useApp((s) => s.editorTarget);
   const showEditor = (next: boolean) => {
@@ -130,7 +130,17 @@ export function AgentView({ id, initialTab, quiet }: {
   const composer = useRef<HTMLTextAreaElement>(null);
   const panel = useRef<HTMLElement>(null);
   const wasCovered = useRef(false);
-  const focusInput = () => (chat ? composer.current : term.current)?.focus();
+  const workspace = useRef<HTMLDivElement>(null);
+  const focusInput = () => {
+    const editor = workspace.current?.querySelector<HTMLElement>(".zed-shell:not([inert])");
+    if (editor && editor.style.display !== "none") {
+      (editor.querySelector<HTMLElement>(".cm-content, .zed-tree-btn, button") ?? editor).focus();
+    } else (chat ? composer.current : term.current)?.focus();
+  };
+  const closeDrawer = () => {
+    setShellDrawer(false);
+    if (!covered) requestAnimationFrame(focusInput);
+  };
   useEffect(() => {
     // Keys follow what is on top, so that Esc closes it.
     if (covered) panel.current?.focus();
@@ -290,7 +300,7 @@ export function AgentView({ id, initialTab, quiet }: {
           aria-label="Toggle shell drawer"
           aria-pressed={shellDrawer}
           title="Open multi-tab shell drawer"
-          onClick={() => setShellDrawer((v) => !v)}
+          onClick={() => shellDrawer ? closeDrawer() : setShellDrawer(true)}
         >
           <SquareTerminal size={14} />
           {!tight && <span>Shell</span>}
@@ -304,11 +314,12 @@ export function AgentView({ id, initialTab, quiet }: {
       </header>
       <CheckBar agent={agent} />
       <div style={{ flex: 1, minHeight: 0, display: "flex", position: "relative" }}>
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", position: "relative" }} inert={wide}>
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", position: "relative" }} inert={covered}>
+          <div className="task-workspace" ref={workspace}>
           {/* It stays under the chat: the same session, at the same size. */}
           <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }} inert={chat || editing}>
             {/* A resumed agent has a new terminal: the key attaches again. */}
-            {!agent.native && <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat || editing} autoFocus={!quiet} drops={!chat && !editing && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />}
+            {!agent.native && <Terminal key={exited ? "exited" : "live"} id={id} handle={term} agentKeys={!shell} hidden={covered || chat || editing} autoFocus={!quiet && !shellDrawer} drops={!chat && !editing && !exited && !modal && !merging && !proposing && !wide} onGone={() => setGone(true)} />}
             {exited ? (
               // The chat shows its own: never two of them.
               !chat && <Ended agent={agent} />
@@ -320,13 +331,13 @@ export function AgentView({ id, initialTab, quiet }: {
               )
             )}
           </div>
-          {chat && (
+          {chat && <div inert={editing}>
             <ChatView
               key={id + (agent.continuation ?? "")}
               agent={agent}
               now={now}
               covered={covered || editing}
-              autoFocus={!quiet}
+              autoFocus={!quiet && !shellDrawer}
               drops={!modal && !merging && !proposing && !covered && !editing}
               keys={!covered && !editing}
               field={composer}
@@ -335,9 +346,10 @@ export function AgentView({ id, initialTab, quiet }: {
               onTerminal={toTerminal}
               onDiff={showDiff}
             />
-          )}
+          </div>}
           {editorOpened && <EditorView agent={agent} active={editing} />}
-          {shellDrawer && <TerminalDrawer agent={agent} onClose={() => setShellDrawer(false)} />}
+          </div>
+          {shellDrawer && <TerminalDrawer agent={agent} hidden={covered || !!modal || merging || proposing || ending} onClose={closeDrawer} />}
         </div>
         {shown && (
           <AgentPanel

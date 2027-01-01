@@ -29,6 +29,8 @@ export function Terminal({ id, client = api, handle, drops, agentKeys, hidden, a
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const fail = useApp((s) => s.fail);
+  const hiddenNow = useRef(hidden);
+  hiddenNow.current = hidden;
   const covered = useRef(hidden);
   covered.current = hidden || !autoFocus;
   const gone = useRef(onGone);
@@ -86,7 +88,7 @@ export function Terminal({ id, client = api, handle, drops, agentKeys, hidden, a
     let first = true;
     let closed = false;
     term.onData((data) => {
-      if (!replaying) client.input(id, data).catch(fail);
+      if (!closed && !hiddenNow.current && !replaying) client.input(id, data).catch(fail);
     });
 
     const attached = client.attach(id, (data) => {
@@ -104,7 +106,7 @@ export function Terminal({ id, client = api, handle, drops, agentKeys, hidden, a
       // Resize and back again so the TUI redraws the whole screen.
       .then(() => client.resize(id, term.cols, term.rows - 1))
       .then(() => client.resize(id, term.cols, term.rows))
-      .then(() => !covered.current && term.focus())
+      .then(() => !closed && !covered.current && !box.current?.closest("[inert]") && term.focus())
       .catch(() => {
         if (closed) return;
         term.write(`\r\n\x1b[2m${texts().terminal.exited}\x1b[0m\r\n`);
@@ -137,7 +139,7 @@ export function Terminal({ id, client = api, handle, drops, agentKeys, hidden, a
   }, [id, fail, handle, agentKeys, client]);
 
   return (
-    <div className="xterm-box" onPasteCapture={onPaste}>
+    <div className="xterm-box" inert={hidden} onPasteCapture={onPaste}>
       <div ref={box} />
       {over && (
         <div className="dropzone">

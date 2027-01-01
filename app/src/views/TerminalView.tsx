@@ -24,13 +24,9 @@ export function TerminalView({ id }: { id: string }) {
   const [secondaryId, setSecondaryId] = useState<string>("");
   const [ratio, setRatio] = useState(50);
 
-  const sameProject = terminal
-    ? terminals.filter((item) => item.project === terminal.project)
-    : [];
-  const tabs = sameProject.length > 0 ? sameProject : terminals;
-  const secondary = terminals.find((item) => item.id === secondaryId && item.id !== id)
-    ?? tabs.find((item) => item.id !== id)
-    ?? terminals.find((item) => item.id !== id);
+  const tabs = terminals.filter((item) => item.project === terminal?.project);
+  const secondary = tabs.find((item) => item.id === secondaryId && item.id !== id)
+    ?? tabs.find((item) => item.id !== id);
 
   useEffect(() => {
     if (layout !== "single" && !secondary) {
@@ -45,7 +41,7 @@ export function TerminalView({ id }: { id: string }) {
       setLayout("single");
       return;
     }
-    const existing = terminals.find((item) => item.id !== id);
+    const existing = tabs.find((item) => item.id !== id);
     if (existing) {
       setSecondaryId(existing.id);
       setLayout(next);
@@ -201,7 +197,7 @@ export function TerminalView({ id }: { id: string }) {
                   value={secondary.id}
                   onChange={(e) => setSecondaryId(e.target.value)}
                 >
-                  {terminals
+                  {tabs
                     .filter((item) => item.id !== id)
                     .map((item) => (
                       <option key={item.id} value={item.id}>

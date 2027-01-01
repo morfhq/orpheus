@@ -8,14 +8,17 @@ import { Terminal } from "./Terminal";
 /** Multi-tab shell drawer docked at the bottom of an AgentView. */
 export function TerminalDrawer({
   agent,
+  hidden = false,
   onClose,
 }: {
   agent: Pick<Agent, "cwd" | "project">;
+  hidden?: boolean;
   onClose: () => void;
 }) {
   const allTerminals = useApp((s) => s.terminals);
   const { openTerminal, closeTerminal, apply } = useApp.getState();
-  const matching = allTerminals.filter((t) => t.project === agent.cwd || t.project === agent.project);
+  const directory = agent.cwd || agent.project;
+  const matching = allTerminals.filter((t) => t.project === directory);
   const [activeId, setActiveId] = useState<string>("");
   const [height, setHeight] = useState(240);
   const termRef = useRef<XTerm>(null);
@@ -26,14 +29,14 @@ export function TerminalDrawer({
   useEffect(() => {
     if (matching.length === 0 && !spawnedOnce.current) {
       spawnedOnce.current = true;
-      void openTerminal(agent.cwd, false).then((created) => {
+      void openTerminal(directory, false).then((created) => {
         if (created) setActiveId(created.id);
       });
     }
-  }, [matching.length, agent.cwd, openTerminal]);
+  }, [matching.length, directory, openTerminal]);
 
   const addTab = async () => {
-    const created = await openTerminal(agent.cwd, false);
+    const created = await openTerminal(directory, false);
     if (created) setActiveId(created.id);
   };
 
@@ -59,6 +62,7 @@ export function TerminalDrawer({
       aria-label="Shell drawer"
       style={{
         height,
+        maxHeight: "55%",
         flex: "none",
         display: "flex",
         flexDirection: "column",
@@ -75,6 +79,7 @@ export function TerminalDrawer({
         style={{ height: 4, cursor: "row-resize", background: "var(--line)" }}
       />
       <div className="row" role="tablist" aria-label="Task terminals" style={{ padding: "4px 10px", gap: 6, borderBottom: "1px solid var(--line)", overflowX: "auto", flex: "none" }}>
+        <span className="meta ell" title={directory}>{directory.split(/[\\/]/).pop()}</span>
         {matching.map((tab) => {
           const isCurrent = tab.id === active?.id;
           return (
@@ -128,12 +133,12 @@ export function TerminalDrawer({
             id={active.id}
             handle={termRef}
             agentKeys={false}
-            hidden={false}
+            hidden={hidden}
             drops={false}
             onGone={() => apply({ type: "terminal_closed", id: active.id })}
           />
         ) : (
-          <p className="meta" style={{ padding: 12 }}>Starting shell…</p>
+          <p className="meta" style={{ padding: 12 }}>{spawnedOnce.current ? "No active shell" : "Starting shell…"}</p>
         )}
       </div>
     </section>

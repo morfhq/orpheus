@@ -121,7 +121,7 @@ export function SplitAgentPane({ currentId }: { currentId: string }) {
   const agents = Object.values(all).filter((a) => a.id !== currentId && hasChat(a.kind));
   const allTerminals = useApp((s) => s.terminals);
   const terminals = current
-    ? allTerminals.filter((term) => term.project === current.cwd || term.project === current.project)
+    ? allTerminals.filter((term) => term.project === (current.cwd || current.project))
     : allTerminals;
   const { openTerminal, closeTerminal, apply } = useApp.getState();
   const selectedId = useApp(s => s.sideThread);

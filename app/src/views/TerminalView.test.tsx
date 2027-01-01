@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { api, type ProjectTerminal } from "../lib/ipc";
 import { useApp } from "../store/app";
+import { TerminalDrawer } from "../components/TerminalDrawer";
 import { TerminalView } from "./TerminalView";
 
 vi.mock("../components/Terminal", () => ({
@@ -56,5 +57,27 @@ it("renders multi-tab terminals, opens new tabs, and switches split layouts", as
   el.remove();
   openSpy.mockRestore();
   closeSpy.mockRestore();
+  vi.unstubAllGlobals();
+});
+
+it("never implicitly reuses a shell from another checkout", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const main = { id: "main", project: "/repo", name: "Terminal 1" };
+  const work = { ...main, id: "work", project: "/tree" };
+  useApp.setState({ terminals: [main], view: { name: "terminal", id: main.id } });
+  const spy = vi.spyOn(api, "openTerminal").mockResolvedValueOnce(work)
+    .mockResolvedValueOnce({ ...work, id: "second" });
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  await act(async () => root.render(<TerminalDrawer agent={{ project: "/repo", cwd: "/tree" }} onClose={() => {}} />));
+  expect(spy).toHaveBeenCalledWith("/tree");
+  expect(el.querySelector("[data-term]")?.getAttribute("data-term")).toBe("work");
+  await act(() => root.render(<TerminalView id="work" />));
+  await act(async () => el.querySelector<HTMLButtonElement>('[title="Split left/right"]')!.click());
+  expect(spy).toHaveBeenCalledTimes(2);
+  expect(el.querySelector('[data-term="main"]')).toBeNull();
+  expect(el.querySelector('[data-term="second"]')).toBeTruthy();
+  await act(() => root.unmount());
+  spy.mockRestore();
   vi.unstubAllGlobals();
 });
