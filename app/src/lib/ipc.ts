@@ -476,8 +476,8 @@ export interface WorktreeInfo {
   path: string;
   project: string;
   branch: string | null;
-  dirty: boolean;
-  unmerged_commits: number;
+  dirty: boolean | null;
+  unmerged_commits: number | null;
   size_bytes: number;
   agent_id: string | null;
   agent_state: AgentState | null;

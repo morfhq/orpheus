@@ -2250,3 +2250,29 @@ fn editor_file_operations_never_replace_files_or_delete_directories() {
     assert!(f.repo.join("dir/c.txt").exists());
     f.hub.shutdown();
 }
+
+#[test]
+fn cleanup_rechecks_ownership_live_users_and_detached_commits() {
+    let f = fixture();
+    let a = new_dev(&f, true);
+    let dir = Path::new(&a.cwd);
+    let external = f.dir.path().join("external");
+    worktree::git(&f.repo, &["worktree", "add", "--detach", external.to_str().unwrap()]).unwrap();
+    let prune = |force| f.hub.prune_worktree(&a.project, &a.cwd, force);
+    assert_eq!(f.hub.list_worktrees().unwrap().len(), 1);
+    assert!(f.hub.prune_worktree(&a.project, external.to_str().unwrap(), true).is_err());
+    assert!(prune(true).is_err());
+    f.hub.kill_agent(&a.id);
+    until(|| f.hub.agent(&a.id).unwrap().state == AgentState::Exited);
+    std::fs::write(dir.join("new"), "keep").unwrap();
+    assert!(prune(false).is_err());
+    worktree::git(dir, &["checkout", "--detach"]).unwrap();
+    worktree::git(dir, &["add", "new"]).unwrap();
+    worktree::git(dir, &["commit", "-m", "detached"]).unwrap();
+    assert_eq!(f.hub.list_worktrees().unwrap()[0].unmerged_commits, Some(1));
+    assert!(prune(false).is_err() && prune(true).is_err());
+    worktree::git(dir, &["checkout", "-b", "saved"]).unwrap();
+    f.hub.archive_agent(&a.id, false, false).unwrap();
+    prune(true).unwrap();
+    assert!(worktree::branches(&f.repo).unwrap().contains(&"saved".to_string()));
+}

@@ -204,18 +204,9 @@ pub fn remove(repo: &Path, dir: &Path, force: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn unmerged_count(repo: &Path, branch: &str) -> u64 {
-    let Some(base) = default_branch(repo) else {
-        return 0;
-    };
-    if branch == base {
-        return 0;
-    }
-    let range = format!("{base}..{branch}");
-    git(repo, &["rev-list", "--count", &range])
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0)
+pub fn unmerged_count(dir: &Path, base: &str) -> Result<u64> {
+    let range = format!("refs/heads/{base}..HEAD");
+    Ok(git(dir, &["rev-list", "--count", &range])?.trim().parse()?)
 }
 
 pub fn dir_size(path: &Path) -> u64 {
@@ -299,7 +290,9 @@ mod tests {
         git(dir.path(), &["branch", "merged"]).unwrap();
         git(dir.path(), &["checkout", "-q", "-b", "open"]).unwrap();
         commit(dir.path(), "work");
-        assert_eq!(unmerged_count(dir.path(), "open"), 1);
-        assert_eq!(unmerged_count(dir.path(), "merged"), 0);
+        assert_eq!(unmerged_count(dir.path(), "main").unwrap(), 1);
+        assert!(unmerged_count(dir.path(), "missing").is_err());
+        git(dir.path(), &["checkout", "-q", "merged"]).unwrap();
+        assert_eq!(unmerged_count(dir.path(), "main").unwrap(), 0);
     }
 }

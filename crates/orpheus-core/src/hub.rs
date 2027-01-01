@@ -257,8 +257,8 @@ pub struct WorktreeInfo {
     pub path: String,
     pub project: String,
     pub branch: Option<String>,
-    pub dirty: bool,
-    pub unmerged_commits: u64,
+    pub dirty: Option<bool>,
+    pub unmerged_commits: Option<u64>,
     pub size_bytes: u64,
     pub agent_id: Option<String>,
     pub agent_state: Option<AgentState>,
@@ -502,10 +502,11 @@ impl Hub {
     pub fn list_worktrees(&self) -> Result<Vec<WorktreeInfo>> {
         let projects = self.projects()?;
         let agents = self.agents();
-        let mut by_tree: HashMap<String, (String, AgentState)> = HashMap::new();
-        for a in agents {
-            if let Some(w) = a.worktree {
-                by_tree.insert(w, (a.id, a.state));
+        let mut by_tree = HashMap::new();
+        for a in agents.iter().cloned().chain(self.archived()?.into_iter().map(|a| a.agent)) {
+            if let Some(w) = &a.worktree
+                && let Ok(path) = dunce::canonicalize(w) {
+                by_tree.entry(path).or_insert(a);
             }
         }
         let mut out = Vec::new();
@@ -526,19 +527,21 @@ impl Hub {
                     return;
                 }
                 let dir = Path::new(&p);
-                let dirty = worktree::uncommitted(dir).is_ok_and(|u| !u.is_empty());
-                let unmerged_commits = branch
-                    .as_deref()
-                    .map_or(0, |b| worktree::unmerged_count(repo, b));
+                let Ok(canonical) = dunce::canonicalize(dir) else { return };
+                let Some(owner) = by_tree.get(&canonical) else { return };
+                if owner.project != project || canonical == repo { return; }
+                let dirty = worktree::uncommitted(dir).ok().map(|u| !u.is_empty());
+                let unmerged_commits = owner.base_branch.as_deref()
+                    .and_then(|base| worktree::unmerged_count(dir, base).ok());
                 let size_bytes = if dir.is_dir() {
                     worktree::dir_size(dir)
                 } else {
                     0
                 };
-                let (agent_id, agent_state) = by_tree
-                    .get(&p)
-                    .map(|(id, st)| (Some(id.clone()), Some(*st)))
-                    .unwrap_or((None, None));
+                let live = agents.iter().find(|a| a.state != AgentState::Exited &&
+                    dunce::canonicalize(&a.cwd).is_ok_and(|cwd| cwd.starts_with(&canonical)));
+                let agent_id = Some(owner.id.clone());
+                let agent_state = Some(live.map_or(AgentState::Exited, |a| a.state));
                 out.push(WorktreeInfo {
                     path: p,
                     project: project.clone(),
@@ -565,29 +568,15 @@ impl Hub {
     }
 
     pub fn prune_worktree(&self, project: &str, path: &str, force: bool) -> Result<()> {
-        if let Some(live) = self
-            .agents()
-            .into_iter()
-            .find(|a| a.worktree.as_deref() == Some(path) && a.state != AgentState::Exited)
-        {
-            bail!("agent {} is still using this worktree", live.id);
-        }
-        let dir = Path::new(path);
-        let repo = Path::new(project);
-        if !force {
-            if let Some(branch) = worktree::current_branch(dir) {
-                let unmerged = worktree::unmerged_count(repo, &branch);
-                anyhow::ensure!(
-                    unmerged == 0,
-                    "branch {branch} has {unmerged} unmerged commit(s); pass force to remove anyway"
-                );
-            }
-            anyhow::ensure!(
-                worktree::uncommitted(dir).is_ok_and(|u| u.is_empty()),
-                "worktree has uncommitted changes"
-            );
-        }
-        worktree::remove(repo, dir, force)
+        let tree = self.list_worktrees()?.into_iter()
+            .find(|w| w.project == project && w.path == path)
+            .context("Only managed task worktrees can be removed")?;
+        anyhow::ensure!(tree.agent_state == Some(AgentState::Exited), "Worktree is in use");
+        let dirty = tree.dirty.context("Could not verify worktree status")?;
+        let unmerged = tree.unmerged_commits.context("Could not verify the base branch")?;
+        anyhow::ensure!(force || (!dirty && unmerged == 0), "Worktree contains changes or unique commits");
+        anyhow::ensure!(tree.branch.is_some() || unmerged == 0, "Keep detached commits on a branch before removal");
+        worktree::remove(Path::new(project), Path::new(path), force)
     }
 
     // ----- Orpheus Reach -----

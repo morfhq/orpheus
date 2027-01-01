@@ -1477,6 +1477,7 @@ function ReachPage({ settings, save, hit }: { settings: Settings; save: Save; hi
 }
 
 function WorktreesCleanup({ hit }: { hit: string | null }) {
+  const [confirm, setConfirm] = useState<WorktreeInfo>();
   const pname = useProjectName();
   const [list, setList] = useState<WorktreeInfo[]>();
   const [busy, setBusy] = useState(false);
@@ -1503,10 +1504,15 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
 
   return (
     <Group title="Worktree cleanup">
+      {confirm && <ConfirmDialog title="Discard changes and remove worktree?"
+        hint={confirm.path} action="Discard and remove" onClose={() => setConfirm(undefined)}
+        onConfirm={() => { setConfirm(undefined); prune(confirm, true); }}>
+        Local changes and untracked files will be deleted. The Git branch will remain.
+      </ConfirmDialog>}
       <Card>
         <div className="setitem" data-setting="worktrees-cleanup" data-hit={hit === "worktrees-cleanup" ? "" : undefined}>
           <div className="row">
-            <span className="meta">Active and orphaned task worktrees across your projects. Unmerged branches are protected.</span>
+            <span className="meta">Only Orpheus task worktrees are listed. Keep detached commits on a branch before removal.</span>
             <button type="button" className="btn sm ghost u-push" disabled={busy} onClick={load}>
               <RotateCw size={13} />
               Refresh
@@ -1520,7 +1526,8 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
         )}
         {list?.map((w) => {
           const active = w.agent_state && w.agent_state !== "exited";
-          const blocked = !!active || w.dirty || w.unmerged_commits > 0;
+          const unknown = w.dirty == null || w.unmerged_commits == null;
+          const blocked = !!w.dirty || (w.unmerged_commits ?? 0) > 0;
           return (
             <div key={w.path} className="setitem">
               <div className="row" style={{ gap: 10 }}>
@@ -1531,7 +1538,8 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
                     <span className="meta">{mb(w.size_bytes)}</span>
                     {active && <span className="kbd">active</span>}
                     {w.dirty && <span className="err" style={{ fontSize: 12 }}>uncommitted</span>}
-                    {w.unmerged_commits > 0 && <span className="err" style={{ fontSize: 12 }}>{w.unmerged_commits} unmerged</span>}
+                    {unknown && <span className="err">Status unknown</span>}
+                    {(w.unmerged_commits ?? 0) > 0 && <span className="err" style={{ fontSize: 12 }}>{w.unmerged_commits} unmerged</span>}
                   </div>
                   <div className="meta ell">{w.path}</div>
                 </div>
@@ -1539,7 +1547,8 @@ function WorktreesCleanup({ hit }: { hit: string | null }) {
                   <button
                     type="button"
                     className={`btn sm ${blocked ? "danger" : ""}`}
-                    onClick={() => prune(w, blocked)}
+                    disabled={unknown || (!w.branch && !!w.unmerged_commits)}
+                    onClick={() => blocked ? setConfirm(w) : prune(w)}
                   >
                     <Trash2 size={13} />
                     {blocked ? "Force remove" : "Remove"}
