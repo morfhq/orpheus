@@ -4,6 +4,10 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const pt: Copy = {
   common: {
+    allowTools: "Permitir ferramentas locais",
+    disableTools: "Desativar ferramentas locais",
+    toolWarning: "Permitir que linters, formatadores e scripts de compilação executem código nesta pasta até reiniciar o serviço?",
+
     untitled: "sem título",
     resume: "Retomar",
     exited: (code) => (code == null ? "Encerrado" : `Encerrado (código ${code})`),

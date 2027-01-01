@@ -1,3 +1,5 @@
+import { ask } from "@tauri-apps/plugin-dialog";
+import { useT } from "../i18n/useT";
 import {
   AlertCircle,
   AlertTriangle,
@@ -55,6 +57,8 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
   const insertSpaces = editorPrefs.insert_spaces ?? true;
   const editorRef = useRef<CodeEditorHandle>(null);
 
+  const t = useT();
+  const [allowed, setAllowed] = useState(false);
   const [files, setFiles] = useState<EditorFile[]>([]);
   const [branch, setBranch] = useState<string | null>(agent.branch);
   const [truncated, setTruncated] = useState(false);
@@ -123,6 +127,7 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
     setTreeError(null);
     try {
       const res = await api.editorTree(agent.id);
+      setAllowed(res.tools_allowed);
       setFiles(res.files);
       setBranch(res.branch ?? agent.branch);
       setTruncated(res.truncated);
@@ -396,6 +401,14 @@ export function ZedEditor({ agent, active, onSwitchToCodeServer, hasCodeServer }
                 <RefreshCw size={12} className={treeLoading ? "spin" : undefined} />
               </button>
             </div>
+            <button type="button" className="btn sm ghost" onClick={async () => {
+              try {
+                if (!allowed && !await ask(t.common.toolWarning + "\n\n" + agent.cwd, { kind: "warning" })) return;
+                await api.editorAllowTools(agent.id, !allowed);
+                setAllowed(!allowed);
+                if (!allowed && activeTab) void runLint(activeTab.path);
+              } catch (e) { fail(e); }
+            }}>{allowed ? t.common.disableTools : t.common.allowTools}</button>
             {creatingFile && (
               <div className="zed-tree-search">
                 <input

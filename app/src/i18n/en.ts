@@ -3,6 +3,10 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const en = {
   common: {
+    allowTools: "Allow workspace tools",
+    disableTools: "Disable workspace tools",
+    toolWarning: "Allow linters, formatters and build scripts to execute code in this workspace until the daemon restarts?",
+
     untitled: "untitled",
     resume: "Resume",
     exited: (code: number | null | undefined) => (code == null ? "Ended" : `Exited (code ${code})`),

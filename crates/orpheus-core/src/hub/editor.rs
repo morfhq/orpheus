@@ -40,6 +40,7 @@ pub struct EditorFile {
 #[derive(Debug, Clone, Serialize)]
 pub struct EditorTree {
     pub root: String,
+    pub tools_allowed: bool,
     pub branch: Option<String>,
     pub files: Vec<EditorFile>,
     pub truncated: bool,
@@ -85,6 +86,22 @@ pub struct FormatResult {
 }
 
 impl Hub {
+    pub fn editor_allow_tools(&self, id: &str, allow: bool) -> Result<()> {
+        let root = dunce::canonicalize(self.agent(id)?.cwd)?;
+        let mut inner = self.inner.lock().unwrap();
+        if allow {
+            inner.editor_tools.insert(root);
+        } else {
+            inner.editor_tools.remove(&root);
+        }
+        Ok(())
+    }
+
+    fn tools_allowed(&self, root: &Path) -> Result<bool> {
+        let path = dunce::canonicalize(root)?;
+        Ok(self.inner.lock().unwrap().editor_tools.contains(&path))
+    }
+
     pub fn editor_tree(&self, id: &str) -> Result<EditorTree> {
         let a = self.agent(id)?;
         let root = Path::new(&a.cwd);
@@ -106,6 +123,7 @@ impl Hub {
             .collect();
 
         Ok(EditorTree {
+            tools_allowed: self.tools_allowed(root)?,
             root: a.cwd,
             branch: a.branch,
             files,
@@ -166,7 +184,7 @@ impl Hub {
         let a = self.agent(id)?;
         let root = Path::new(&a.cwd);
         let full = resolve_in_root(root, rel_path, false)?;
-        if !full.is_file() {
+        if !self.tools_allowed(root)? || !full.is_file() {
             return Ok(LintReport {
                 tool: None,
                 diagnostics: Vec::new(),
@@ -220,6 +238,9 @@ impl Hub {
         let a = self.agent(id)?;
         let root = Path::new(&a.cwd);
         let full = resolve_in_root(root, rel_path, true)?;
+        if !self.tools_allowed(root)? {
+            return Ok(FormatResult { formatted: false, content: content.into(), tool: None });
+        }
         Ok(format_buffer(root, &full, rel_path, content))
     }
 }

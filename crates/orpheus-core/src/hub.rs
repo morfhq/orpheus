@@ -275,6 +275,8 @@ struct Live {
 
 #[derive(Default)]
 struct Inner {
+    // Explicit, session-only editor approvals. Never infer these from task commands.
+    editor_tools: HashSet<PathBuf>,
     agents: BTreeMap<String, Agent>,
     live: HashMap<String, Live>,
     queues: HashMap<String, VecDeque<Message>>,

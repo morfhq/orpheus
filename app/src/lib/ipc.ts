@@ -572,6 +572,7 @@ export interface EditorFile {
 }
 
 export interface EditorTree {
+  tools_allowed: boolean;
   root: string;
   branch: string | null;
   files: EditorFile[];
@@ -716,6 +717,7 @@ export const api = {
   resize: (id: string, cols: number, rows: number) => rpc<void>("pty_resize", { id, cols, rows }),
   diffStats: (id: string) => rpc<FileStat[]>("diff_stats", { id }),
   diffPatch: (id: string) => rpc<string>("diff_patch", { id }),
+  editorAllowTools: (id: string, allow: boolean) => rpc<void>("editor_allow_tools", { id, allow }),
   editorTree: (id: string) => rpc<EditorTree>("editor_tree", { id }),
   editorRead: (id: string, path: string) => rpc<EditorContent>("editor_read", { id, path }),
   editorWrite: (id: string, path: string, content: string) => rpc<EditorWriteResult>("editor_write", { id, path, content }),

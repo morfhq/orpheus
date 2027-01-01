@@ -2144,3 +2144,31 @@ fn an_agent_saved_before_teams_still_loads() {
     assert!(old.team.is_empty() && !old.no_bots);
     f.hub.shutdown();
 }
+
+#[test]
+fn editor_tools_require_separate_workspace_approval() {
+    let f = fixture();
+    let a = coordinator(&f, false);
+    let root = Path::new(&a.cwd);
+    std::fs::write(root.join("test.ts"), "let x = 1").unwrap();
+    let bin = root.join("node_modules/.bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    for tool in ["oxlint", "biome"] {
+        script(&bin.join(tool), "#!/bin/sh\ntouch launched\necho '{}'\n");
+    }
+    assert!(f.hub.project_setup(&a.project).unwrap().trusted);
+    let run = || {
+        f.hub.editor_read(&a.id, "test.ts").unwrap();
+        f.hub.editor_lint(&a.id, "test.ts").unwrap();
+        f.hub.editor_format(&a.id, "test.ts", "x").unwrap();
+    };
+    run();
+    assert!(!root.join("launched").exists());
+    f.hub.editor_allow_tools(&a.id, true).unwrap();
+    run();
+    std::fs::remove_file(root.join("launched")).unwrap();
+    f.hub.editor_allow_tools(&a.id, false).unwrap();
+    run();
+    assert!(!root.join("launched").exists());
+    f.hub.shutdown();
+}

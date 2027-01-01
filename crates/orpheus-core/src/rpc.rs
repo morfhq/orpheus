@@ -119,6 +119,7 @@ pub fn dispatch(hub: &Arc<Hub>, method: &str, p: &Value) -> Result<Value> {
         "pty_resize" => reply(hub.resize(&id()?, arg(p, "cols")?, arg(p, "rows")?)?),
         "diff_stats" => reply(hub.diff_stats(&id()?)?),
         "diff_patch" => reply(hub.diff_patch(&id()?)?),
+        "editor_allow_tools" => reply(hub.editor_allow_tools(&id()?, arg(p, "allow")?)?),
         "editor_tree" => reply(hub.editor_tree(&id()?)?),
         "editor_read" => reply(hub.editor_read(&id()?, &arg::<String>(p, "path")?)?),
         "editor_write" => {
