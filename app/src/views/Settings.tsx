@@ -1,3 +1,4 @@
+import { exportPreferences, restorePreferences } from "../store/backup";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { ArrowLeft, Bell, Bot, Check, Clock, Code, Copy as CopyIcon, DollarSign, Download, FileText, FolderOpen, GitBranch, KeyRound, Keyboard, Languages, Laptop, LogIn, type LucideIcon, MinusCircle, Plus, Radio, RotateCw, Search, Trash2, Upload, UserRound, Wrench, X } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -458,7 +459,7 @@ function PageBody({ page, settings, save, hit }: Ctx & { page: PageId }) {
               ))}
             </Item>
           </Card>
-          <BackupSettings settings={settings} save={save} />
+          <BackupSettings settings={settings} />
         </>
       );
     case "notifications":
@@ -1167,10 +1168,12 @@ function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; labe
   );
 }
 
-function BackupSettings({ settings, save }: { settings: Settings; save: Save }) {
+function BackupSettings({ settings }: { settings: Settings }) {
+  const input = useRef<HTMLInputElement>(null);
+  const t = useT();
   const { fail, toast } = useApp.getState();
   const exportSettings = () => {
-    const blob = new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" });
+    const blob = new Blob([exportPreferences(settings)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -1179,18 +1182,11 @@ function BackupSettings({ settings, save }: { settings: Settings; save: Save }) 
     URL.revokeObjectURL(url);
     toast({ text: "Exported orpheus-settings.json" });
   };
-  const importSettings = async () => {
+  const importSettings = async (file: File) => {
     try {
-      const chosen = await pickFolder({
-        directory: false,
-        multiple: false,
-        filters: [{ name: "Settings JSON", extensions: ["json"] }],
-      });
-      if (typeof chosen !== "string") return;
-      const res = await fetch(`file://${chosen}`);
-      const parsed = (await res.json()) as Partial<Settings>;
-      await save(parsed);
-      toast({ text: "Restored settings backup" });
+      const saved = await restorePreferences(await file.text(), useApp.getState().settings);
+      useApp.getState().apply({ type: "settings", settings: saved });
+      toast({ text: t.common.restored });
     } catch (e) {
       fail(e, "Could not import settings backup");
     }
@@ -1198,12 +1194,17 @@ function BackupSettings({ settings, save }: { settings: Settings; save: Save }) 
   return (
     <Group title="Settings backup">
       <Card>
-        <Item title="Export or restore settings" desc="Download your Orpheus preferences as JSON or restore from a saved backup.">
+        <Item title="Export or restore settings" desc={t.common.backupHint}>
           <button type="button" className="btn sm" onClick={exportSettings}>
             <Download size={13} />
             Export JSON
           </button>
-          <button type="button" className="btn sm" onClick={() => void importSettings()}>
+          <input hidden ref={input} type="file" accept=".json,application/json" onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (file) void importSettings(file);
+          }} />
+          <button type="button" className="btn sm" onClick={() => input.current?.click()}>
             <Upload size={13} />
             Restore…
           </button>

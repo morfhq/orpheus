@@ -3,6 +3,8 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const en = {
   common: {
+    backupHint: "Includes language, notifications, shortcuts and editor preferences. Configure accounts, custom CLIs, credentials and remote hosts separately.",
+    restored: "Restored preferences",
     fileBusy: "This file is open or being saved.",
     deleteFile: "Delete this file permanently?",
     discardEdits: "Discard unsaved edits?",
