@@ -202,6 +202,7 @@ export const en = {
     global: "All projects", legacy: "Legacy private file · replace to move to OS storage",
     storage: "New values use the operating system credential store. Legacy values stay in the private file until replaced.",
     target: (where: string) => `Available on future launches in ${where}`,
+    widen: (name: string) => `Make a default ${name} available to all projects? Existing project values will still take precedence.`,
     replace: (name: string, where: string) => `Replace ${name} in ${where}? The old value will be removed.`,
     remove: (name: string, where: string) => `Delete ${name} from ${where}?`,
     changed: "Refresh the app and daemon before editing this credential.",

@@ -22,3 +22,15 @@ it("requires confirmation and targets only the matching project credential", asy
   expect(save).toHaveBeenCalledWith("TOKEN", "fake", "", local.scopes, "local");
   expect(remove).toHaveBeenCalledWith("TOKEN", "local");
 });
+
+it("asks before introducing an all-project default for a project-only credential", async () => {
+  const local = { id: "local", name: "TOKEN", description: "", scopes: ["project:/a"], hint: "***", updated_at: 1 };
+  vi.spyOn(api, "listSecrets").mockResolvedValue([local]);
+  const save = vi.spyOn(api, "setSecret").mockResolvedValue({ ...local, id: "global", scopes: [] });
+  vi.mocked(ask).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await saveSecret("TOKEN", "fake", "");
+  expect(ask).toHaveBeenLastCalledWith(expect.stringContaining("all projects"), { kind: "warning" });
+  expect(save).not.toHaveBeenCalled();
+  await saveSecret("TOKEN", "fake", "");
+  expect(save).toHaveBeenCalledWith("TOKEN", "fake", "", []);
+});

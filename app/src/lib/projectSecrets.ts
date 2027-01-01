@@ -12,7 +12,9 @@ export async function saveSecret(name: string, value: string, note: string, proj
   const copy = t().secrets;
   const target = project || copy.global;
   const scopes = project ? [`project:${project}`] : [];
-  const existing = (await api.listSecrets()).find(s => s.name === name.trim() && inScope(s, project));
+  const records = (await api.listSecrets()).filter(s => s.name === name.trim());
+  const existing = records.find(s => inScope(s, project));
+  if (!project && !existing && records.length && !await ask(copy.widen(name.trim()), { kind: "warning" })) return;
   if (!existing) return api.setSecret(name.trim(), value, note, scopes);
   if (!existing.id) throw new Error(copy.changed);
   if (!await ask(copy.replace(existing.name, target), { kind: "warning" })) return;

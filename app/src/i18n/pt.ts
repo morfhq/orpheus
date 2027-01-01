@@ -203,6 +203,7 @@ export const pt: Copy = {
     global: "Todos os projetos", legacy: "Arquivo privado antigo · substitua para mover ao cofre do sistema",
     storage: "Novos valores usam o cofre do sistema operacional. Os antigos ficam no arquivo privado até a substituição.",
     target: (where) => `Disponível para novas execuções em ${where}`,
+    widen: (name) => `Disponibilizar um valor padrão de ${name} para todos os projetos? Os valores de cada projeto ainda terão prioridade.`,
     replace: (name, where) => `Substituir ${name} em ${where}? O valor anterior será removido.`,
     remove: (name, where) => `Excluir ${name} de ${where}?`,
     changed: "Atualize o aplicativo e o serviço antes de alterar esta credencial.",
